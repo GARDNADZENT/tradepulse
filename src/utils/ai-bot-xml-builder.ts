@@ -71,7 +71,7 @@ export interface AIBotSpec {
     hedge?: AIBotHedge;
     /**
      * Optional 2-5 leg basket bought together on one tick. One cycle is the combined
-     * result of every leg, and each leg stakes baseStake / legs so the basket risks
+     * result of every leg, and each leg stakes the full base stake so the basket risks
      * the same total as a single contract.
      */
     basket?: AIBasketLeg[];
