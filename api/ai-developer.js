@@ -68,13 +68,32 @@ module.exports = async function handler(req, res) {
     if (allowed === false) return send(res, 429, { error: 'AI usage limit reached. Please try again later.' });
     if (allowed !== true) return send(res, 503, { error: 'AI usage protection is unavailable. Reference: Q-RESPONSE.' });
 
+    // Upstream failures are not interchangeable: "no credit", "rate limited" and
+    // "bad model" all used to collapse into one message the user could not act on.
+    const providerHint = status => {
+        if (status === 401 || status === 403) return 'the provider rejected the API key';
+        if (status === 402) return 'the AI account has run out of credit';
+        if (status === 404) return 'the configured model is unavailable';
+        if (status === 429) return 'the provider is rate limiting requests';
+        if (status >= 500) return 'the provider had a server error';
+        return 'the provider rejected the request';
+    };
+
     const callModel = async messages => {
-        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        const body = JSON.stringify({ model: process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini', messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages], temperature: 0.2, max_tokens: 900, response_format: { type: 'json_object' } });
+        const request = () => fetch('https://openrouter.ai/api/v1/chat/completions', {
             method: 'POST', headers: { Authorization: `Bearer ${OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model: process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini', messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages], temperature: 0.2, max_tokens: 900, response_format: { type: 'json_object' } }),
+            body,
             signal: AbortSignal.timeout(30000),
         });
-        if (!response.ok) return { ok: false, reason: 'provider' };
+        let response = await request();
+        // One retry for a transient limit or provider error; never for a bad key,
+        // missing credit or a bad model, where retrying cannot help.
+        if (response.status === 429 || response.status >= 500) {
+            await new Promise(resolve => setTimeout(resolve, 800));
+            response = await request();
+        }
+        if (!response.ok) return { ok: false, reason: 'provider', status: response.status };
         const data = await response.json();
         const text = data?.choices?.[0]?.message?.content;
         if (typeof text !== 'string' || text.length > 10000) return { ok: false, reason: 'malformed' };
@@ -85,7 +104,11 @@ module.exports = async function handler(req, res) {
         const messages = req.body.messages;
         const wantsBasket = basketIntent(messages);
         const first = await callModel(messages);
-        if (!first.ok && first.reason === 'provider') return send(res, 502, { error: 'The AI provider is unavailable. Please try again later.' });
+        if (!first.ok && first.reason === 'provider')
+            return send(res, 502, {
+                error: `The AI provider is unavailable — ${providerHint(first.status)}.`,
+                reason: `upstream HTTP ${first.status}`,
+            });
 
         // Decide once whether this answer is shippable, so the "question is still
         // open" and "basket lost its legs" cases cannot slip past an early return.

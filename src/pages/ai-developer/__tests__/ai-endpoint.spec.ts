@@ -81,14 +81,17 @@ describe('AI server endpoint', () => {
         expect(r.json).toHaveBeenCalledWith({ reply: 'Review it', spec });
         expect(fetch).toHaveBeenCalledTimes(3);
     });
-    it('does not retry when the provider itself is unavailable', async () => {
+    it('retries a transient provider error once, then reports it without leaking detail', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
-            .mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({ error: 'private provider detail' }) });
+            .mockResolvedValue({ ok: false, status: 503, json: async () => ({ error: 'private provider detail' }) });
         const r = res(); await handler(req(), r);
         expect(r.status).toHaveBeenCalledWith(502);
         expect(r.json.mock.calls[0][0].error).toContain('provider is unavailable');
+        expect(r.json.mock.calls[0][0].error).toContain('server error');
+        // Upstream bodies are never forwarded to the browser.
         expect(JSON.stringify(r.json.mock.calls)).not.toContain('private provider detail');
-        expect(fetch).toHaveBeenCalledTimes(2); // quota + provider only, no repair
+        // quota + first attempt + one retry, and no repair pass.
+        expect(fetch).toHaveBeenCalledTimes(3);
     });
     it('tells the model to expand ALL MARKETS into a rotation instead of asking for one market', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
@@ -319,5 +322,38 @@ describe('AI server endpoint', () => {
 
         expect(r.status).toHaveBeenCalledWith(502);
         expect(r.json.mock.calls[0][0].reason).toContain('durationTicks must be 1');
+    });
+
+    describe('provider failures', () => {
+        const failWith = (status: number) => {
+            (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+                .mockResolvedValue({ ok: false, status, json: async () => ({}) });
+        };
+
+        it('names missing credit instead of a generic outage', async () => {
+            failWith(402);
+            const r = res(); await handler(req(), r);
+            expect(r.status).toHaveBeenCalledWith(502);
+            expect(r.json.mock.calls[0][0].error).toContain('run out of credit');
+            expect(r.json.mock.calls[0][0].reason).toBe('upstream HTTP 402');
+            // 402 is not retryable: exactly one provider call after the quota check.
+            expect(fetch).toHaveBeenCalledTimes(2);
+        });
+
+        it('names a rejected API key', async () => {
+            failWith(401);
+            const r = res(); await handler(req(), r);
+            expect(r.json.mock.calls[0][0].error).toContain('rejected the API key');
+            expect(fetch).toHaveBeenCalledTimes(2);
+        });
+
+        it('retries a rate limit once before giving up', async () => {
+            failWith(429);
+            const r = res(); await handler(req(), r);
+            expect(r.json.mock.calls[0][0].error).toContain('rate limiting');
+            // quota + first attempt + one retry
+            expect(fetch).toHaveBeenCalledTimes(3);
+        });
+
     });
 });
