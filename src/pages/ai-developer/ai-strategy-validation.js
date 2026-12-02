@@ -277,7 +277,43 @@ const announcesSpec = reply =>
     /\b(?:here(?:'s| is) (?:the|your)|the (?:final )?spec|(?:strategy|bot|draft|spec) (?:is )?(?:ready|confirmed|complete)|confirmed[.:]?\s*(?:here|the spec)|is confirmed)\b/i.test(reply) ||
     /^\s*(?:confirmed|done|ready|finali[sz]ed)\b/i.test(reply);
 
+/**
+ * Legs named in a summary, e.g. "Legs: DIGITMATCH (1), DIGITMATCH (2), DIGITMATCH (3)".
+ * The model reliably writes the right digits as prose and then copies the top-level
+ * barrier (0) into every leg, which the validator correctly rejects as duplicates.
+ * A summary the user is looking at is the authoritative list, so the endpoint can
+ * restore the legs from it instead of failing the turn.
+ */
+const legsFromText = text => {
+    if (typeof text !== 'string') return null;
+    const legs = [];
+    const pattern = /\b(DIGITMATCH|DIGITDIFF|MATCH(?:ES)?|DIFFERS?)\b\s*(?:\(|:|\bNO\.?)?\s*(\d)\b/gi;
+    let match;
+    while ((match = pattern.exec(text)) !== null) {
+        const kind = /^DIGITMATCH|^MATCH/i.test(match[1]) ? 'DIGITMATCH' : 'DIGITDIFF';
+        const barrier = Number(match[2]);
+        if (!Number.isInteger(barrier) || barrier < 0 || barrier > 9) continue;
+        legs.push({ contractType: kind, barrier });
+    }
+    if (legs.length < 2 || legs.length > 5) return null;
+    if (legs.some(leg => leg.contractType !== legs[0].contractType)) return null;
+    if (new Set(legs.map(leg => leg.barrier)).size !== legs.length) return null;
+    return legs;
+};
+
+/**
+ * The same spec with its legs restored from the summary, but only when that turns an
+ * otherwise-invalid draft into a valid one. Nothing else in the spec is touched, so a
+ * draft that is wrong for any other reason is still rejected.
+ */
+const withLegsFromText = (spec, text) => {
+    const legs = legsFromText(text);
+    if (!legs || !spec || typeof spec !== 'object') return null;
+    const candidate = { ...spec, basket: legs };
+    return specProblem(candidate) === null ? candidate : null;
+};
+
 const validateSpec = s => specProblem(s) === null;
 const validateAnswer = a => answerProblem(a) === null;
 
-module.exports = { validateSpec, validateAnswer, specProblem, answerProblem, sensitive, basketIntent, basketIntentProblem, awaitingSpec, announcesSpec, confirms };
+module.exports = { validateSpec, validateAnswer, specProblem, answerProblem, sensitive, basketIntent, basketIntentProblem, awaitingSpec, announcesSpec, confirms, legsFromText, withLegsFromText };
