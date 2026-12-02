@@ -253,5 +253,7 @@ describe('AI strategy assistant', () => {
         send('Build a 5-leg DIGITMATCH basket on R_10');
 
         expect(await screen.findByText(/a DIGITMATCH\/DIGITDIFF strategy must list its legs/)).toBeInTheDocument();
+        // The reason must be labelled, so it reads as the cause rather than prose.
+        expect(await screen.findByText(/Reason: a DIGITMATCH/)).toBeInTheDocument();
     });
 });

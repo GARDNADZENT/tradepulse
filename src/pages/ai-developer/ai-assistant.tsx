@@ -48,10 +48,11 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
             };
             if (!response.ok) {
                 showReply();
-                // Show the concrete reason when the server sends one, so an invalid
-                // draft (for example a basket that lost its legs) is diagnosable.
-                const reason = typeof data?.reason === 'string' && data.reason.trim() ? ` (${data.reason})` : '';
-                throw new Error(`${typeof data?.error === 'string' ? data.error : 'AI Developer is unavailable.'}${reason}`);
+                // Lead with the concrete reason when the server sends one. The generic
+                // sentence alone gave no way to tell a lost basket from a bad market.
+                const title = typeof data?.error === 'string' ? data.error : 'AI Developer is unavailable.';
+                const reason = typeof data?.reason === 'string' && data.reason.trim() ? data.reason.trim() : '';
+                throw new Error(reason ? `${title} Reason: ${reason}` : title);
             }
             if (!validateAnswer(data)) {
                 showReply();
