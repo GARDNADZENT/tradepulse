@@ -262,4 +262,62 @@ describe('AI server endpoint', () => {
         expect(systemPrompt).toContain('EVERY listed market supports every contract');
         expect(systemPrompt).toContain('Never tell the user a listed market does not support digit or basket strategies');
     });
+
+    it('restores basket legs the model wrote correctly in the summary but zeroed in the spec', async () => {
+        // The live failure: "Legs: DIGITMATCH (1)..(5)" in the reply, every leg barrier 0.
+        const zeroed = {
+            ...spec, contractType: 'DIGITMATCH', barrier: 0, recoveryBarrier: 0,
+            basket: [1, 2, 3, 4, 5].map(() => ({ contractType: 'DIGITMATCH', barrier: 0 })),
+        };
+        const reply = 'Please confirm:\n- Market: 1HZ10V\n- Legs: DIGITMATCH (1), DIGITMATCH (2), DIGITMATCH (3), DIGITMATCH (4), DIGITMATCH (5)\n- Barrier: 0';
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply, spec: zeroed }) } }] }) })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply, spec: zeroed }) } }] }) });
+        const r = res();
+        const request = req();
+        request.body.messages = [
+            { role: 'user', content: 'trade 5 digits at once: match 1,2,3,4,5' },
+            { role: 'user', content: 'yes' },
+        ];
+        await handler(request, r);
+
+        expect(r.status).toHaveBeenCalledWith(200);
+        const body = r.json.mock.calls[0][0];
+        expect(body.spec.basket).toEqual([1, 2, 3, 4, 5].map(digit => ({ contractType: 'DIGITMATCH', barrier: digit })));
+        expect(body.reply).toBe(reply);
+    });
+
+    it('does not invent legs when the summary has none', async () => {
+        const zeroed = { ...spec, contractType: 'DIGITMATCH', barrier: 0, recoveryBarrier: 0 };
+        const reply = 'Here is the spec.';
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply, spec: zeroed }) } }] }) })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply, spec: zeroed }) } }] }) });
+        const r = res();
+        const request = req();
+        request.body.messages = [{ role: 'user', content: 'trade 5 digits at once' }];
+        await handler(request, r);
+
+        expect(r.status).toHaveBeenCalledWith(502);
+        expect(r.json.mock.calls[0][0]).not.toHaveProperty('spec');
+    });
+
+    it('still rejects a draft that is wrong for a reason the summary cannot fix', async () => {
+        const wrong = {
+            ...spec, contractType: 'DIGITMATCH', barrier: 0, recoveryBarrier: 0,
+            basket: [1, 2, 3, 4, 5].map(digit => ({ contractType: 'DIGITMATCH', barrier: digit })),
+            durationTicks: 5,
+        };
+        const reply = 'Legs: DIGITMATCH (1), DIGITMATCH (2), DIGITMATCH (3), DIGITMATCH (4), DIGITMATCH (5)';
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply, spec: wrong }) } }] }) })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply, spec: wrong }) } }] }) });
+        const r = res();
+        const request = req();
+        request.body.messages = [{ role: 'user', content: 'trade 5 digits at once: match 1,2,3,4,5' }];
+        await handler(request, r);
+
+        expect(r.status).toHaveBeenCalledWith(502);
+        expect(r.json.mock.calls[0][0].reason).toContain('durationTicks must be 1');
+    });
 });
