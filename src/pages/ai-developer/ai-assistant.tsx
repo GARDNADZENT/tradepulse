@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { compileAIBotToXml, loadXmlIntoBotBuilder } from '@/utils/ai-bot-xml-builder';
 import { describeEntryRule } from './ai-rule-description';
-import { AIStrategy, sensitive, validateAnswer } from './ai-strategy-validation';
+import { AIStrategy, sensitive, specProblem, validateAnswer } from './ai-strategy-validation';
 
 type Message = { role: 'user' | 'assistant'; content: string; display?: string };
 const initialMessage = 'Tell me what you want your bot to do. I’ll ask for any missing details before preparing a strategy.';
@@ -46,8 +46,18 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
                     setMessages(prev => [...prev, { role: 'assistant', content: data.reply, display: data.reply }]);
                 }
             };
-            if (!response.ok) { showReply(); throw new Error(typeof data?.error === 'string' ? data.error : 'AI Developer is unavailable.'); }
-            if (!validateAnswer(data)) { showReply(); throw new Error('The AI returned an invalid strategy. Please clarify and try again.'); }
+            if (!response.ok) {
+                showReply();
+                // Show the concrete reason when the server sends one, so an invalid
+                // draft (for example a basket that lost its legs) is diagnosable.
+                const reason = typeof data?.reason === 'string' && data.reason.trim() ? ` (${data.reason})` : '';
+                throw new Error(`${typeof data?.error === 'string' ? data.error : 'AI Developer is unavailable.'}${reason}`);
+            }
+            if (!validateAnswer(data)) {
+                showReply();
+                const detail = specProblem(data?.spec);
+                throw new Error(`The AI returned an invalid strategy${detail ? `: ${detail}` : ''}. Please clarify and try again.`);
+            }
             setMessages(prev => [...prev, { role: 'assistant', content: JSON.stringify(data), display: data.reply }]);
             setSpec(data.spec);
         } catch (err) {

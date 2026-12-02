@@ -66,4 +66,24 @@ describe('purchase_basket Blockly code generation', () => {
     it('refuses to generate a one-legged basket', () => {
         expect(generators[0](blockWith('DIGITMATCH:4'))).toContain('A basket needs at least two legs');
     });
+
+    it('offers purchase_basket in the Bot Builder Purchase conditions toolbox', () => {
+        const fs = require('fs');
+        const path = require('path');
+        const source = fs.readFileSync(
+            path.join(process.cwd(), 'src/pages/bot-builder/toolbox/toolbox-items.tsx'),
+            'utf8'
+        );
+        const category = source.slice(source.indexOf("id='purchase_conditions'"));
+        const nextCategory = category.indexOf('<Category', 1);
+        const block = (category.slice(0, nextCategory === -1 ? undefined : nextCategory));
+
+        expect(block).toContain("type='before_purchase'");
+        expect(block).toContain("type='purchase'");
+        expect(block).toContain("type='purchase_basket'");
+        // The toolbox copy must carry usable defaults, or dropping it silently
+        // produces a basket block with fewer than two legs.
+        expect(block).toContain("<Field name='LEGS'>");
+        expect(block).toContain("<Field name='BASKET'>");
+    });
 });

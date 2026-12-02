@@ -217,7 +217,44 @@ function answerProblem(answer) {
     return null;
 }
 
+/**
+ * A conversation asked for more than one digit (a "basket") when the user's own
+ * words mention several digits or a leg count. Specs are otherwise independent of
+ * the chat, so this can only be applied at the endpoint, never in the UI type guard.
+ */
+const BASKET_INTENT = new RegExp(
+    [
+        // "5 legs", "five-leg basket"
+        '\\b\\d+\\s*[- ]?\\s*legs?\\b',
+        // "basket"
+        '\\bbasket\\b',
+        // "5 digits", "five digits"
+        '\\b(?:\\d+|two|three|four|five)\\s+(?:selected\\s+)?digits?\\b',
+        // "digits 1,2,3,4,5" / "digits: 1 2 3 4 5" / "match 1,2,3"
+        '\\b(?:digits?|matches?|matching)\\s*(?:on|for|of|:|=)?\\s*(?:\\d\\s*[,/+&-]\\s*){1,}',
+        // "match 1 2 3 4 5" (space separated, at least three numbers)
+        '\\b(?:match|matches|matching)\\s+(?:\\d\\s+){2,}\\d\\b',
+    ].join('|'),
+    'i'
+);
+const basketIntent = messages =>
+    Array.isArray(messages) &&
+    messages.some(
+        message => message && message.role === 'user' && typeof message.content === 'string' && BASKET_INTENT.test(message.content)
+    );
+
+/**
+ * A basket draft must carry its legs. Dropping them turns the user's five selected
+ * digits into a single DIGITMATCH on barrier 0, which is a valid but different bot,
+ * so the endpoint asks the model to repair instead of returning it.
+ */
+const basketIntentProblem = (spec, wanted) => {
+    if (!wanted || !spec) return null;
+    if (spec.basket !== undefined || spec.rules !== undefined || spec.hedge !== undefined) return null;
+    return 'the conversation asked for several selected digits, so spec.basket must list 2-5 legs as {\"contractType\":\"DIGITMATCH\" or \"DIGITDIFF\",\"barrier\":0-9}; do not drop the basket and do not return a single-contract spec';
+};
+
 const validateSpec = s => specProblem(s) === null;
 const validateAnswer = a => answerProblem(a) === null;
 
-module.exports = { validateSpec, validateAnswer, specProblem, answerProblem, sensitive };
+module.exports = { validateSpec, validateAnswer, specProblem, answerProblem, sensitive, basketIntent, basketIntentProblem };

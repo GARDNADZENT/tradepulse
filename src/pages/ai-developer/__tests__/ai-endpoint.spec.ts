@@ -135,4 +135,78 @@ describe('AI server endpoint', () => {
         expect(systemPrompt).toContain('Volatility 10=R_10');
         expect(systemPrompt).toContain('Never use an R_ symbol for a (1s) market');
     });
+
+    it('repairs a basket that lost its legs instead of returning a single contract', async () => {
+        const basketSpec = {
+            ...spec, contractType: 'DIGITMATCH', barrier: 0, recoveryBarrier: 0,
+            basket: [1, 2, 3, 4, 5].map(digit => ({ contractType: 'DIGITMATCH', barrier: digit })),
+        };
+        const legless = { ...basketSpec, basket: undefined };
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Here is the spec', spec: legless }) } }] }) })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Here is the spec', spec: basketSpec }) } }] }) });
+        const r = res();
+        const request = req();
+        request.body.messages = [{ role: 'user', content: 'Build a 5-leg DIGITMATCH basket on R_10, legs DIGITMATCH 1,2,3,4,5' }];
+        await handler(request, r);
+
+        expect(r.status).toHaveBeenCalledWith(200);
+        expect(r.json).toHaveBeenCalledWith({ reply: 'Here is the spec', spec: basketSpec });
+        const repairInstruction = JSON.parse((fetch as jest.Mock).mock.calls[2][1].body).messages.at(-1).content;
+        expect(repairInstruction).toContain('asked for several selected digits');
+        expect(repairInstruction).toContain('a repeated contract type with different digits is NOT a duplicate');
+        expect(repairInstruction).toContain('Never replace the entry model with a single contract');
+    });
+
+    it('never returns a legless basket when the repair also drops the legs', async () => {
+        const legless = { ...spec, contractType: 'DIGITMATCH', barrier: 0, recoveryBarrier: 0 };
+        const payload = { reply: 'Here is the spec', spec: legless };
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(payload) } }] }) })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(payload) } }] }) });
+        const r = res();
+        const request = req();
+        request.body.messages = [{ role: 'user', content: 'trade 5 digits at once' }];
+        await handler(request, r);
+
+        expect(r.status).toHaveBeenCalledWith(502);
+        expect(r.json.mock.calls[0][0]).not.toHaveProperty('spec');
+        expect(r.json.mock.calls[0][0].reason).toContain('basket must list 2-5 legs');
+        expect(r.json.mock.calls[0][0].reply).toBe('Here is the spec');
+    });
+
+    it('keeps a single-digit Match/Differs bot valid when no basket was requested', async () => {
+        const single = { ...spec, contractType: 'DIGITMATCH', barrier: 3, recoveryBarrier: 3, entryFilter: 'EXACT_DIGIT', entryDigit: 3 };
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Review it', spec: single }) } }] }) });
+        const r = res();
+        await handler(req(), r);
+        expect(r.status).toHaveBeenCalledWith(200);
+        expect(r.json).toHaveBeenCalledWith({ reply: 'Review it', spec: single });
+        expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('nudges once when the reply announces a spec but ships none', async () => {
+        const answered = { reply: 'Here is the spec for your basket.', spec: null };
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(answered) } }] }) })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Review it', spec }) } }] }) });
+        const r = res();
+        await handler(req(), r);
+
+        expect(r.status).toHaveBeenCalledWith(200);
+        const instruction = JSON.parse((fetch as jest.Mock).mock.calls[2][1].body).messages.at(-1).content;
+        expect(instruction).toContain('announced a spec but spec was null');
+        expect(instruction).toContain('a virtual hook of null means disabled');
+    });
+
+    it('tells the model that digit legs are not duplicates and no distinct contract types are needed', async () => {
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Ready', spec }) } }] }) });
+        const r = res(); await handler(req(), r);
+        const systemPrompt = JSON.parse((fetch as jest.Mock).mock.calls[1][1].body).messages[0].content;
+        expect(systemPrompt).toContain('a leg is identified by contractType PLUS digit');
+        expect(systemPrompt).toContain('no requirement for distinct contract types');
+        expect(systemPrompt).toContain('treat that detail as answered instead of asking again');
+    });
 });

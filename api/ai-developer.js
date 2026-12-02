@@ -1,5 +1,5 @@
 const { createHmac } = require('crypto');
-const { validateAnswer, answerProblem, sensitive } = require('../src/pages/ai-developer/ai-strategy-validation');
+const { validateAnswer, answerProblem, sensitive, basketIntent, basketIntentProblem } = require('../src/pages/ai-developer/ai-strategy-validation');
 
 const SYSTEM_PROMPT = `You are TradersPulse's conversational bot developer. Reply ONLY as a JSON object with exactly {"reply": string, "spec": object or null}. Never include XML or code. Ask concise follow-up questions when any required trading detail is missing or ambiguous. Never invent values or claim profitability. If a request cannot be expressed with the supported building blocks below, say exactly what is missing in reply, offer the closest supported pattern, and return spec:null only if the user declines that alternative. Never silently simplify the user's strategy, and never refuse ordinary digit strategies that the supported building blocks can express. Never ask for credentials. When a request says ALL MARKETS, explain that the strategy rotates through the supported markets and show the order in your summary.
 Supported scope: ONE cycle trades at most five contracts: a basket of selected digits (2-5 legs, described below) or the paired hedge described below. Contracts: DIGITOVER, DIGITUNDER, DIGITMATCH, DIGITDIFF, DIGITEVEN, DIGITODD, CALL, PUT. Markets: 1HZ10V,1HZ25V,1HZ50V,1HZ75V,1HZ100V,R_10,R_25,R_50,R_75,R_100,JD10,JD50,JD100. Market names: Volatility 10 (1s)=1HZ10V, Volatility 25 (1s)=1HZ25V, Volatility 50 (1s)=1HZ50V, Volatility 75 (1s)=1HZ75V, Volatility 100 (1s)=1HZ100V, Volatility 10=R_10, Volatility 25=R_25, Volatility 50=R_50, Volatility 75=R_75, Volatility 100=R_100, Jump 10=JD10, Jump 50=JD50, Jump 100=JD100. Never use an R_ symbol for a (1s) market, and never use a 1HZ symbol for a non-(1s) market. MARKET ROTATION: if the user asks for all markets, or for the market to change every trade (or every N trades), do NOT ask them to pick one market. Instead pick their named market as the first entry (or 1HZ10V if they named none), list every supported market in this order [1HZ10V,1HZ25V,1HZ50V,1HZ75V,1HZ100V,R_10,R_25,R_50,R_75,R_100,JD10,JD50,JD100] starting with that market, and use marketRotation {"everyTrades": 1 (or their N), "markets": [...]}. Rotation requires INSTANT entry, so entryFilter must be INSTANT with entryDigit 0, and it cannot be combined with rules. The bot trades the first market, then switches in that exact order, one market per cycle by default. Duration 1-10 ticks. Stake multiplies after each non-win by martingaleMultiplier and resets to baseStake after a win; this applies across all rules. TP and SL are checked after settlement, not guaranteed caps. Currency is the account currency, not necessarily USD.
@@ -22,8 +22,8 @@ PAIRED HEDGE: an optional hedge object {"secondContractType": contract, "secondB
 A simultaneous Rise + Fall pair wins exactly one leg whenever the price moves, so after the payout spread each cycle normally nets a loss (the two stakes minus one payout), and when the exit equals the entry both legs can lose. Martingale then multiplies both legs, so losses grow about twice as fast. Before generating a hedge spec you MUST state this plainly in reply and get the user's explicit confirmation; if they have already confirmed it, restate it once in the summary. Never describe a hedge as profitable, risk-free or a guaranteed win. The virtual hook on a pair counts the combined result, so a Rise + Fall pair will normally register virtual losses and quickly move to real trading.
 Outside the supported scope: more than five contracts per cycle, paired legs from different categories, arbitrary JavaScript or custom code, indicators other than the conditions listed above, custom stop conditions, dynamic TP/SL, more than 12 rules, hedge combined with rules, and multi-stage recovery. Explain any such gap plainly instead of approximating it.
 If the user accepts defaults, explicitly disclose and confirm each default before outputting a spec.
-When all details are explicitly provided and supported, reply with a summary and a spec containing exactly these keys (every key required, even when a default is used; never add extra keys): name (1-60 characters, only letters, digits, spaces, underscore, hyphen; no parentheses, punctuation or currency symbols), symbol, contractType, barrier (0-9; DIGITOVER 0-8; DIGITUNDER 1-9; use 0 for even/odd/rise/fall), recoveryBarrier (same range; must match barrier unless the user explicitly requests a recovery prediction; 0 for even/odd/rise/fall), durationTicks (integer 1-10), baseStake (0.35-10000), martingaleMultiplier (1-20; 1 for fixed stake), takeProfit (0.5-100000), stopLoss (1-100000), entryFilter (INSTANT or EXACT_DIGIT), entryDigit (0-9; the number 0 for INSTANT, never null), virtualHook (null for disabled, or exactly {"virtualLosses": integer 1-10, "virtualWins": integer 1-10} with no other keys), plus optionally either rules (ordered entry rules, omit for a single-contract strategy), hedge (the paired hedge above, omit for a single-contract strategy), or basket (the selected-digits basket below, omit for a single-contract strategy), and optionally marketRotation (omit when trading one fixed market). When rules are present: contractType must equal the first rule's contractType, barrier must equal the first rule's barrier (0 when that rule has none), recoveryBarrier must equal barrier, and entryFilter must be INSTANT with entryDigit 0. Rules always reuse their own barrier after a loss; a changing recovery prediction is only available in a single-contract strategy.
-SELECTED-DIGITS BASKET: when the user wants several digits traded at once (for example "trade 5 digits at once" or "match digits 1,2,3,4,5"), generate basket: an array of 2-5 legs, each {\"contractType\": \"DIGITMATCH\" or \"DIGITDIFF\", \"barrier\": 0-9}. Every leg is bought together on the same tick and is a separate bet; the cycle result is the COMBINED profit of every leg, which is what martingale and TP/SL use so they act once per cycle. Each leg stakes baseStake divided by the number of legs, so a 5-leg basket with baseStake 1 buys 0.20 per leg and risks the same 1.00 in total. With a basket: contractType must be DIGITMATCH (or DIGITDIFF) to match the legs, barrier and recoveryBarrier must be 0 because each leg carries its own digit, durationTicks must be 1, entryFilter must be INSTANT with entryDigit 0, duplicate legs are rejected, and basket cannot be combined with rules, hedge or the virtual hook. Never describe a basket as a hedge, arbitrage or low-risk: only the digit each leg names can win, every other digit loses every leg, and martingale multiplies all legs together. Ask which digits and whether they want Matches or Differs when not stated, and never add legs they did not ask for.
+When all details are explicitly provided and supported, reply with a summary and a spec containing exactly these keys (every key required, even when a default is used; never add extra keys): name (1-60 characters, only letters, digits, spaces, underscore, hyphen; no parentheses, punctuation or currency symbols), symbol, contractType, barrier (0-9; DIGITOVER 0-8; DIGITUNDER 1-9; use 0 for even/odd/rise/fall), recoveryBarrier (same range; must match barrier unless the user explicitly requests a recovery prediction; 0 for even/odd/rise/fall), durationTicks (integer 1-10), baseStake (0.35-10000), martingaleMultiplier (1-20; 1 for fixed stake), takeProfit (0.5-100000), stopLoss (1-100000), entryFilter (INSTANT or EXACT_DIGIT), entryDigit (0-9; the number 0 for INSTANT, never null), virtualHook (null for disabled — if the user says no, none or disabled, set null and treat that detail as answered instead of asking again; otherwise exactly {"virtualLosses": integer 1-10, "virtualWins": integer 1-10} with no other keys), plus optionally either rules (ordered entry rules, omit for a single-contract strategy), hedge (the paired hedge above, omit for a single-contract strategy), or basket (the selected-digits basket below, omit for a single-contract strategy), and optionally marketRotation (omit when trading one fixed market). When rules are present: contractType must equal the first rule's contractType, barrier must equal the first rule's barrier (0 when that rule has none), recoveryBarrier must equal barrier, and entryFilter must be INSTANT with entryDigit 0. Rules always reuse their own barrier after a loss; a changing recovery prediction is only available in a single-contract strategy.
+SELECTED-DIGITS BASKET: when the user wants several digits traded at once (for example "trade 5 digits at once" or "match digits 1,2,3,4,5"), generate basket: an array of 2-5 legs, each {\"contractType\": \"DIGITMATCH\" or \"DIGITDIFF\", \"barrier\": 0-9}. Every leg is bought together on the same tick and is a separate bet; the cycle result is the COMBINED profit of every leg, which is what martingale and TP/SL use so they act once per cycle. Each leg stakes baseStake divided by the number of legs, so a 5-leg basket with baseStake 1 buys 0.20 per leg and risks the same 1.00 in total. With a basket: contractType must be DIGITMATCH (or DIGITDIFF) to match the legs, barrier and recoveryBarrier must be 0 because each leg carries its own digit, durationTicks must be 1, entryFilter must be INSTANT with entryDigit 0, a leg is identified by contractType PLUS digit, so DIGITMATCH legs on 1,2,3,4,5 are five distinct legs and are NOT duplicates (there is no requirement for distinct contract types: five DIGITMATCH legs or five DIGITDIFF legs are both fine, and only the exact same contractType+digit twice is rejected), and basket cannot be combined with rules, hedge or the virtual hook. Never describe a basket as a hedge, arbitrage or low-risk: only the digit each leg names can win, every other digit loses every leg, and martingale multiplies all legs together. Ask which digits and whether they want Matches or Differs when not stated, and never add legs they did not ask for.
 Always ask whether Virtual Hook is enabled or disabled; do not infer either. All numeric values must be JSON numbers, not strings. Do not output spec until the user has stated every applicable detail including market, contract, duration, entry, stake, martingale or fixed stake, TP, SL. Recovery prediction is unchanged unless explicitly requested. A generated spec is a draft for the user to review, never a command to trade.`;
 
 
@@ -83,24 +83,52 @@ module.exports = async function handler(req, res) {
 
     try {
         const messages = req.body.messages;
+        const wantsBasket = basketIntent(messages);
         const first = await callModel(messages);
         if (!first.ok && first.reason === 'provider') return send(res, 502, { error: 'The AI provider is unavailable. Please try again later.' });
-        if (first.ok && validateAnswer(first.answer)) return send(res, 200, first.answer);
+
+        // Decide once whether this answer is shippable, so the "question is still
+        // open" and "basket lost its legs" cases cannot slip past an early return.
+        const replyText = first.ok && typeof first.answer?.reply === 'string' ? first.answer.reply : '';
+        const promisedSpecButSentNone =
+            Boolean(replyText) &&
+            !first.answer?.spec &&
+            /\b(?:here is (?:the|your)|the spec|spec for your)\b/i.test(replyText) &&
+            // A null spec is the correct answer while a detail is still missing, so
+            // only nudge when the reply promises the spec and asks nothing back.
+            !/\?/.test(replyText);
+        const problem = !first.ok
+            ? 'the response was not valid JSON'
+            : basketIntentProblem(first.answer.spec, wantsBasket) ||
+              answerProblem(first.answer) ||
+              (promisedSpecButSentNone
+                  ? 'the reply announced a spec but spec was null. Every value the user already confirmed is binding: output the spec object instead of describing it, and do not re-ask a detail that is already answered (a virtual hook of null means disabled, and a basket of DIGITMATCH legs on different digits is not "duplicate legs")'
+                  : null);
+
+        if (!problem) return send(res, 200, first.answer);
+
         // One repair attempt: tell the model the exact validation problem so a minor
         // formatting mistake does not end the conversation. Quota was consumed once.
-        const problem = first.ok ? (answerProblem(first.answer) || 'the JSON did not match the required format') : 'the response was not valid JSON';
         const history = first.ok
             ? [...messages, { role: 'assistant', content: JSON.stringify(first.answer).slice(0, 4000) }]
             : messages;
         const repaired = await callModel([
             ...history,
-            { role: 'user', content: `That response is invalid: ${problem}. Reply with ONLY the corrected JSON object {"reply": string, "spec": object or null}. Use exactly the required keys and types, add no extra keys, never use null for a number, and keep the strategy details the user already confirmed.` },
+            { role: 'user', content: `That response is invalid: ${problem}. Reply with ONLY the corrected JSON object {"reply": string, "spec": object or null}. Use exactly the required keys and types, add no extra keys, never use null for a number, and keep the strategy details the user already confirmed. The entry model is one of those confirmed details: if the spec contains basket, keep every leg exactly as given (a repeated contract type with different digits is NOT a duplicate); if it contains rules or hedge, keep those. Never replace the entry model with a single contract.` },
         ]);
-        if (repaired.ok && validateAnswer(repaired.answer)) return send(res, 200, repaired.answer);
+        if (repaired.ok && !basketIntentProblem(repaired.answer.spec, wantsBasket) && validateAnswer(repaired.answer)) {
+            return send(res, 200, repaired.answer);
+        }
+        // A readable reply is shown so the user can clarify, but never alongside a spec
+        // that failed validation (that is how a legless basket used to reach the UI).
         const reply = first.ok && typeof first.answer?.reply === 'string' && first.answer.reply.trim()
             ? first.answer.reply.slice(0, 2500)
             : undefined;
-        return send(res, 502, { error: 'The AI returned an unsupported or invalid strategy. Please clarify and try again.', ...(reply ? { reply } : {}) });
+        return send(res, 502, {
+            error: 'The AI returned an unsupported or invalid strategy. Please clarify and try again.',
+            reason: problem || undefined,
+            ...(reply ? { reply } : {}),
+        });
     } catch {
         return send(res, 502, { error: 'The AI service could not be reached. Please try again later.' });
     }
