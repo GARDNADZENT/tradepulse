@@ -254,7 +254,30 @@ const basketIntentProblem = (spec, wanted) => {
     return 'the conversation asked for several selected digits, so spec.basket must list 2-5 legs as {\"contractType\":\"DIGITMATCH\" or \"DIGITDIFF\",\"barrier\":0-9}; do not drop the basket and do not return a single-contract spec';
 };
 
+/**
+ * The user has just agreed to a summary. After that point a null spec is no longer
+ * a legitimate "I still need a detail" answer: the model has everything it asked
+ * for, so it must emit the draft. Without this, "yes" followed by
+ * "Your strategy is confirmed" with spec:null ended the conversation with no bot.
+ */
+const confirms = message => {
+    if (!message || message.role !== 'user' || typeof message.content !== 'string') return false;
+    const text = message.content.trim().toLowerCase().replace(/[.!]+$/, '');
+    return /^(?:yes|yep|yeah|yup|ok|okay|sure|correct|confirm(?:ed)?|looks good|that'?s (?:right|correct|it)|please (?:do|go ahead|proceed)|go ahead|proceed|do it|perfect|fine|agreed?|lgtm)$/.test(text);
+};
+const awaitingSpec = messages =>
+    Array.isArray(messages) && messages.length > 0 && confirms(messages[messages.length - 1]);
+
+/**
+ * A reply that reads like a finished draft but ships spec:null. Matches both the
+ * "Here is the final spec" promise and the "your strategy is confirmed" form.
+ */
+const announcesSpec = reply =>
+    typeof reply === 'string' &&
+    /\b(?:here(?:'s| is) (?:the|your)|the (?:final )?spec|(?:strategy|bot|draft|spec) (?:is )?(?:ready|confirmed|complete)|confirmed[.:]?\s*(?:here|the spec)|is confirmed)\b/i.test(reply) ||
+    /^\s*(?:confirmed|done|ready|finali[sz]ed)\b/i.test(reply);
+
 const validateSpec = s => specProblem(s) === null;
 const validateAnswer = a => answerProblem(a) === null;
 
-module.exports = { validateSpec, validateAnswer, specProblem, answerProblem, sensitive, basketIntent, basketIntentProblem };
+module.exports = { validateSpec, validateAnswer, specProblem, answerProblem, sensitive, basketIntent, basketIntentProblem, awaitingSpec, announcesSpec, confirms };

@@ -148,4 +148,37 @@ describe('selected-digit basket maths', () => {
             expect(basketIntentProblem(null, true)).toBeNull();
         });
     });
+
+    describe('confirmation and spec-announcement detection', () => {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const { confirms, announcesSpec, awaitingSpec } = require('../ai-strategy-validation');
+        const user = (content: string) => ({ role: 'user', content });
+
+        it('treats a plain agreement as a confirmation', () => {
+            ['yes', 'Yes.', ' confirmed ', 'looks good', 'go ahead', 'please proceed', 'Correct!'].forEach(text =>
+                expect(confirms(user(text))).toBe(true)
+            );
+        });
+
+        it('does not treat a new instruction or a question as a confirmation', () => {
+            ['1hz10v', 'no', 'yes but change the stake', 'which market?', 'stake 0.35'].forEach(text =>
+                expect(confirms(user(text))).toBe(false)
+            );
+            expect(confirms({ role: 'assistant', content: 'yes' })).toBe(false);
+            expect(awaitingSpec([])).toBe(false);
+            expect(awaitingSpec([user('build me a bot'), { role: 'assistant', content: 'ok' }])).toBe(false);
+        });
+
+        it('recognises a finished-draft reply in both wordings', () => {
+            [
+                'Your 5-leg DIGITMATCH basket strategy is confirmed.',
+                'Confirmed — the details are set.',
+                'Here is the final spec for your basket:',
+                'Done, your bot is ready.',
+            ].forEach(text => expect(announcesSpec(text)).toBe(true));
+            ['Which stake?', 'R_10 is not supported.', 'Summary above.'].forEach(text =>
+                expect(announcesSpec(text)).toBe(false)
+            );
+        });
+    });
 });

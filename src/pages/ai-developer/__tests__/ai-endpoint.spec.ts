@@ -209,4 +209,57 @@ describe('AI server endpoint', () => {
         expect(systemPrompt).toContain('no requirement for distinct contract types');
         expect(systemPrompt).toContain('treat that detail as answered instead of asking again');
     });
+
+    it('turns a confirmed-but-empty answer into a spec instead of a dead end', async () => {
+        // The live loop: summary -> "yes" -> "Your strategy is confirmed" with spec:null.
+        const confirmed = { reply: 'Your 5-leg DIGITMATCH basket strategy is confirmed.', spec: null };
+        const basketSpec = {
+            ...spec, contractType: 'DIGITMATCH', barrier: 0, recoveryBarrier: 0,
+            basket: [1, 2, 3, 4, 5].map(digit => ({ contractType: 'DIGITMATCH', barrier: digit })),
+        };
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(confirmed) } }] }) })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Here is the final spec', spec: basketSpec }) } }] }) });
+        const r = res();
+        const request = req();
+        request.body.messages = [
+            { role: 'user', content: 'trade 5 digits at once on R_10: match 1,2,3,4,5, stake 0.35, tp 2.5' },
+            { role: 'assistant', content: 'Summary: Market R_10, five legs, stake 0.35. Confirm?' },
+            { role: 'user', content: 'yes' },
+        ];
+        await handler(request, r);
+
+        expect(r.status).toHaveBeenCalledWith(200);
+        expect(r.json).toHaveBeenCalledWith({ reply: 'Here is the final spec', spec: basketSpec });
+        const instruction = JSON.parse((fetch as jest.Mock).mock.calls[2][1].body).messages.at(-1).content;
+        expect(instruction).toContain('announced a spec but spec was null');
+        expect(instruction).toContain('never reply with spec:null after a confirmation');
+    });
+
+    it('does not nudge a null spec while a question is still open', async () => {
+        const asking = { reply: 'Which stake should each cycle risk?', spec: null };
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(asking) } }] }) });
+        const r = res();
+        const request = req();
+        request.body.messages = [
+            { role: 'user', content: 'build me a bot' },
+            { role: 'assistant', content: 'Which market?' },
+            { role: 'user', content: '1hz10v' },
+        ];
+        await handler(request, r);
+
+        expect(r.status).toHaveBeenCalledWith(200);
+        expect(r.json).toHaveBeenCalledWith(asking);
+        expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('tells the model that every listed market supports digit contracts', async () => {
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Ready', spec }) } }] }) });
+        const r = res(); await handler(req(), r);
+        const systemPrompt = JSON.parse((fetch as jest.Mock).mock.calls[1][1].body).messages[0].content;
+        expect(systemPrompt).toContain('EVERY listed market supports every contract');
+        expect(systemPrompt).toContain('Never tell the user a listed market does not support digit or basket strategies');
+    });
 });
