@@ -10,6 +10,7 @@ import { proposalsReady, start } from './state/actions';
 import * as constants from './state/constants';
 import rootReducer from './state/reducers';
 import Balance from './Balance';
+import Basket from './Basket';
 import OpenContract from './OpenContract';
 import Proposal from './Proposal';
 import Purchase from './Purchase';
@@ -65,7 +66,7 @@ const watchScope = ({ store, stopScope, passScope, passFlag }) => {
     });
 };
 
-export default class TradeEngine extends Balance(Purchase(Sell(OpenContract(Proposal(Ticks(Total(class {}))))))) {
+export default class TradeEngine extends Balance(Basket(Purchase(Sell(OpenContract(Proposal(Ticks(Total(class {})))))))) {
     constructor($scope) {
         super();
         this.observer = $scope.observer;
@@ -173,6 +174,12 @@ export default class TradeEngine extends Balance(Purchase(Sell(OpenContract(Prop
                 if (data.msg_type === 'transaction' && data.transaction.action === 'sell') {
                     const soldContractId = data.transaction.contract_id;
                     this.transaction_recovery_timeout = setTimeout(() => {
+                        if (this.expectedBasketIds && this.expectedBasketIds.has(soldContractId)) {
+                            doUntilDone(() => {
+                                api_base.api.send({ proposal_open_contract: 1, contract_id: soldContractId });
+                            }, ['PriceMoved']);
+                            return;
+                        }
                         if (this.expectedHedgeIds && this.expectedHedgeIds.has(soldContractId)) {
                             doUntilDone(() => {
                                 api_base.api.send({ proposal_open_contract: 1, contract_id: soldContractId });

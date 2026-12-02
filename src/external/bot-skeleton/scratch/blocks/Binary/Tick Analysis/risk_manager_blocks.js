@@ -973,6 +973,59 @@ getGenerator().forBlock.purchase_hedge = block => {
     return `Bot.purchaseHedge('${ct1}', ${p1}, '${ct2}', ${p2});\n`;
 };
 
+window.Blockly.Blocks.purchase_basket = {
+    init() {
+        this.jsonInit({
+            message0: localize('Purchase a basket of %1 contracts on one cycle', { '%1': '%1' }),
+            args0: [{ type: 'field_number', name: 'LEGS', value: 5, min: 2, max: 5, precision: 1 }],
+            message1: localize('Legs: %1'),
+            args1: [{ type: 'field_input', name: 'BASKET', text: 'DIGITMATCH:1,DIGITMATCH:2,DIGITMATCH:3,DIGITMATCH:4,DIGITMATCH:5' }],
+            previousStatement: null,
+            nextStatement: null,
+            colour: window.Blockly.Colours.Special1.colour,
+            colourSecondary: window.Blockly.Colours.Special1.colourSecondary,
+            colourTertiary: window.Blockly.Colours.Special1.colourTertiary,
+            tooltip: localize(
+                'Buys every listed contract together as one cycle. The cycle result is the combined profit of all legs, so martingale and take profit/stop loss act once per cycle.'
+            ),
+            category: window.Blockly.Categories.Before_Purchase,
+        });
+    },
+    customContextMenu(menu) { modifyContextMenu(menu); },
+    restricted_parents: ['before_purchase'],
+};
+
+// Format: DIGITMATCH:3,DIGITDIFF:7 — legacy "DIGITMATCH:3,7" digits inherit the previous type.
+const parseBasketLegs = raw => {
+    const legs = [];
+    let currentType = '';
+    String(raw || '')
+        .split(/[,;|]/)
+        .map(token => token.trim().toUpperCase())
+        .filter(Boolean)
+        .forEach(token => {
+            const [head, tail] = token.split(':').map(part => (part === undefined ? '' : part.trim()));
+            if (tail === undefined) {
+                if (!currentType) return;
+                if (!/^[0-9]$/.test(head)) return;
+                legs.push({ contractType: currentType, barrier: Number(head) });
+                return;
+            }
+            if (!['DIGITMATCH', 'DIGITDIFF'].includes(head)) return;
+            if (!/^[0-9]$/.test(tail)) return;
+            currentType = head;
+            legs.push({ contractType: head, barrier: Number(tail) });
+        });
+    const count = Math.max(2, Math.min(5, legs.length));
+    return legs.slice(0, count);
+};
+
+getGenerator().forBlock.purchase_basket = block => {
+    const legs = parseBasketLegs(block.getFieldValue('BASKET'));
+    if (legs.length < 2) return "throw new Error('A basket needs at least two legs.');\n";
+    return `Bot.purchaseBasket(${JSON.stringify(legs)});\n`;
+};
+
 
 
 

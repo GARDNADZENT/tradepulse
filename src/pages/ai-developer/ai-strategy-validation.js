@@ -84,7 +84,7 @@ function specProblem(s) {
     if (!s || typeof s !== 'object' || Array.isArray(s)) return 'spec must be an object or null';
     for (const k of keys) if (!(k in s)) return `spec is missing required key "${k}"`;
     if (!Object.prototype.hasOwnProperty.call(s, 'virtualHook')) return 'spec is missing required key "virtualHook"';
-    for (const k of Object.keys(s)) if (!keys.includes(k) && k !== 'virtualHook' && k !== 'rules' && k !== 'hedge' && k !== 'marketRotation') return `spec has unexpected key "${k}"`;
+    for (const k of Object.keys(s)) if (!keys.includes(k) && k !== 'virtualHook' && k !== 'rules' && k !== 'hedge' && k !== 'marketRotation' && k !== 'basket') return `spec has unexpected key "${k}"`;
     if (!safeName(s.name)) return 'name must be 1-60 characters using only letters, digits, spaces, underscore or hyphen (no parentheses, punctuation or currency symbols)';
     if (!symbols.includes(s.symbol)) return `symbol must be one of: ${symbols.join(', ')}`;
     if (!contracts.includes(s.contractType)) return 'contractType is not supported';
@@ -135,6 +135,35 @@ function specProblem(s) {
         }
         if (s.rules !== undefined) return 'hedge and rules cannot be combined; use one entry model';
         if (s.recoveryBarrier !== s.barrier) return 'with hedge, recoveryBarrier must equal barrier because both leg predictions are explicit';
+    }
+
+    if (s.basket !== undefined) {
+        const legs = s.basket;
+        if (!Array.isArray(legs)) return 'basket must be an array of legs or omitted';
+        if (legs.length < 2) return 'basket must contain at least 2 legs';
+        if (legs.length > 5) return 'basket may contain at most 5 legs; a cycle trades at most five contracts';
+        const seen = new Set();
+        for (const [index, leg] of legs.entries()) {
+            if (!leg || typeof leg !== 'object' || Array.isArray(leg)) return `basket leg ${index + 1} must be an object`;
+            for (const key of Object.keys(leg)) {
+                if (!['contractType', 'barrier'].includes(key)) return `basket leg ${index + 1} has unexpected key "${key}"`;
+            }
+            if (!['DIGITMATCH', 'DIGITDIFF'].includes(leg.contractType))
+                return `basket leg ${index + 1} contractType must be DIGITMATCH or DIGITDIFF`;
+            if (!integer(leg.barrier, 0, 9)) return `basket leg ${index + 1} barrier must be an integer from 0 to 9`;
+            const identity = `${leg.contractType}:${leg.barrier}`;
+            if (seen.has(identity)) return `basket leg ${index + 1} repeats ${leg.contractType} ${leg.barrier}`;
+            seen.add(identity);
+        }
+        if (s.rules !== undefined) return 'basket and rules cannot be combined; use one entry model';
+        if (s.hedge !== undefined) return 'basket and hedge cannot be combined; a basket is already multi-leg';
+        if (s.barrier !== 0 || s.recoveryBarrier !== 0) return 'with a basket, barrier and recoveryBarrier must be 0 because every leg carries its own digit';
+        if (s.contractType !== 'DIGITMATCH' && s.contractType !== 'DIGITDIFF')
+            return 'with a basket, contractType must be DIGITMATCH (or DIGITDIFF) to match the leg contract type';
+        if (s.entryFilter !== 'INSTANT' || s.entryDigit !== 0)
+            return 'with a basket, entryFilter must be INSTANT and entryDigit 0 because every signal buys the basket';
+        if (s.durationTicks !== 1) return 'basket legs are one-tick digit contracts, so durationTicks must be 1';
+        if (s.virtualHook !== null) return 'the virtual hook is not supported with a basket; remove it and ask the user to enable it in the bot panel';
     }
 
     if (s.rules !== undefined) {
