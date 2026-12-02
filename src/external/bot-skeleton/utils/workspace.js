@@ -7,6 +7,7 @@ const PURCHASE_BLOCK_ALIASES = [
     'apollo_purchase2',
     'ai_purchase_barrier',
     'purchase_hedge',
+    'purchase_basket',
 ];
 
 export const hasAllRequiredBlocks = () => {

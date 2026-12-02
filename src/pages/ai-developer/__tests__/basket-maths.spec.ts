@@ -1,0 +1,118 @@
+import { combineBasketLegs, describeBasket, normaliseBasketLegs, perLegStake } from '../basket';
+
+/**
+ * A basket is the feature the user asked for: trade 5 selected digits at once.
+ * These tests pin the money maths, because the cycle result drives martingale,
+ * take profit / stop loss and the virtual hook.
+ */
+describe('selected-digit basket maths', () => {
+    const fiveMatches = [1, 2, 3, 4, 5].map(digit => ({ contractType: 'DIGITMATCH' as const, barrier: digit }));
+
+    it('stakes the basket so the whole cycle risks the configured amount', () => {
+        expect(perLegStake(1, 5)).toBe(0.2);
+        expect(perLegStake(0.35, 5)).toBe(0.07);
+        expect(perLegStake(10, 3)).toBe(3.33333333);
+        // Never divide by zero or return NaN for a broken leg count.
+        expect(perLegStake(1, 0)).toBe(1);
+        expect(perLegStake(undefined as any, 2)).toBe(0);
+    });
+
+    it('wins only the leg whose digit matches, and loses the rest', () => {
+        const result = combineBasketLegs(fiveMatches, 0.2, 100.0, 100.03);
+        const winners = result.results.filter(leg => leg.isWin);
+        expect(winners).toHaveLength(1);
+        expect(winners[0]).toMatchObject({ contractType: 'DIGITMATCH', barrier: 3 });
+        // 0.19 won on one leg, 0.20 lost on each of the other four.
+        expect(result.profit).toBeCloseTo(0.19 - 0.8, 2);
+        expect(result.stake).toBe(1);
+        expect(result.lastDigit).toBe(3);
+        expect(result.isWin).toBe(false);
+    });
+
+    it('counts a cycle as a win only when the combined result is positive', () => {
+        // One winning leg at 0.5 stake pays 1.95 × 0.5 = 0.975, a 0.475 profit.
+        // The cycle result is reported to cents (0.47), so a single winning leg still
+        // counts as a positive cycle and martingale resets.
+        const legs = [{ contractType: 'DIGITMATCH' as const, barrier: 2 }];
+        const result = combineBasketLegs(legs, 0.5, 100.0, 100.02);
+        expect(result.profit).toBe(0.47);
+        expect(result.isWin).toBe(true);
+        expect(result.isWin).toBe(true);
+    });
+
+    it('loses every leg when the digit is outside the basket', () => {
+        const result = combineBasketLegs(fiveMatches, 0.2, 100.0, 100.09);
+        expect(result.results.every(leg => !leg.isWin)).toBe(true);
+        expect(result.profit).toBe(-1);
+        expect(result.payout).toBe(0);
+        expect(result.isWin).toBe(false);
+    });
+
+    it('evaluates Differs legs from the same exit digit', () => {
+        const legs = [
+            { contractType: 'DIGITDIFF' as const, barrier: 3 },
+            { contractType: 'DIGITDIFF' as const, barrier: 4 },
+        ];
+        const result = combineBasketLegs(legs, 0.5, 100.0, 100.09);
+        expect(result.results.every(leg => leg.isWin)).toBe(true);
+        // Both legs win, so the basket nets a profit on any digit other than 3 or 4.
+        expect(result.profit).toBeCloseTo(0.95, 2);
+        expect(result.isWin).toBe(true);
+    });
+
+    it('derives the digit from the rounded exit spot, not the raw float', () => {
+        // 100.099 must settle on digit 0 (100.10), never on a float artefact.
+        const result = combineBasketLegs([{ contractType: 'DIGITMATCH' as const, barrier: 0 }], 1, 100.0, 100.099);
+        expect(result.exitSpot).toBe('100.10');
+        expect(result.results[0].isWin).toBe(true);
+    });
+
+    describe('leg validation', () => {
+        it('accepts 2 to 5 unique Match/Differs legs within five legs', () => {
+            expect(normaliseBasketLegs([{ contractType: 'DIGITMATCH', barrier: 1 }]).problem).toMatch(/at least 2/);
+            expect(normaliseBasketLegs(fiveMatches).legs).toHaveLength(5);
+            expect(
+                normaliseBasketLegs([
+                    { contractType: 'DIGITMATCH', barrier: 1 },
+                    { contractType: 'DIGITMATCH', barrier: 2 },
+                    { contractType: 'DIGITMATCH', barrier: 3 },
+                    { contractType: 'DIGITMATCH', barrier: 4 },
+                    { contractType: 'DIGITMATCH', barrier: 5 },
+                    { contractType: 'DIGITMATCH', barrier: 6 },
+                ]).problem
+            ).toMatch(/at most 5 legs/);
+        });
+
+        it('rejects duplicate legs, unsupported contracts and bad digits', () => {
+            expect(
+                normaliseBasketLegs([
+                    { contractType: 'DIGITMATCH', barrier: 2 },
+                    { contractType: 'DIGITMATCH', barrier: 2 },
+                ]).problem
+            ).toMatch(/repeats/);
+            expect(
+                normaliseBasketLegs([
+                    { contractType: 'DIGITOVER', barrier: 2 },
+                    { contractType: 'DIGITMATCH', barrier: 3 },
+                ]).problem
+            ).toMatch(/contractType/);
+            expect(
+                normaliseBasketLegs([
+                    { contractType: 'DIGITMATCH', barrier: 12 },
+                    { contractType: 'DIGITMATCH', barrier: 3 },
+                ]).problem
+            ).toMatch(/0 to 9/);
+        });
+
+        it('omits the basket when the user did not ask for one', () => {
+            expect(normaliseBasketLegs(undefined).legs).toBeNull();
+            expect(normaliseBasketLegs(null).legs).toBeNull();
+        });
+    });
+
+    it('describes the basket in the trader’s words', () => {
+        const described = describeBasket(fiveMatches);
+        expect(described.count).toBe(5);
+        expect(described.label).toBe('Matches 1 + Matches 2 + Matches 3 + Matches 4 + Matches 5');
+    });
+});

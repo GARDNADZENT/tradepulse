@@ -17,6 +17,13 @@ export default Engine =>
                         return;
                     }
 
+                    // Multi-leg basket settlement: the cycle counts once, after every
+                    // leg has settled, using the combined profit of all legs.
+                    if (this.expectedBasketIds && this.expectedBasketIds.size > 0 && this.expectedBasketIds.has(contract.contract_id)) {
+                        this.recordBasketSettlement(contract);
+                        return;
+                    }
+
                     // Multi-leg simultaneous hedge settlement tracking
                     if (this.expectedHedgeIds && this.expectedHedgeIds.size > 0 && this.expectedHedgeIds.has(contract.contract_id)) {
                         broadcastContract({ accountID: api_base.account_info.loginid, ...contract });
@@ -125,6 +132,9 @@ export default Engine =>
         }
 
         expectedContractId(contractId) {
+            if (this.expectedBasketIds && this.expectedBasketIds.size > 0 && this.expectedBasketIds.has(contractId)) {
+                return true;
+            }
             if (this.expectedHedgeIds && this.expectedHedgeIds.size > 0 && this.expectedHedgeIds.has(contractId)) {
                 return true;
             }

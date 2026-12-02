@@ -93,6 +93,11 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
     const rules = spec?.rules || [];
     const hasRules = rules.length > 0;
     const hedge = spec?.hedge;
+    const basket = spec?.basket;
+    const basketLabel = (Array.isArray(basket) ? basket : [])
+        .map(leg => `${leg.contractType === 'DIGITMATCH' ? 'Matches' : 'Differs'} ${leg.barrier}`)
+        .join(' + ');
+    const perLegStake = basket && basket.length > 0 ? Number((spec!.baseStake / basket.length).toFixed(2)) : 0;
     const hedgeLegLabel = (contractType?: string, barrier?: number) =>
         contractType
             ? `${contractType === 'CALL' ? 'Rise' : contractType === 'PUT' ? 'Fall' : contractType.replace('DIGIT', '')}${
@@ -129,6 +134,7 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
                         <div><dt>Stake / multiplier</dt><dd>{spec.baseStake} / ×{spec.martingaleMultiplier}</dd></div>
                         <div><dt>After a loss</dt><dd>{hasRules ? '' : prediction ? `Prediction ${spec.recoveryBarrier}; ` : ''}multiply stake ×{spec.martingaleMultiplier}; reset on win</dd></div>
                         {hedge && <div><dt>Hedge</dt><dd>{`Both legs bought together: ${hedgeLegLabel(spec.contractType, spec.barrier)} + ${hedgeLegLabel(hedge.secondContractType, hedge.secondBarrier)} — ${spec.baseStake} on each leg; the cycle counts the combined result`}</dd></div>}
+                        {basket && basket.length > 0 && <div><dt>Basket ({basket.length} legs)</dt><dd>{`${basketLabel} — all bought on one tick, ${perLegStake} per leg (${spec.baseStake} total per cycle); the cycle counts the combined result`}</dd></div>}
                         <div><dt>Virtual hook</dt><dd>{spec.virtualHook ? `Start virtual; ${spec.virtualHook.virtualLosses} consecutive losses or ${spec.virtualHook.virtualWins} consecutive wins → real; real loss → virtual; real stake preserved` : 'Off'}</dd></div>
                         {hasRules && <div className='ai-chat__rules'><dt>Rules (first match wins)</dt><dd><ol>{rules.map((rule, index) => <li key={index}>{describeEntryRule(rule)}</li>)}</ol></dd></div>}
                         <div><dt>TP / SL</dt><dd>{spec.takeProfit} / {spec.stopLoss} (account currency)</dd></div>
@@ -140,6 +146,7 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
                     <button type='button' className='ai-chat__primary' disabled={!xmlValid || busy || loadingBot} onClick={() => void load(false)}>{loadingBot ? 'Loading…' : 'Load into Bot Builder'}</button>
                     <button type='button' className='ai-chat__run' disabled={!xmlValid || busy || loadingBot} onClick={() => void load(true)}>▶ Load & Run Now</button>
                 </div>
+                {basket && basket.length > 0 && <p className='ai-chat__warning ai-chat__warning--danger'>A basket is not a hedge: each leg is a separate bet, so every digit outside the {basket.length} you picked loses all legs at once, and martingale multiplies every leg together. It spreads the stake over several digits; it does not lower the risk.</p>}
                 {hedge && <p className='ai-chat__warning ai-chat__warning--danger'>Paired legs win and lose together on the same tick: one leg wins and the other loses, so after the payout spread each cycle normally nets a small loss, and an unchanged price can lose both legs. Martingale then doubles both stakes. This is not a risk-free hedge.</p>}
                 <p className='ai-chat__warning'>Review and test on a demo account. AI does not guarantee profit. Virtual trades are simulations and may differ from real execution. Martingale can rapidly increase losses; TP/SL are checked after settlement and may be exceeded.</p>
             </aside>

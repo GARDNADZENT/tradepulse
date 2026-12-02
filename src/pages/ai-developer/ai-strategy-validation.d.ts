@@ -1,7 +1,10 @@
-import type { AIBotSpec, AIEntryRule } from '@/utils/ai-bot-xml-builder';
+import type { AIBasketLeg, AIBotHedge, AIBotSpec, AIEntryRule } from '@/utils/ai-bot-xml-builder';
 export type AIStrategy = Required<Pick<AIBotSpec, 'name' | 'symbol' | 'contractType' | 'barrier' | 'recoveryBarrier' | 'durationTicks' | 'baseStake' | 'martingaleMultiplier' | 'takeProfit' | 'stopLoss' | 'entryFilter' | 'entryDigit'>> & {
     virtualHook: { virtualLosses: number; virtualWins: number } | null;
     rules?: AIEntryRule[];
+    hedge?: AIBotHedge;
+    basket?: AIBasketLeg[];
+    marketRotation?: { everyTrades: number; markets: string[] };
 };
 export function validateSpec(value: unknown): value is AIStrategy;
 export function validateAnswer(value: unknown): value is { reply: string; spec: AIStrategy | null };

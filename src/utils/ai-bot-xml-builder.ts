@@ -56,6 +56,12 @@ export interface AIBotHedge {
     secondBarrier?: number;
 }
 
+export interface AIBasketLeg {
+    /** Matches or Differs on one digit; the basket buys every leg together. */
+    contractType: 'DIGITMATCH' | 'DIGITDIFF';
+    barrier: number;
+}
+
 export interface AIBotSpec {
     name: string;
     symbol: string;
@@ -63,6 +69,12 @@ export interface AIBotSpec {
     barrier?: number;
     /** Optional simultaneous two-leg hedge. One cycle is the combined result of both legs. */
     hedge?: AIBotHedge;
+    /**
+     * Optional 2-5 leg basket bought together on one tick. One cycle is the combined
+     * result of every leg, and each leg stakes baseStake / legs so the basket risks
+     * the same total as a single contract.
+     */
+    basket?: AIBasketLeg[];
     /** Optional market rotation: switch market every N cycles, in this exact order. */
     marketRotation?: { everyTrades: number; markets: string[] };
     /** Optional multi-rule strategy. When present, rules select the contract per cycle. */
@@ -216,6 +228,8 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
     const ruleMode = rules.length > 0;
     const hedge = spec.hedge?.secondContractType ? spec.hedge : null;
     const hedgeMode = Boolean(hedge);
+    const basketLegs = Array.isArray(spec.basket) && spec.basket.length >= 2 ? spec.basket.slice(0, 5) : [];
+    const basketMode = basketLegs.length >= 2;
     const headerContract = ruleMode ? rules[0].contractType : spec.contractType;
     const { cat, type } = getTradeCategoryAndType(headerContract);
     const hasPred = ruleMode
@@ -310,7 +324,15 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
         </value>`;
 
     const hedgeBarrier = Math.max(0, Math.min(9, Math.round(Number(hedge?.secondBarrier ?? 0))));
-    const purchaseBlock = hedgeMode
+    const basketLegsField = basketLegs
+        .map(leg => `${leg.contractType}:${Math.max(0, Math.min(9, Math.round(Number(leg.barrier) || 0)))}`)
+        .join(',');
+    const purchaseBlock = basketMode
+        ? `<block type="purchase_basket" id="bp_purchase">
+        <field name="LEGS">${basketLegs.length}</field>
+        <field name="BASKET">${basketLegsField}</field>
+      </block>`
+        : hedgeMode
         ? `<block type="purchase_hedge" id="bp_purchase">
         <field name="PURCHASE_LIST_1">${spec.contractType}</field>
         <field name="PURCHASE_LIST_2">${hedge?.secondContractType}</field>

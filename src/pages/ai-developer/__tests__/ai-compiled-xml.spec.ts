@@ -152,4 +152,45 @@ describe('AI compiled Blockly XML', () => {
         const xml = compileAIBotToXml(spec);
         expect(xml).not.toContain('ai_market_rotation');
     });
+
+    it('compiles a 5-digit basket into one purchase block and keeps the stake as the cycle total', () => {
+        const spec = {
+            name: 'Five Digits At Once', symbol: 'R_10', contractType: 'DIGITMATCH' as const, barrier: 0, recoveryBarrier: 0,
+            durationTicks: 1, baseStake: 1, martingaleMultiplier: 2, takeProfit: 10, stopLoss: 25,
+            entryFilter: 'INSTANT' as const, entryDigit: 0, virtualHook: null,
+            basket: [1, 2, 3, 4, 5].map(digit => ({ contractType: 'DIGITMATCH' as const, barrier: digit })),
+        };
+        expect(validateSpec(spec)).toBe(true);
+        const doc = new DOMParser().parseFromString(compileAIBotToXml({ ...spec, virtualHookEnabled: false }), 'application/xml');
+        expect(doc.querySelector('parsererror')).toBeNull();
+
+        const purchase = doc.querySelector('#bp_purchase');
+        expect(purchase?.getAttribute('type')).toBe('purchase_basket');
+        expect(purchase?.querySelector('field[name="LEGS"]')?.textContent).toBe('5');
+        expect(purchase?.querySelector('field[name="BASKET"]')?.textContent).toBe(
+            'DIGITMATCH:1,DIGITMATCH:2,DIGITMATCH:3,DIGITMATCH:4,DIGITMATCH:5'
+        );
+        // One cycle: the total stake stays 1, and there is no per-leg purchase block.
+        expect(doc.querySelector('#n_bs > field')?.textContent).toBe('1');
+        expect(doc.querySelector('block[type="purchase"]')).toBeNull();
+        expect(doc.querySelector('block[type="purchase_hedge"]')).toBeNull();
+    });
+
+    it('rejects basket specs that would over-reach or mix entry models', () => {
+        const base = {
+            name: 'Bad Basket', symbol: 'R_10', contractType: 'DIGITMATCH', barrier: 0, recoveryBarrier: 0,
+            durationTicks: 1, baseStake: 1, martingaleMultiplier: 2, takeProfit: 10, stopLoss: 25,
+            entryFilter: 'INSTANT', entryDigit: 0, virtualHook: null,
+        };
+        const legs = (...barriers: number[]) => barriers.map(barrier => ({ contractType: 'DIGITMATCH', barrier }));
+
+        expect(validateSpec({ ...base, basket: legs(1) })).toBe(false);
+        expect(validateSpec({ ...base, basket: legs(1, 2, 3, 4, 5, 6) })).toBe(false);
+        expect(validateSpec({ ...base, basket: legs(1, 1) })).toBe(false);
+        expect(validateSpec({ ...base, basket: [{ contractType: 'DIGITOVER', barrier: 2 }, { contractType: 'DIGITMATCH', barrier: 3 }] })).toBe(false);
+        expect(validateSpec({ ...base, barrier: 4, basket: legs(1, 2) })).toBe(false);
+        expect(validateSpec({ ...base, durationTicks: 2, basket: legs(1, 2) })).toBe(false);
+        expect(validateSpec({ ...base, basket: legs(1, 2), hedge: { secondContractType: 'DIGITMATCH', secondBarrier: 7 } })).toBe(false);
+        expect(validateSpec({ ...base, basket: legs(1, 2), virtualHook: { virtualLosses: 2, virtualWins: 1 } })).toBe(false);
+    });
 });
