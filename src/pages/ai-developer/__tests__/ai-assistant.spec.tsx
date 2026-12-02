@@ -239,4 +239,19 @@ describe('AI strategy assistant', () => {
         expect(fetch).not.toHaveBeenCalled();
         expect(screen.getByRole('alert')).toHaveTextContent('never send');
     });
+
+    it('surfaces the server validation reason instead of a generic failure', async () => {
+        (global.fetch as jest.Mock).mockResolvedValueOnce({
+            ok: false,
+            json: async () => ({
+                error: 'The AI returned an unsupported or invalid strategy. Please clarify and try again.',
+                reason: 'a DIGITMATCH/DIGITDIFF strategy must list its legs: supply basket (2-5 legs)',
+                reply: 'Here is the spec',
+            }),
+        });
+        render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
+        send('Build a 5-leg DIGITMATCH basket on R_10');
+
+        expect(await screen.findByText(/a DIGITMATCH\/DIGITDIFF strategy must list its legs/)).toBeInTheDocument();
+    });
 });

@@ -115,4 +115,37 @@ describe('selected-digit basket maths', () => {
         expect(described.count).toBe(5);
         expect(described.label).toBe('Matches 1 + Matches 2 + Matches 3 + Matches 4 + Matches 5');
     });
+
+    describe('basket intent detection (server-side)', () => {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const { basketIntent, basketIntentProblem } = require('../ai-strategy-validation');
+        const says = (content: string) => basketIntent([{ role: 'user', content }]);
+        const specFor = (basket?: unknown) => ({ basket });
+
+        it('recognises the phrasings a trader actually uses', () => {
+            [
+                'go 5 legs on R_10',
+                'trade 5 digits at once',
+                'trade five digits at once',
+                'digits 1,2,3,4,5',
+                'match 1 2 3 4 5',
+                'basket of five digits',
+                'Build a 5-leg DIGITMATCH basket on R_10',
+                'matches on 1,2,3',
+            ].forEach(phrase => expect(says(phrase)).toBe(true));
+        });
+
+        it('does not mistake ordinary numbers for a basket', () => {
+            ['5 ticks please', 'stake 0.35, tp 2.5', 'use 3 ticks duration', 'martingale 2'].forEach(phrase =>
+                expect(says(phrase)).toBe(false)
+            );
+        });
+
+        it('only demands legs when the conversation asked for several digits', () => {
+            expect(basketIntentProblem(specFor(undefined), true)).toMatch(/basket must list 2-5 legs/);
+            expect(basketIntentProblem(specFor([{ contractType: 'DIGITMATCH', barrier: 1 }]), true)).toBeNull();
+            expect(basketIntentProblem(specFor(undefined), false)).toBeNull();
+            expect(basketIntentProblem(null, true)).toBeNull();
+        });
+    });
 });
