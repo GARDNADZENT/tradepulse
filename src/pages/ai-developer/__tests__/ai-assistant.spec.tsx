@@ -256,4 +256,25 @@ describe('AI strategy assistant', () => {
         // The reason must be labelled, so it reads as the cause rather than prose.
         expect(await screen.findByText(/Reason: a DIGITMATCH/)).toBeInTheDocument();
     });
+
+    it('states the full per-leg stake and the real cycle cost in the basket review', async () => {
+        const basketSpec = {
+            ...spec, name: 'Match 1 to 5', symbol: '1HZ10V', contractType: 'DIGITMATCH',
+            barrier: 0, recoveryBarrier: 0, baseStake: 0.35, entryFilter: 'INSTANT', entryDigit: 0,
+            basket: [1, 2, 3, 4, 5].map(digit => ({ contractType: 'DIGITMATCH', barrier: digit })),
+        };
+        (global.fetch as jest.Mock).mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({ reply: 'Here is the spec', spec: basketSpec }),
+        });
+        render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
+        send('trade 5 digits at once: match 1,2,3,4,5');
+
+        // Deriv rejects per-leg orders below 0.35, so the review must not claim 0.07.
+        const label = await screen.findByText(/Basket \(5 legs\)/);
+        const line = label.closest('div')?.textContent ?? '';
+        expect(line).toContain('0.35 per leg');
+        expect(line).toContain('1.75 total risked per cycle');
+        expect(line).not.toContain('0.07');
+    });
 });

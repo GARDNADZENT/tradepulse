@@ -108,7 +108,10 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
     const basketLabel = (Array.isArray(basket) ? basket : [])
         .map(leg => `${leg.contractType === 'DIGITMATCH' ? 'Matches' : 'Differs'} ${leg.barrier}`)
         .join(' + ');
-    const perLegStake = basket && basket.length > 0 ? Number((spec!.baseStake / basket.length).toFixed(2)) : 0;
+    // Each leg carries the full base stake: Deriv rejects per-leg orders below its
+    // 0.35 minimum, so 0.35 over five legs cannot be split into 0.07 each.
+    const perLegStake = basket && basket.length > 0 ? Number(spec!.baseStake.toFixed(2)) : 0;
+    const basketTotal = basket && basket.length > 0 ? Number((spec!.baseStake * basket.length).toFixed(2)) : 0;
     const hedgeLegLabel = (contractType?: string, barrier?: number) =>
         contractType
             ? `${contractType === 'CALL' ? 'Rise' : contractType === 'PUT' ? 'Fall' : contractType.replace('DIGIT', '')}${
@@ -145,7 +148,7 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
                         <div><dt>Stake / multiplier</dt><dd>{spec.baseStake} / ×{spec.martingaleMultiplier}</dd></div>
                         <div><dt>After a loss</dt><dd>{hasRules ? '' : prediction ? `Prediction ${spec.recoveryBarrier}; ` : ''}multiply stake ×{spec.martingaleMultiplier}; reset on win</dd></div>
                         {hedge && <div><dt>Hedge</dt><dd>{`Both legs bought together: ${hedgeLegLabel(spec.contractType, spec.barrier)} + ${hedgeLegLabel(hedge.secondContractType, hedge.secondBarrier)} — ${spec.baseStake} on each leg; the cycle counts the combined result`}</dd></div>}
-                        {basket && basket.length > 0 && <div><dt>Basket ({basket.length} legs)</dt><dd>{`${basketLabel} — all bought on one tick, ${perLegStake} per leg (${spec.baseStake} total per cycle); the cycle counts the combined result`}</dd></div>}
+                        {basket && basket.length > 0 && <div><dt>Basket ({basket.length} legs)</dt><dd>{`${basketLabel} — all bought on one tick, ${perLegStake} per leg (${basketTotal} total risked per cycle); the cycle counts the combined result`}</dd></div>}
                         <div><dt>Virtual hook</dt><dd>{spec.virtualHook ? `Start virtual; ${spec.virtualHook.virtualLosses} consecutive losses or ${spec.virtualHook.virtualWins} consecutive wins → real; real loss → virtual; real stake preserved` : 'Off'}</dd></div>
                         {hasRules && <div className='ai-chat__rules'><dt>Rules (first match wins)</dt><dd><ol>{rules.map((rule, index) => <li key={index}>{describeEntryRule(rule)}</li>)}</ol></dd></div>}
                         <div><dt>TP / SL</dt><dd>{spec.takeProfit} / {spec.stopLoss} (account currency)</dd></div>

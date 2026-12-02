@@ -8,4 +8,5 @@ export {
     describeBasket,
     normaliseBasketLegs,
     perLegStake,
+    basketTotalStake,
 } from '@/external/bot-skeleton/services/tradeEngine/trade/basket-maths';

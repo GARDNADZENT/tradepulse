@@ -70,14 +70,26 @@ export function normaliseBasketLegs(raw, max) {
 }
 
 /**
- * Multiplier on the configured base stake so the whole basket risks the same
- * total as the user's single-contract stake: 0.35 with 5 legs sends 0.07 per leg
- * instead of 5 × 0.35, which keeps martingale (and TP/SL) in the same scale.
+ * Stake for one leg.
+ *
+ * Every leg carries the FULL configured stake. Deriv rejects any order below its
+ * own minimum (0.35 on most digit contracts), so splitting 0.35 across five legs
+ * sends 0.07 per leg and the purchase fails with "Please enter a stake amount
+ * that's at least 0.35". A 5-leg basket therefore risks 5 × base stake per cycle.
+ *
+ * The return shape stays an object-free number so callers are unchanged; the leg
+ * count is accepted for signature compatibility but must not divide the stake.
  */
-export function perLegStake(totalStake, legCount) {
+export function perLegStake(totalStake, _legCount) {
     const total = Math.max(0, Number(totalStake) || 0);
+    return Number(total.toFixed(8));
+}
+
+/** Total risked by one cycle: the full base stake on every leg. */
+export function basketTotalStake(totalStake, legCount) {
+    const legStake = perLegStake(totalStake);
     const count = Math.max(1, Math.round(Number(legCount) || 1));
-    return Number((total / count).toFixed(8));
+    return Number((legStake * count).toFixed(8));
 }
 
 /**

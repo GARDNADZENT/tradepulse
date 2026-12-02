@@ -1,4 +1,4 @@
-import { combineBasketLegs, describeBasket, normaliseBasketLegs, perLegStake } from '../basket';
+import { basketTotalStake, combineBasketLegs, describeBasket, normaliseBasketLegs, perLegStake } from '../basket';
 
 /**
  * A basket is the feature the user asked for: trade 5 selected digits at once.
@@ -8,13 +8,21 @@ import { combineBasketLegs, describeBasket, normaliseBasketLegs, perLegStake } f
 describe('selected-digit basket maths', () => {
     const fiveMatches = [1, 2, 3, 4, 5].map(digit => ({ contractType: 'DIGITMATCH' as const, barrier: digit }));
 
-    it('stakes the basket so the whole cycle risks the configured amount', () => {
-        expect(perLegStake(1, 5)).toBe(0.2);
-        expect(perLegStake(0.35, 5)).toBe(0.07);
-        expect(perLegStake(10, 3)).toBe(3.33333333);
-        // Never divide by zero or return NaN for a broken leg count.
-        expect(perLegStake(1, 0)).toBe(1);
+    it('stakes every leg the full amount, because the exchange rejects a split', () => {
+        // Deriv's minimum order is 0.35, so 0.35 over five legs cannot become 0.07 each:
+        // the purchase fails with "Please enter a stake amount that's at least 0.35".
+        expect(perLegStake(0.35, 5)).toBe(0.35);
+        expect(perLegStake(1, 5)).toBe(1);
+        expect(perLegStake(10, 3)).toBe(10);
+        // A 5-leg basket at 0.35 risks 1.75 per cycle.
+        expect(basketTotalStake(0.35, 5)).toBe(1.75);
+        expect(basketTotalStake(1, 0)).toBe(1);
         expect(perLegStake(undefined as any, 2)).toBe(0);
+    });
+
+    it('never produces a leg below the 0.35 exchange minimum', () => {
+        const minimum = 0.35;
+        [2, 3, 4, 5].forEach(legs => expect(perLegStake(minimum, legs)).toBeGreaterThanOrEqual(minimum));
     });
 
     it('wins only the leg whose digit matches, and loses the rest', () => {

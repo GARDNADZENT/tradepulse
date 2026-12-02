@@ -5,7 +5,7 @@ import { doUntilDone, tradeOptionToBuy } from '../utils/helpers';
 import { getRoundedNumber } from '@/components/shared';
 import { openContractReceived, purchaseSuccessful, sell } from './state/actions';
 import { BEFORE_PURCHASE } from './state/constants';
-import { combineBasketLegs, perLegStake } from './basket-maths';
+import { combineBasketLegs, perLegStake, basketTotalStake } from './basket-maths';
 
 /**
  * Buys 2-5 digit contracts in parallel as ONE cycle.
@@ -73,7 +73,7 @@ export default Engine =>
 
             contractStatus({
                 id: 'contract.purchase_sent',
-                data: Number((stake * legs.length).toFixed(2)),
+                data: basketTotalStake(stake, legs.length),
             });
 
             // All legs go out together so they share one entry tick where possible.

@@ -63,11 +63,11 @@ const createEngine = () => {
     return new Engine();
 };
 
-const buyResponse = (id: number) => ({ buy: { contract_id: `c${id}`, transaction_id: `t${id}`, buy_price: 0.2 } });
+const buyResponse = (id: number) => ({ buy: { contract_id: `c${id}`, transaction_id: `t${id}`, buy_price: 1 } });
 const settleLeg = (id: number, sellPrice: number) => ({
     contract_id: `c${id}`,
     is_sold: true,
-    buy_price: 0.2,
+    buy_price: 1,
     sell_price: sellPrice,
     contract_type: 'DIGITMATCH',
     currency: 'USD',
@@ -80,15 +80,18 @@ describe('basket purchase engine', () => {
         mockSend.mockImplementation(() => Promise.resolve(buyResponse(mockSend.mock.calls.length)));
     });
 
-    it('buys every leg in parallel with an equal share of the stake', async () => {
+    it('buys every leg in parallel at the full stake, never a below-minimum share', async () => {
         const engine = createEngine();
         await engine.realPurchaseBasket(fiveDigits);
 
         expect(mockSend).toHaveBeenCalledTimes(5);
         const requests = mockSend.mock.calls.map(call => call[0]);
-        // Every leg is a real buy request for its own digit, each staking 1/5 of the total.
+        // Every leg is a real buy request for its own digit at the FULL stake.
+        // Splitting 1 across five legs sent 0.2 per leg; with a real 0.35 base stake
+        // that becomes 0.07 and Deriv rejects it as below its 0.35 minimum.
         expect(requests.every(request => request.buy === '1')).toBe(true);
-        expect(requests.every(request => request.price === 0.2)).toBe(true);
+        expect(requests.every(request => request.price === 1)).toBe(true);
+        expect(requests.every(request => request.price >= 0.35)).toBe(true);
         expect(requests.map(request => request.parameters.contract_type)).toEqual(Array(5).fill('DIGITMATCH'));
         expect(requests.map(request => request.parameters.barrier)).toEqual([1, 2, 3, 4, 5]);
         expect(engine.expectedBasketIds.size).toBe(5);
@@ -114,9 +117,10 @@ describe('basket purchase engine', () => {
         expect(onSettled).toHaveBeenCalledTimes(1);
         const cycle = onSettled.mock.calls[0][0];
         expect(cycle.basket_legs).toBe(5);
-        expect(cycle.buy_price).toBeCloseTo(1, 2);
+        // Five legs at 1.00 each: 5.00 risked, one leg returning 0.39, so -4.61.
+        expect(cycle.buy_price).toBeCloseTo(5, 2);
         expect(cycle.sell_price).toBeCloseTo(0.39, 2);
-        expect(cycle.profit).toBeCloseTo(-0.61, 2);
+        expect(cycle.profit).toBeCloseTo(-4.61, 2);
         // One combined outcome, never five.
         expect(engine.updateTotals).toHaveBeenCalledTimes(5);
         expect(engine.isSold).toBe(true);
@@ -173,6 +177,7 @@ describe('basket purchase engine', () => {
         // R_10 quotes 3 decimals, so 100.004 settles on digit 4.
         const simulated = engine.simulateBasket(fiveDigits, 100.0, 100.004, 3);
         expect(simulated.results.filter((leg: any) => leg.isWin)).toHaveLength(1);
-        expect(simulated.stake).toBe(1);
+        // Five legs at the full 1.00 stake each: 5.00 risked, not a 1.00 split.
+        expect(simulated.stake).toBe(5);
     });
 });
