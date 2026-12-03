@@ -10,7 +10,11 @@ The AI endpoint is a Vercel serverless function at `/api/ai-developer`. It is di
    - `OPENROUTER_API_KEY`: the OpenRouter key (when using OpenRouter).
    - `NVIDIA_API_KEY`: the NVIDIA NIM key (when using NVIDIA). Keys start `nvapi-`.
    - `AI_MODEL`: optional model override. Defaults to `openai/gpt-4o-mini` on
-     OpenRouter and `meta/llama-3.3-70b-instruct` on NVIDIA. The model must
+     OpenRouter and `nvidia/nemotron-3.5-lightning-30b-a3b` on NVIDIA.
+     NVIDIA retires hosted models without notice and a retired id answers
+     HTTP 410 Gone, so the endpoint keeps an ordered fallback list and moves
+     to the next model on 404/410 only. Check the current free catalogue at
+     build.nvidia.com before pinning an id. The model must
      honour `response_format: json_object` and the same OpenAI-compatible
      chat-completions request shape.
    - Never paste a provider key into chat, an issue, or a commit. Keys belong in

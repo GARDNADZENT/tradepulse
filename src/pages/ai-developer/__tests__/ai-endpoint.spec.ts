@@ -392,4 +392,53 @@ describe('AI server endpoint', () => {
             sources.forEach(source => expect(source).not.toMatch(/nvapi-[A-Za-z0-9_-]{8,}/));
         });
     });
+
+    describe('retired NVIDIA models', () => {
+        const nvidiaSetup = () => {
+            process.env.AI_PROVIDER = 'nvidia';
+            process.env.NVIDIA_API_KEY = 'nvapi-test';
+            delete process.env.OPENROUTER_API_KEY;
+            delete process.env.AI_MODEL;
+        };
+        const ok = () => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Ready', spec }) } }] }) });
+
+        it('falls through a 410 Gone to the next configured model', async () => {
+            nvidiaSetup();
+            process.env.AI_MODEL = 'meta/llama-3.3-70b-instruct';
+            (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+                .mockResolvedValueOnce({ ok: false, status: 410, json: async () => ({}) })
+                .mockResolvedValueOnce(ok());
+            const r = res(); await handler(req(), r);
+
+            expect(r.status).toHaveBeenCalledWith(200);
+            const modelsTried = (fetch as jest.Mock).mock.calls
+                .slice(1)
+                .map(([, init]) => JSON.parse(init.body).model);
+            // The requested model is tried first, then the first fallback.
+            expect(modelsTried[0]).toBe('meta/llama-3.3-70b-instruct');
+            expect(modelsTried[1]).toBe('nvidia/nemotron-3.5-lightning-30b-a3b');
+        });
+
+        it('does not burn the chain on a real provider failure', async () => {
+            nvidiaSetup();
+            (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+                .mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
+            const r = res(); await handler(req(), r);
+
+            expect(r.status).toHaveBeenCalledWith(502);
+            expect(r.json.mock.calls[0][0].error).toContain('rejected the API key');
+            // quota + one attempt only: a bad key is not a model problem.
+            expect(fetch).toHaveBeenCalledTimes(2);
+        });
+
+        it('reports a clear reason when every model is retired', async () => {
+            nvidiaSetup();
+            (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+                .mockResolvedValue({ ok: false, status: 410, json: async () => ({}) });
+            const r = res(); await handler(req(), r);
+
+            expect(r.status).toHaveBeenCalledWith(502);
+            expect(r.json.mock.calls[0][0].error).toContain('retired by the provider');
+        });
+    });
 });
