@@ -40,8 +40,27 @@ const validMessages = messages => Array.isArray(messages) && messages.length > 0
  * Keys are read from the environment and are never committed.
  */
 const providers = {
-    openrouter: { endpoint: 'https://openrouter.ai/api/v1/chat/completions', defaultModel: 'openai/gpt-4o-mini', keyVar: 'OPENROUTER_API_KEY' },
-    nvidia: { endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', defaultModel: 'meta/llama-3.3-70b-instruct', keyVar: 'NVIDIA_API_KEY' },
+    openrouter: {
+        endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+        keyVar: 'OPENROUTER_API_KEY',
+        // Only the first entry is used; OpenRouter's catalogue is stable.
+        models: ['openai/gpt-4o-mini'],
+    },
+    nvidia: {
+        endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions',
+        keyVar: 'NVIDIA_API_KEY',
+        // NVIDIA retires models from the hosted catalogue without notice, and a
+        // retired id answers 410 Gone. Ordered newest-first; the first one that is
+        // actually served for this key wins and is remembered below.
+        models: [
+            // Fast, free-tier and long-context: the default.
+            'nvidia/nemotron-3.5-lightning-30b-a3b',
+            // Strongest of the free Nemotron 3 family when the default is retired.
+            'nvidia/nemotron-3-ultra-550b-a55b',
+            'openai/gpt-oss-20b',
+            'z-ai/glm-5.3-flash',
+        ],
+    },
 };
 
 /**
@@ -103,7 +122,8 @@ module.exports = async function handler(req, res) {
     const providerHint = status => {
         if (status === 401 || status === 403) return 'the provider rejected the API key';
         if (status === 402) return 'the AI account has run out of credit';
-        if (status === 404) return 'the configured model is unavailable';
+        if (status === 404) return 'no configured model is available';
+        if (status === 410) return 'every configured model has been retired by the provider';
         if (status === 429) return 'the provider is rate limiting requests';
         if (status >= 500) return 'the provider had a server error';
         return 'the provider rejected the request';
@@ -113,9 +133,20 @@ module.exports = async function handler(req, res) {
     // environment, never in this repository.
     const provider = providers[PROVIDER] || providers.openrouter;
 
-    const callModel = async messages => {
+    // A model id that this deployment has already proven able to answer. Kept per
+    // warm instance so a fallback costs one probe, not one probe per request.
+    let workingModel = '';
+
+    /**
+     * 410 Gone / 404 Not found means the model id is retired or not served for this
+     * key, so the next candidate is tried. Any other status (401, 402, 429, 5xx) says
+     * nothing about the model and stops the chain immediately.
+     */
+    const modelIsRetired = status => status === 404 || status === 410;
+
+    const callModelOnce = async (messages, model) => {
         const body = JSON.stringify({
-            model: process.env.AI_MODEL || provider.defaultModel,
+            model,
             messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
             temperature: 0.2,
             max_tokens: 900,
@@ -138,6 +169,27 @@ module.exports = async function handler(req, res) {
         const text = data?.choices?.[0]?.message?.content;
         if (typeof text !== 'string' || text.length > 10000) return { ok: false, reason: 'malformed' };
         try { return { ok: true, answer: JSON.parse(text) }; } catch { return { ok: false, reason: 'malformed' }; }
+    };
+
+    /**
+     * Tries the configured AI_MODEL first (when set), then any model this instance
+     * has already proven, then the provider's ordered list. Only a retired model
+     * moves the chain forward; a real failure is reported as-is.
+     */
+    const callModel = async messages => {
+        const configured = (process.env.AI_MODEL || '').trim();
+        const candidates = [...new Set([configured, workingModel, ...provider.models].filter(Boolean))];
+        let firstFailure = null;
+        for (const model of candidates) {
+            const result = await callModelOnce(messages, model);
+            if (!result.ok && modelIsRetired(result.status)) {
+                firstFailure = firstFailure || { ...result, model };
+                continue;
+            }
+            if (result.ok) workingModel = model;
+            return result;
+        }
+        return firstFailure || { ok: false, reason: 'provider', status: 404 };
     };
 
     try {
