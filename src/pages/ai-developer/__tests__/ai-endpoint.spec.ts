@@ -493,4 +493,48 @@ describe('AI server endpoint', () => {
             expect(JSON.parse((fetch as jest.Mock).mock.calls[1][1].body).response_format).toEqual({ type: 'json_object' });
         });
     });
+
+    describe('model responses that cannot be parsed', () => {
+        const nvidiaSetup = () => {
+            process.env.AI_PROVIDER = 'nvidia';
+            process.env.NVIDIA_API_KEY = 'nvapi-test';
+            delete process.env.OPENROUTER_API_KEY;
+            delete process.env.AI_MODEL;
+        };
+        const message = body => ({ ok: true, json: async () => ({ choices: [{ message: body }] }) });
+
+        it('uses reasoning_content when content is empty', async () => {
+            nvidiaSetup();
+            (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+                .mockResolvedValueOnce(message({ content: '', reasoning_content: JSON.stringify({ reply: 'Ready', spec }) }));
+            const r = res(); await handler(req(), r);
+            expect(r.status).toHaveBeenCalledWith(200);
+            expect(r.json.mock.calls[0][0].spec).toEqual(spec);
+        });
+
+        it('shows what the model actually sent when nothing parses', async () => {
+            nvidiaSetup();
+            const prose = 'Sure! Here is a plan for your Over 2 bot with martingale.';
+            (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+                .mockResolvedValueOnce(message({ content: prose }))
+                .mockResolvedValueOnce(message({ content: prose }));
+            const r = res(); await handler(req(), r);
+
+            expect(r.status).toHaveBeenCalledWith(502);
+            const reason = r.json.mock.calls[0][0].reason;
+            expect(reason).toContain('The model sent:');
+            // Enough to diagnose, short enough to show in the page.
+            expect(reason).toContain('Over 2 bot');
+            expect(reason.length).toBeLessThan(400);
+        });
+
+        it('says the response was empty rather than pretending it was JSON', async () => {
+            nvidiaSetup();
+            (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+                .mockResolvedValueOnce(message({ content: '' }))
+                .mockResolvedValueOnce(message({ content: '' }));
+            const r = res(); await handler(req(), r);
+            expect(r.json.mock.calls[0][0].reason).toContain('was empty');
+        });
+    });
 });
