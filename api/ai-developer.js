@@ -192,10 +192,18 @@ module.exports = async function handler(req, res) {
         }
         if (!response.ok) return { ok: false, reason: 'provider', status: response.status };
         const data = await response.json();
-        const text = data?.choices?.[0]?.message?.content;
-        if (typeof text !== 'string' || text.length > 10000) return { ok: false, reason: 'malformed' };
-        const answer = parseModelJson(text);
-        return answer ? { ok: true, answer } : { ok: false, reason: 'malformed' };
+        const message = data?.choices?.[0]?.message;
+        // Reasoning models put their thinking in reasoning_content and can leave
+        // content empty; without checking both, a good answer looked like garbage.
+        const content = typeof message?.content === 'string' ? message.content : '';
+        const reasoning = typeof message?.reasoning_content === 'string' ? message.reasoning_content : '';
+        const text = [content, reasoning].filter(part => part.trim()).join('\n');
+        if (!text || text.length > 20000) return { ok: false, reason: 'malformed', preview: '' };
+        const answer = parseModelJson(content) || parseModelJson(reasoning) || parseModelJson(text);
+        if (answer) return { ok: true, answer };
+        // Show what the model actually produced. Without this every parse failure
+        // looked identical and could not be diagnosed from the page.
+        return { ok: false, reason: 'malformed', preview: text.replace(/\s+/g, ' ').slice(0, 200) };
     };
 
     /**
@@ -241,7 +249,9 @@ module.exports = async function handler(req, res) {
             (announcesSpec(replyText) ||
                 (awaitingSpec(messages) && !/\?/.test(replyText)));
         const problem = !first.ok
-            ? 'the response was not valid JSON'
+            ? (first.preview
+                ? `the response was not valid JSON. The model sent: "${first.preview}"`
+                : 'the response was not valid JSON and was empty')
             : basketIntentProblem(first.answer.spec, wantsBasket) ||
               answerProblem(first.answer) ||
               (promisedSpecButSentNone
