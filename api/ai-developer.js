@@ -34,6 +34,34 @@ const validMessages = messages => Array.isArray(messages) && messages.length > 0
         m.content.trim().length > 0 && m.content.length <= 4000 && !sensitive(m.content)) &&
     JSON.stringify(messages).length <= 24000;
 
+/**
+ * Supported model providers. Only the endpoint and default model differ; every
+ * provider receives the same OpenAI-compatible chat-completions request shape.
+ * Keys are read from the environment and are never committed.
+ */
+const providers = {
+    openrouter: { endpoint: 'https://openrouter.ai/api/v1/chat/completions', defaultModel: 'openai/gpt-4o-mini', keyVar: 'OPENROUTER_API_KEY' },
+    nvidia: { endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', defaultModel: 'meta/llama-3.3-70b-instruct', keyVar: 'NVIDIA_API_KEY' },
+};
+
+/**
+ * Picks the provider and key from the environment. AI_PROVIDER wins; otherwise the
+ * first provider whose key is configured is used, so switching providers is one
+ * environment change with no code edit.
+ */
+const resolveProvider = () => {
+    const explicit = (process.env.AI_PROVIDER || '').trim().toLowerCase();
+    if (explicit) {
+        const chosen = providers[explicit];
+        if (chosen) return { AI_PROVIDER: explicit, AI_API_KEY: process.env[chosen.keyVar] || process.env.AI_API_KEY || '' };
+    }
+    for (const [name, provider] of Object.entries(providers)) {
+        const key = process.env[provider.keyVar];
+        if (key) return { AI_PROVIDER: name, AI_API_KEY: key };
+    }
+    return { AI_PROVIDER: explicit || 'openrouter', AI_API_KEY: process.env.AI_API_KEY || '' };
+};
+
 module.exports = async function handler(req, res) {
     if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return send(res, 405, { error: 'Method not allowed.' }); }
     const host = req.headers.host;
@@ -42,9 +70,11 @@ module.exports = async function handler(req, res) {
     if (!host || origin.host !== host || !['https:', 'http:'].includes(origin.protocol)) return send(res, 403, { error: 'Invalid request origin.' });
     if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'JSON required.' });
     if (!validMessages(req.body?.messages)) return send(res, 400, { error: 'Invalid message or possible credential. Never send API keys or login tokens in chat.' });
-    const { OPENROUTER_API_KEY, AI_LIMIT_SUPABASE_URL, AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY, AI_RATE_LIMIT_SECRET } = process.env;
-    if (!OPENROUTER_API_KEY || !AI_LIMIT_SUPABASE_URL || !AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY || !AI_RATE_LIMIT_SECRET || AI_RATE_LIMIT_SECRET.length < 32)
+    const { AI_LIMIT_SUPABASE_URL, AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY, AI_RATE_LIMIT_SECRET } = process.env;
+    const { AI_API_KEY, AI_PROVIDER } = resolveProvider();
+    if (!AI_API_KEY || !AI_LIMIT_SUPABASE_URL || !AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY || !AI_RATE_LIMIT_SECRET || AI_RATE_LIMIT_SECRET.length < 32)
         return send(res, 503, { error: 'AI Developer is not configured yet. Please contact the site owner.' });
+    const PROVIDER = AI_PROVIDER;
     // Vercel supplies this header at the edge. Never send raw IP addresses to the database.
     const ip = (req.headers['x-vercel-forwarded-for'] || '').split(',')[0].trim();
     if (!ip || ip.length > 64) return send(res, 503, { error: 'AI usage protection is unavailable. Reference: Q-IP.' });
@@ -79,10 +109,20 @@ module.exports = async function handler(req, res) {
         return 'the provider rejected the request';
     };
 
+    // The provider is configuration, not code: the key belongs in Vercel's
+    // environment, never in this repository.
+    const provider = providers[PROVIDER] || providers.openrouter;
+
     const callModel = async messages => {
-        const body = JSON.stringify({ model: process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini', messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages], temperature: 0.2, max_tokens: 900, response_format: { type: 'json_object' } });
-        const request = () => fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST', headers: { Authorization: `Bearer ${OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
+        const body = JSON.stringify({
+            model: process.env.AI_MODEL || provider.defaultModel,
+            messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
+            temperature: 0.2,
+            max_tokens: 900,
+            response_format: { type: 'json_object' },
+        });
+        const request = () => fetch(provider.endpoint, {
+            method: 'POST', headers: { Authorization: `Bearer ${AI_API_KEY}`, 'Content-Type': 'application/json' },
             body,
             signal: AbortSignal.timeout(30000),
         });
