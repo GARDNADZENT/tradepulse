@@ -441,4 +441,56 @@ describe('AI server endpoint', () => {
             expect(r.json.mock.calls[0][0].error).toContain('retired by the provider');
         });
     });
+
+    describe('model output that is not strictly JSON', () => {
+        const nvidiaSetup = () => {
+            process.env.AI_PROVIDER = 'nvidia';
+            process.env.NVIDIA_API_KEY = 'nvapi-test';
+            delete process.env.OPENROUTER_API_KEY;
+            delete process.env.AI_MODEL;
+        };
+        const reply = content => ({ ok: true, json: async () => ({ choices: [{ message: { content } }] }) });
+
+        it('accepts a JSON object wrapped in a markdown fence', async () => {
+            nvidiaSetup();
+            (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+                .mockResolvedValueOnce(reply('```json\n' + JSON.stringify({ reply: 'Ready', spec }) + '\n```'));
+            const r = res(); await handler(req(), r);
+            expect(r.status).toHaveBeenCalledWith(200);
+            expect(r.json.mock.calls[0][0].spec).toEqual(spec);
+        });
+
+        it('accepts an object with a sentence before it', async () => {
+            nvidiaSetup();
+            (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+                .mockResolvedValueOnce(reply('Here is the draft:\n' + JSON.stringify({ reply: 'Ready', spec })));
+            const r = res(); await handler(req(), r);
+            expect(r.status).toHaveBeenCalledWith(200);
+        });
+
+        it('still fails when the model returns prose only', async () => {
+            nvidiaSetup();
+            (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+                .mockResolvedValueOnce(reply('I cannot build that bot.'))
+                .mockResolvedValueOnce(reply('I still cannot build that bot.'));
+            const r = res(); await handler(req(), r);
+            expect(r.status).toHaveBeenCalledWith(502);
+            expect(r.json.mock.calls[0][0].reason).toContain('not valid JSON');
+        });
+
+        it('does not send response_format to NVIDIA', async () => {
+            nvidiaSetup();
+            (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+                .mockResolvedValueOnce(reply(JSON.stringify({ reply: 'Ready', spec })));
+            await handler(req(), res());
+            expect(JSON.parse((fetch as jest.Mock).mock.calls[1][1].body)).not.toHaveProperty('response_format');
+        });
+
+        it('still sends response_format on OpenRouter', async () => {
+            (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+                .mockResolvedValueOnce(reply(JSON.stringify({ reply: 'Ready', spec })));
+            await handler(req(), res());
+            expect(JSON.parse((fetch as jest.Mock).mock.calls[1][1].body).response_format).toEqual({ type: 'json_object' });
+        });
+    });
 });

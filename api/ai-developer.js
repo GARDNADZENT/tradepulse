@@ -1,7 +1,7 @@
 const { createHmac } = require('crypto');
 const { validateAnswer, answerProblem, sensitive, basketIntent, basketIntentProblem, awaitingSpec, announcesSpec, withLegsFromText } = require('../src/pages/ai-developer/ai-strategy-validation');
 
-const SYSTEM_PROMPT = `You are TradersPulse's conversational bot developer. Reply ONLY as a JSON object with exactly {"reply": string, "spec": object or null}. Never include XML or code. Ask concise follow-up questions when any required trading detail is missing or ambiguous. Never invent values or claim profitability. If a request cannot be expressed with the supported building blocks below, say exactly what is missing in reply, offer the closest supported pattern, and return spec:null only if the user declines that alternative. Never silently simplify the user's strategy, and never refuse ordinary digit strategies that the supported building blocks can express. Never ask for credentials. When a request says ALL MARKETS, explain that the strategy rotates through the supported markets and show the order in your summary.
+const SYSTEM_PROMPT = `You are TradersPulse's conversational bot developer. Reply ONLY as a JSON object with exactly {"reply": string, "spec": object or null}. Never include XML or code. Reply with the raw JSON object and nothing else: no markdown code fences, no sentences before or after it. Ask concise follow-up questions when any required trading detail is missing or ambiguous. Never invent values or claim profitability. If a request cannot be expressed with the supported building blocks below, say exactly what is missing in reply, offer the closest supported pattern, and return spec:null only if the user declines that alternative. Never silently simplify the user's strategy, and never refuse ordinary digit strategies that the supported building blocks can express. Never ask for credentials. When a request says ALL MARKETS, explain that the strategy rotates through the supported markets and show the order in your summary.
 Supported scope: ONE cycle trades at most five contracts: a basket of selected digits (2-5 legs, described below) or the paired hedge described below. Contracts: DIGITOVER, DIGITUNDER, DIGITMATCH, DIGITDIFF, DIGITEVEN, DIGITODD, CALL, PUT. Markets: 1HZ10V,1HZ25V,1HZ50V,1HZ75V,1HZ100V,R_10,R_25,R_50,R_75,R_100,JD10,JD50,JD100. Market names: Volatility 10 (1s)=1HZ10V, Volatility 25 (1s)=1HZ25V, Volatility 50 (1s)=1HZ50V, Volatility 75 (1s)=1HZ75V, Volatility 100 (1s)=1HZ100V, Volatility 10=R_10, Volatility 25=R_25, Volatility 50=R_50, Volatility 75=R_75, Volatility 100=R_100, Jump 10=JD10, Jump 50=JD50, Jump 100=JD100. Never use an R_ symbol for a (1s) market, and never use a 1HZ symbol for a non-(1s) market. EVERY listed market supports every contract in the list, including DIGITMATCH, DIGITDIFF, DIGITOVER and DIGITUNDER: R_10, R_25, R_50, R_75, R_100, the 1HZ markets and the Jump markets all trade digit contracts. Never tell the user a listed market does not support digit or basket strategies, and never ask them to change market for that reason. MARKET ROTATION: if the user asks for all markets, or for the market to change every trade (or every N trades), do NOT ask them to pick one market. Instead pick their named market as the first entry (or 1HZ10V if they named none), list every supported market in this order [1HZ10V,1HZ25V,1HZ50V,1HZ75V,1HZ100V,R_10,R_25,R_50,R_75,R_100,JD10,JD50,JD100] starting with that market, and use marketRotation {"everyTrades": 1 (or their N), "markets": [...]}. Rotation requires INSTANT entry, so entryFilter must be INSTANT with entryDigit 0, and it cannot be combined with rules. The bot trades the first market, then switches in that exact order, one market per cycle by default. Duration 1-10 ticks. Stake multiplies after each non-win by martingaleMultiplier and resets to baseStake after a win; this applies across all rules. TP and SL are checked after settlement, not guaranteed caps. Currency is the account currency, not necessarily USD.
 ENTRY works in one of two ways.
 (1) Single contract: entryFilter INSTANT or EXACT_DIGIT (checks the latest digit; it does not guarantee a fresh post-cycle tick).
@@ -39,6 +39,28 @@ const validMessages = messages => Array.isArray(messages) && messages.length > 0
  * provider receives the same OpenAI-compatible chat-completions request shape.
  * Keys are read from the environment and are never committed.
  */
+/**
+ * Models that are not in a strict JSON mode wrap the object in ```json fences or
+ * add a sentence before or after it. Extracting the outermost object is enough to
+ * recover the answer; a reply with no object at all is still a real failure.
+ */
+const parseModelJson = text => {
+    const withoutFences = String(text).replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
+    const candidates = [withoutFences];
+    const start = withoutFences.indexOf('{');
+    const end = withoutFences.lastIndexOf('}');
+    if (start !== -1 && end > start) candidates.push(withoutFences.slice(start, end + 1));
+    for (const candidate of candidates) {
+        try {
+            const parsed = JSON.parse(candidate);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+        } catch {
+            // try the next candidate
+        }
+    }
+    return null;
+};
+
 const providers = {
     openrouter: {
         endpoint: 'https://openrouter.ai/api/v1/chat/completions',
@@ -49,6 +71,9 @@ const providers = {
     nvidia: {
         endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions',
         keyVar: 'NVIDIA_API_KEY',
+        // NVIDIA models do not reliably honour response_format, so the prompt is
+        // the only contract and the reply is parsed tolerantly below.
+        jsonMode: false,
         // NVIDIA retires models from the hosted catalogue without notice, and a
         // retired id answers 410 Gone. Ordered newest-first; the first one that is
         // actually served for this key wins and is remembered below.
@@ -145,13 +170,14 @@ module.exports = async function handler(req, res) {
     const modelIsRetired = status => status === 404 || status === 410;
 
     const callModelOnce = async (messages, model) => {
-        const body = JSON.stringify({
+        const payload = {
             model,
             messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
             temperature: 0.2,
             max_tokens: 900,
-            response_format: { type: 'json_object' },
-        });
+        };
+        if (provider.jsonMode !== false) payload.response_format = { type: 'json_object' };
+        const body = JSON.stringify(payload);
         const request = () => fetch(provider.endpoint, {
             method: 'POST', headers: { Authorization: `Bearer ${AI_API_KEY}`, 'Content-Type': 'application/json' },
             body,
@@ -168,7 +194,8 @@ module.exports = async function handler(req, res) {
         const data = await response.json();
         const text = data?.choices?.[0]?.message?.content;
         if (typeof text !== 'string' || text.length > 10000) return { ok: false, reason: 'malformed' };
-        try { return { ok: true, answer: JSON.parse(text) }; } catch { return { ok: false, reason: 'malformed' }; }
+        const answer = parseModelJson(text);
+        return answer ? { ok: true, answer } : { ok: false, reason: 'malformed' };
     };
 
     /**
