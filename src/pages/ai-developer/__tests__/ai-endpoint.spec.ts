@@ -5,12 +5,12 @@ const res = () => { const r: any = {}; r.status = jest.fn(() => r); r.setHeader 
 const original = process.env;
 describe('AI server endpoint', () => {
     beforeAll(() => { (AbortSignal as any).timeout = () => new AbortController().signal; });
-    beforeEach(() => { process.env = { ...original, OPENROUTER_API_KEY: 'test-key', AI_LIMIT_SUPABASE_URL: 'https://example.supabase.co', AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY: 'test-service-key', AI_RATE_LIMIT_SECRET: 'x'.repeat(32) }; global.fetch = jest.fn(); });
+    beforeEach(() => { process.env = { ...original, AI_PROVIDER: 'openrouter', OPENROUTER_API_KEY: 'test-key', AI_LIMIT_SUPABASE_URL: 'https://example.supabase.co', AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY: 'test-service-key', AI_RATE_LIMIT_SECRET: 'x'.repeat(32) }; global.fetch = jest.fn(); });
     afterAll(() => { process.env = original; });
     it('rejects credentials, cross-origin requests and missing configuration before provider access', async () => {
         const r = res(); const request = req(); request.body.messages[0].content = 'sk-or-v1-' + 'a'.repeat(32); await handler(request, r); expect(r.status).toHaveBeenCalledWith(400);
         request.body.messages[0].content = 'Hello'; request.headers.origin = 'https://evil.example'; await handler(request, r); expect(r.status).toHaveBeenCalledWith(403);
-        request.headers.origin = 'https://example.com'; delete process.env.OPENROUTER_API_KEY; await handler(request, r); expect(r.status).toHaveBeenCalledWith(503); expect(fetch).not.toHaveBeenCalled();
+        request.headers.origin = 'https://example.com'; delete process.env.OPENROUTER_API_KEY; delete process.env.NVIDIA_API_KEY; await handler(request, r); expect(r.status).toHaveBeenCalledWith(503); expect(fetch).not.toHaveBeenCalled();
     });
     it('fails closed on quota errors and never calls provider over quota', async () => {
         (fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => false }); const r = res(); await handler(req(), r);
@@ -355,5 +355,41 @@ describe('AI server endpoint', () => {
             expect(fetch).toHaveBeenCalledTimes(3);
         });
 
+    });
+
+    describe('provider configuration', () => {
+        it('calls NVIDIA NIM when NVIDIA_API_KEY is the configured provider', async () => {
+            process.env.AI_PROVIDER = 'nvidia';
+            process.env.NVIDIA_API_KEY = 'nvapi-test';
+            delete process.env.OPENROUTER_API_KEY;
+            process.env.AI_MODEL = 'meta/llama-3.1-8b-instruct';
+            (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+                .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Ready', spec }) } }] }) });
+            const r = res(); await handler(req(), r);
+
+            const [url, init] = (fetch as jest.Mock).mock.calls[1];
+            expect(url).toBe('https://integrate.api.nvidia.com/v1/chat/completions');
+            expect(init.headers.Authorization).toBe('Bearer nvapi-test');
+            expect(JSON.parse(init.body).model).toBe('meta/llama-3.1-8b-instruct');
+            expect(r.status).toHaveBeenCalledWith(200);
+        });
+
+        it('auto-detects NVIDIA when only its key is present', async () => {
+            delete process.env.AI_PROVIDER;
+            delete process.env.OPENROUTER_API_KEY;
+            process.env.NVIDIA_API_KEY = 'nvapi-auto';
+            (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+                .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Ready', spec }) } }] }) });
+            await handler(req(), res());
+            expect((fetch as jest.Mock).mock.calls[1][0]).toBe('https://integrate.api.nvidia.com/v1/chat/completions');
+        });
+
+        it('never puts a provider key in the repository', () => {
+            const fs = require('fs');
+            const sources = ['api/ai-developer.js', 'src/pages/ai-developer/ai-assistant.tsx'].map(file =>
+                fs.readFileSync(`${process.cwd()}/${file}`, 'utf8')
+            );
+            sources.forEach(source => expect(source).not.toMatch(/nvapi-[A-Za-z0-9_-]{8,}/));
+        });
     });
 });
