@@ -585,8 +585,16 @@ const AIBots = observer(() => {
             const legState: Record<string, { settled: boolean; timer?: ReturnType<typeof setTimeout> }> = {};
             let remainingLegs = firingSymbols.length;
             let parallelStopReason: string | null = null;
+            // Why a buy was refused. Shown to the trader instead of failing silently.
+            const legErrors: string[] = [];
+            // Counted separately from the deduplicated messages, so "how many
+            // contracts actually opened" stays correct when several legs are
+            // refused for the same reason.
+            let refusedLegs = 0;
 
-            const finalizeSettlement = (profit: number, legSymbol = signalSymbol) => {
+            // `opened` is false when Deriv refused the buy: no money moved, so the
+            // result must not touch the P/L, the stake or the win/loss count.
+            const finalizeSettlement = (profit: number, legSymbol = signalSymbol, opened = true) => {
                 if (parallelSettlements) {
                     // No leg may settle twice: a duplicate terminal update or a late
                     // timer must never count the same money again.
@@ -596,64 +604,90 @@ const AIBots = observer(() => {
                     if (leg.timer) clearTimeout(leg.timer);
                     remainingLegs -= 1;
                     openParallelLegsRef.current = Math.max(0, openParallelLegsRef.current - 1);
-                    const nextPL = Number((totalPLRef.current + profit).toFixed(2));
-                    totalPLRef.current = nextPL;
-                    setTotalPL(nextPL);
 
-                    // Stop loss is checked on every leg and acted on at once, so a
-                    // breach stops the bot even while other contracts are open. A
-                    // later winning leg must never ease that worst case, so once the
-                    // reason is set the books stay closed.
-                    if (!parallelStopReason && nextPL <= -Math.abs(cfg.stopLoss)) {
-                        parallelStopReason = `Stop loss reached: ${nextPL.toFixed(2)}`;
-                        inRecoveryRef.current = false;
-                        setInRecovery(false);
-                        stopScannerInternal(parallelStopReason);
-                        triggerTpSlModal({
-                            type: 'sl',
-                            amount: nextPL,
-                            currency: cfg.currency,
-                            source: 'ai-bots',
-                        });
-                        return;
+                    // A refused buy is not a loss and never moves the stake.
+                    if (opened) {
+                        const nextPL = Number((totalPLRef.current + profit).toFixed(2));
+                        totalPLRef.current = nextPL;
+                        setTotalPL(nextPL);
+
+                        // Stop loss is checked on every leg and acted on at once, so a
+                        // breach stops the bot even while other contracts are open. A
+                        // later winning leg must never ease that worst case.
+                        if (!parallelStopReason && nextPL <= -Math.abs(cfg.stopLoss)) {
+                            parallelStopReason = `Stop loss reached: ${nextPL.toFixed(2)}`;
+                            inRecoveryRef.current = false;
+                            setInRecovery(false);
+                            stopScannerInternal(parallelStopReason);
+                            triggerTpSlModal({
+                                type: 'sl',
+                                amount: nextPL,
+                                currency: cfg.currency,
+                                source: 'ai-bots',
+                            });
+                            return;
+                        }
+                        if (parallelStopReason) return;
                     }
-                    if (parallelStopReason) return;
 
                     if (remainingLegs > 0) {
-                        setFooterMessage(
-                            `Settled ${profit >= 0 ? '+' : ''}${profit.toFixed(2)} ${cfg.currency} on ${marketLabel} · ${remainingLegs} contract${remainingLegs === 1 ? '' : 's'} still open · Total P/L ${nextPL.toFixed(2)}`
-                        );
+                        if (opened) {
+                            setFooterMessage(
+                                `Settled ${profit >= 0 ? '+' : ''}${profit.toFixed(2)} ${cfg.currency} on ${marketLabel} · ${remainingLegs} contract${remainingLegs === 1 ? '' : 's'} still open · Total P/L ${totalPLRef.current.toFixed(2)}`
+                            );
+                        }
                         return;
                     }
 
-                    // Every contract has settled. Take profit closes the session
-                    // only now, because legs still open could have lost after the
-                    // target looked reached.
+                    // Every leg is closed. The session ends here, once.
                     inFlightRef.current = false;
                     setIsExecutingTrade(false);
                     if (!runningRef.current) return;
-                    if (nextPL >= cfg.takeProfit) {
+                    if (parallelStopReason) return;
+
+                    // Nothing was bought at all: that is a failed attempt, not a lost
+                    // session. Say exactly why instead of looking like nothing happened.
+                    if (refusedLegs === firingSymbols.length) {
+                        stopScannerInternal(`Could not open any contract: ${legErrors[0]}`);
+                        return;
+                    }
+
+                    const finalPL = totalPLRef.current;
+                    if (finalPL >= cfg.takeProfit) {
                         inRecoveryRef.current = false;
                         setInRecovery(false);
-                        stopScannerInternal(`Take profit reached: +${nextPL.toFixed(2)}`);
+                        stopScannerInternal(`Take profit reached: +${finalPL.toFixed(2)}`);
                         triggerTpSlModal({
                             type: 'tp',
-                            amount: nextPL,
+                            amount: finalPL,
                             currency: cfg.currency,
                             source: 'ai-bots',
                         });
                         return;
                     }
-                    if (nextPL > orderPriorPL) currentStakeRef.current = cfg.baseStake;
-                    else currentStakeRef.current = Number((stakeToUse * cfg.martingale).toFixed(2));
+                    const openedCountForStake = firingSymbols.length - refusedLegs;
+                    if (openedCountForStake === 0) {
+                        // Nothing was bought, so the stake ladder must not move.
+                    } else if (finalPL > orderPriorPL) {
+                        currentStakeRef.current = cfg.baseStake;
+                    } else {
+                        currentStakeRef.current = Number((stakeToUse * cfg.martingale).toFixed(2));
+                    }
 
-                    if (nextPL > orderPriorPL) {
+                    const openedCount = firingSymbols.length - refusedLegs;
+                    if (finalPL > orderPriorPL) {
                         setFooterMessage(
-                            `Won +${(nextPL - orderPriorPL).toFixed(2)} ${cfg.currency} on ${firingSymbols.length} contracts · All settled · Total P/L ${nextPL.toFixed(2)} · Scanning for next signal…`
+                            `Won +${(finalPL - orderPriorPL).toFixed(2)} ${cfg.currency} on ${openedCount} contract${openedCount === 1 ? '' : 's'} · All settled · Total P/L ${finalPL.toFixed(2)} · Scanning for next signal…`
+                        );
+                    } else if (openedCount === 0) {
+                        setFooterMessage(`No contract opened: ${legErrors[0] || 'the broker refused the buy.'}`);
+                    } else if (refusedLegs > 0) {
+                        setFooterMessage(
+                            `Session lost ${(finalPL - orderPriorPL).toFixed(2)} ${cfg.currency} on ${openedCount} of ${firingSymbols.length} contracts · ${refusedLegs} refused: ${legErrors[0]}`
                         );
                     } else {
                         setFooterMessage(
-                            `Lost ${profit.toFixed(2)} ${cfg.currency} on ${marketLabel} · ${firingSymbols.length} contracts settled · Next stake ${currentStakeRef.current.toFixed(2)}`
+                            `Session lost ${(finalPL - orderPriorPL).toFixed(2)} ${cfg.currency} on ${openedCount} contract${openedCount === 1 ? '' : 's'} · All settled · Total P/L ${finalPL.toFixed(2)} · Next stake ${currentStakeRef.current.toFixed(2)}`
                         );
                     }
                     return;
@@ -810,11 +844,30 @@ const AIBots = observer(() => {
                                     );
                                 }
                             },
-                        }).catch(() => {
-                            // A rejected leg still counts, so the scanner cannot stay
-                            // locked forever waiting for a contract that never opened.
-                            finalizeSettlement(0, legSymbol);
-                        });
+                        })
+                            .then(result => {
+                                // Safety net: a contract that never reports a terminal
+                                // update must not hold the scanner lock forever.
+                                if (!legState[legSymbol].settled) {
+                                    legState[legSymbol].timer = setTimeout(() => {
+                                        if (!legState[legSymbol].settled) {
+                                            stopScannerInternal(
+                                                'Contract settlement timed out. Scanner stopped; check your open contracts before restarting.'
+                                            );
+                                        }
+                                    }, 30000);
+                                }
+                                return result;
+                            })
+                            .catch((err: any) => {
+                                // Keep the reason: a refused buy must not look like a
+                                // signal that never fired. It still releases its share
+                                // of the lock so the scanner cannot jam.
+                                const msg = String(err?.message || 'Trade failed.').trim();
+                                if (!legErrors.includes(msg)) legErrors.push(msg);
+                                refusedLegs += 1;
+                                finalizeSettlement(0, legSymbol, false);
+                            });
                     })
                 );
                 // A stop reason raised above has already stopped the scanner at the

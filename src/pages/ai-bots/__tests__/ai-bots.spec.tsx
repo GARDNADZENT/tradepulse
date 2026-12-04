@@ -962,7 +962,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
 
             act(() => settlements[1]({ profit: -0.5 }, true));
             await waitFor(() => expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('Total P/L -0.10'));
-            expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('contracts settled');
+            expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('2 contracts · All settled');
         }, 15000);
 
         it('stops at the loss limit even while other contracts are still open', async () => {
@@ -996,6 +996,50 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             act(() => settlements[1]({ profit: 0.9 }, true));
             expect(screen.getByTestId('ai-scanner-status-pill')).toHaveTextContent('SCANNER IDLE');
             expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(2);
+        }, 15000);
+
+        it('surfaces why a refused buy did not open, instead of failing silently', async () => {
+            seed('1HZ100V', [2, 2]);
+            seed('JD10', [5, 5]);
+            // Both buys are rejected, as Deriv would for an unsupported contract.
+            mockExecuteLiveDerivTrade.mockRejectedValue(new Error('Contract type is not offered for this symbol.'));
+
+            loadBot09();
+            fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
+            pulse('1HZ100V', 2);
+
+            await waitFor(() =>
+                expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('Contract type is not offered')
+            );
+            expect(screen.getByTestId('ai-scanner-status-pill')).toHaveTextContent('SCANNER IDLE');
+            // A refused buy is not a loss: the P/L must stay flat.
+            expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('Total P/L 0.00');
+        }, 15000);
+
+        it('does not treat a refused buy as a loss that raises the next stake', async () => {
+            seed('1HZ100V', [2, 2]);
+            seed('JD10', [5, 5]);
+            // Both legs refused first, then a real buy on the retry.
+            mockExecuteLiveDerivTrade
+                .mockRejectedValueOnce(new Error('Buy refused.'))
+                .mockRejectedValueOnce(new Error('Buy refused.'))
+                .mockResolvedValue({ contractId: 9121, buyPrice: 0.5, payout: 1, longcode: 'x' });
+
+            loadBot09();
+            fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
+            pulse('1HZ100V', 2);
+            await waitFor(() =>
+                expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('Could not open any contract')
+            );
+
+            mockExecuteLiveDerivTrade.mockClear();
+            fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
+            fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
+            pulse('1HZ100V', 2);
+
+            await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalled());
+            // A phantom loss would have doubled the stake to 1.00.
+            expect(mockExecuteLiveDerivTrade.mock.calls[0][0].stake).toBe(0.5);
         }, 15000);
 
         it('never buys Match, whatever the digits do', async () => {
