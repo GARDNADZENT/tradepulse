@@ -121,7 +121,7 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
     return (
         <section className='ai-chat' aria-label='AI Strategy Assistant'>
             <div className='ai-chat__conversation'>
-                <div className='ai-chat__heading'><div><span className='ai-chat__eyebrow'>AI ASSISTANT</span><h2>AI Strategy Assistant</h2><p>Describe a bot and refine it together.</p></div><button type='button' disabled={busy} onClick={() => { setMessages([]); setSpec(null); setShowXml(false); setError(''); setInput(''); }}>New chat</button></div>
+                <div className='ai-chat__heading'><div><span className='ai-chat__eyebrow'>OPENROUTER AI</span><h2>AI Strategy Assistant</h2><p>Describe a bot and refine it together.</p></div><button type='button' disabled={busy} onClick={() => { setMessages([]); setSpec(null); setShowXml(false); setError(''); setInput(''); }}>New chat</button></div>
                 <div className='ai-chat__messages' aria-live='polite'>
                     <div className='ai-chat__message ai-chat__message--assistant'><strong>Assistant</strong><p>{initialMessage}</p></div>
                     {messages.map((message, index) => <div key={index} className={`ai-chat__message ai-chat__message--${message.role}`}><strong>{message.role === 'user' ? 'You' : 'Assistant'}</strong><p>{message.display || message.content}</p></div>)}
