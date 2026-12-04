@@ -24,18 +24,42 @@ let mockLoginId = '';
 
 const mockTickBuffers: Record<string, Array<{ t: number; price: number }>> = {};
 
-jest.mock('@/lib/deriv/tick-bus', () => ({
-    derivBus: {
-        subscribe: jest.fn(() => () => undefined),
-        onTick: jest.fn((callback: (symbol: string, tick: { t: number; price: number }) => void) => {
+/**
+ * Mirrors the real bus: `getTicks`/`getPipSize` read `this`. A detached reference
+ * (`const f = bus.getTicks`) therefore throws, exactly as it did in production,
+ * where the thrown error silently killed every Bot 09 evaluation. Arrow-function
+ * mocks ignored `this` and hid that for weeks.
+ *
+ * The class lives inside the factory because `jest.mock` is hoisted above the
+ * module body, and the methods read shared state lazily for the same reason.
+ */
+jest.mock('@/lib/deriv/tick-bus', () => {
+    class MockDerivTickBus {
+        subscribe = jest.fn(() => () => undefined);
+        onHistory = jest.fn(() => () => undefined);
+        onTick = jest.fn((callback: (symbol: string, tick: { t: number; price: number }) => void) => {
             mockTickListener = callback;
             return () => { if (mockTickListener === callback) mockTickListener = null; };
-        }),
-        onHistory: jest.fn(() => () => undefined),
-        getTicks: (sym: string) => mockTickBuffers[sym] || [],
-        getPipSize: () => 2,
-    },
-}));
+        });
+
+        // A getter, so the state is read lazily and `this` is genuinely used —
+        // a detached call dereferences `undefined` and throws, like the real bus.
+        get buffers() {
+            return mockTickBuffers;
+        }
+
+        getTicks(sym: string) {
+            return this.buffers[sym] || [];
+        }
+
+        getPipSize() {
+            if (!this.buffers) return 2;
+            return 2;
+        }
+    }
+
+    return { derivBus: new MockDerivTickBus() };
+});
 
 jest.mock('@/external/bot-skeleton', () => ({
     api_base: {
