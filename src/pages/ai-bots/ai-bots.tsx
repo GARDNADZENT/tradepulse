@@ -472,8 +472,11 @@ const AIBots = observer(() => {
                 if (!evalResult.matched || !evalResult.contractType) return;
                 const board = evaluateSameDigitMarkets({
                     symbols: activeMarkets.map(m => m.symbol),
-                    getTicks: derivBus.getTicks,
-                    getPipSize: derivBus.getPipSize,
+                    // Call through the instance: passing `derivBus.getTicks`
+                    // directly detaches the method, so `this` is undefined inside
+                    // it and every evaluation threw before a trade could be placed.
+                    getTicks: (symbol: string) => derivBus.getTicks(symbol),
+                    getPipSize: (symbol: string) => derivBus.getPipSize(symbol),
                     count: cfg.entryCount,
                 });
                 // Respect the market scope: a scoped bot only ever trades that market.
