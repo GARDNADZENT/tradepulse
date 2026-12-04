@@ -6,7 +6,8 @@ export type RiskManagerAIBotId =
     | 'over2-rec-range'
     | 'under7-rec-evenodd'
     | 'under7-rec-evenodd-virtual'
-    | 'under7-rec-range';
+    | 'under7-rec-range'
+    | 'same-digit-differ';
 
 export type AIBotAccentTheme = 'blue' | 'teal' | 'purple' | 'amber' | 'pink';
 
@@ -38,6 +39,42 @@ export const AI_SCANNER_MARKETS: AIScannerMarketDef[] = [
     { symbol: '1HZ75V', label: 'Volatility 75 (1s) Index' },
     { symbol: '1HZ100V', label: 'Volatility 100 (1s) Index' },
 ];
+
+/**
+ * Bot 09's board: every Volatility (1s) index (including 90) and every Jump
+ * index. Kept separate from AI_SCANNER_MARKETS so adding Jump here cannot
+ * silently change which markets the other presets scan.
+ */
+export const SAME_DIGIT_MARKETS: AIScannerMarketDef[] = [
+    { symbol: '1HZ10V', label: 'Volatility 10 (1s) Index' },
+    { symbol: '1HZ25V', label: 'Volatility 25 (1s) Index' },
+    { symbol: '1HZ50V', label: 'Volatility 50 (1s) Index' },
+    { symbol: '1HZ75V', label: 'Volatility 75 (1s) Index' },
+    { symbol: '1HZ90V', label: 'Volatility 90 (1s) Index' },
+    { symbol: '1HZ100V', label: 'Volatility 100 (1s) Index' },
+    { symbol: 'JD10', label: 'Jump 10 Index' },
+    { symbol: 'JD25', label: 'Jump 25 Index' },
+    { symbol: 'JD50', label: 'Jump 50 Index' },
+    { symbol: 'JD75', label: 'Jump 75 Index' },
+    { symbol: 'JD100', label: 'Jump 100 Index' },
+    { symbol: 'JD150', label: 'Jump 150 Index' },
+    { symbol: 'JD200', label: 'Jump 200 Index' },
+];
+
+/**
+ * Cross-market agreement: how many of the scanned markets must share the same
+ * last digit before one contract is bought.
+ *
+ * With 13 markets over 10 digits, "all of them agree" is a 10^-12 event, while
+ * "any two agree" happens on most ticks. The threshold is therefore a setting
+ * rather than an assumption, and defaults to the narrowest useful case (all
+ * scanned markets).
+ */
+export const DEFAULT_AGREEMENT_MARKETS = SAME_DIGIT_MARKETS.length;
+
+/** The markets a preset actually scans and offers as a scope. */
+export const marketsForBot = (botId: string | null | undefined): AIScannerMarketDef[] =>
+    botId === 'same-digit-differ' ? SAME_DIGIT_MARKETS : AI_SCANNER_MARKETS;
 
 export type AIScannerContractType =
     | 'DIGITEVEN'
@@ -275,6 +312,103 @@ export function evaluateAIScannerMarket(params: {
     };
 }
 
+/**
+ * Bot 09 always buys one direction, locked in at setup. There is deliberately no
+ * "ask me per signal" option: the scanner fires unattended, so a choice that
+ * waits for a human click would resolve to no contract and the bot would sit
+ * there looking armed while never trading.
+ */
+export type SameDigitContractChoice = 'MATCH' | 'DIFF';
+
+export interface CrossMarketAgreement {
+    matched: boolean;
+    /** The shared last digit, when enough markets agree on one. */
+    digit: number | null;
+    /** Markets whose latest tick ends on `digit`. */
+    agreeing: string[];
+    /** How many markets must agree for a signal. */
+    required: number;
+    /** The markets that actually supplied a tick. */
+    scanned: string[];
+    /** Latest digit per market, in scan order. */
+    digits: Record<string, number>;
+}
+
+/**
+ * Finds a last digit that at least `required` of the scanned markets share.
+ *
+ * Every market is read at its own latest tick. That is a genuine cross-market
+ * comparison, with one honest limitation: two markets rarely print at the same
+ * instant, so each is the freshest value available rather than a snapshot of one
+ * shared timestamp. Ties are broken by the highest agreeing count, then the
+ * lowest digit, so the result is stable for a given set of ticks.
+ */
+export function evaluateCrossMarketAgreement(params: {
+    symbols: string[];
+    getTicks: (symbol: string) => { t: number; price: number }[];
+    getPipSize: (symbol: string) => number;
+    required: number;
+}): CrossMarketAgreement {
+    const symbols = Array.isArray(params.symbols) ? params.symbols : [];
+    const required = Math.max(1, Math.min(symbols.length || 1, Math.round(Number(params.required) || 1)));
+    const digits: Record<string, number> = {};
+    const scanned: string[] = [];
+
+    for (const symbol of symbols) {
+        const ticks = params.getTicks(symbol) || [];
+        if (!ticks.length) continue;
+        const latest = ticks[ticks.length - 1];
+        if (!latest || !Number.isFinite(Number(latest.price))) continue;
+        digits[symbol] = extractLastDigit(Number(latest.price), params.getPipSize(symbol));
+        scanned.push(symbol);
+    }
+
+    const byDigit = new Map<number, string[]>();
+    for (const symbol of scanned) {
+        const digit = digits[symbol];
+        const bucket = byDigit.get(digit) || [];
+        bucket.push(symbol);
+        byDigit.set(digit, bucket);
+    }
+
+    let bestDigit: number | null = null;
+    let bestAgreeing: string[] = [];
+    for (let digit = 0; digit <= 9; digit++) {
+        const bucket = byDigit.get(digit) || [];
+        if (bucket.length > bestAgreeing.length) {
+            bestDigit = digit;
+            bestAgreeing = bucket;
+        }
+    }
+
+    const matched = bestDigit !== null && scanned.length > 0 && bestAgreeing.length >= required;
+    return {
+        matched,
+        digit: matched ? bestDigit : null,
+        agreeing: matched ? bestAgreeing : [],
+        required,
+        scanned,
+        digits,
+    };
+}
+
+/**
+ * Which contract a cross-market signal buys. The digit belongs to whichever
+ * market is traded, and matching one specific digit is a 1-in-10 bet, so the
+ * direction is always the trader's explicit setup choice — the bot never guesses
+ * between Match and Differs on its own.
+ */
+export function sameDigitSignal(
+    agreement: CrossMarketAgreement,
+    choice: SameDigitContractChoice
+): { contractType: 'DIGITMATCH' | 'DIGITDIFF'; barrier: number; actionLabel: string } | null {
+    if (!agreement.matched || agreement.digit === null) return null;
+    const barrier = agreement.digit;
+    return choice === 'MATCH'
+        ? { contractType: 'DIGITMATCH', barrier, actionLabel: `Trade Match ${barrier}` }
+        : { contractType: 'DIGITDIFF', barrier, actionLabel: `Trade Differs ${barrier}` };
+}
+
 export const RISK_MANAGER_AI_BOTS: RiskManagerAIBotCard[] = [
     {
         id: 'even-odd-ai',
@@ -355,6 +489,16 @@ export const RISK_MANAGER_AI_BOTS: RiskManagerAIBotCard[] = [
         defaultEntryCount: 2,
         defaultRecoveryCount: 3,
         hasRecovery: true,
+    },
+    {
+        id: 'same-digit-differ',
+        number: '09',
+        title: 'Same Digit → Match / Differs',
+        description: 'Watches every volatility (1s) and Jump index. When enough markets end on the same digit, trades that digit as Match or Differs.',
+        accent: 'teal',
+        defaultEntryCount: 3,
+        defaultRecoveryCount: 2,
+        hasRecovery: false,
     },
 ];
 
@@ -540,6 +684,12 @@ export function buildRiskManagerAIBotXml(botId: RiskManagerAIBotId): string {
     // This scanner-only strategy must never silently export as a bot without its virtual gate.
     if (botId === 'under7-rec-evenodd-virtual') {
         throw new Error('The virtual recovery strategy is available in AI Scanner only.');
+    }
+    // Bot 09 reads a digit shared by several markets at once. A Blockly bot trades
+    // exactly one symbol and cannot observe the others, so exporting it here would
+    // produce a bot that is not the strategy the card describes. Refuse instead.
+    if (botId === 'same-digit-differ') {
+        throw new Error('The same-digit cross-market strategy is available in AI Scanner only.');
     }
     let cfg: InternalPresetXmlConfig;
 

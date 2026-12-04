@@ -6,12 +6,16 @@ import { derivBus } from '@/lib/deriv/tick-bus';
 import { executeLiveDerivTrade } from '@/utils/ai-bot-xml-builder';
 import { autoDockRunPanel, triggerTpSlModal } from '@/components/tp-sl-modal';
 import {
-    AI_SCANNER_MARKETS,
     AIScannerRowEvaluation,
+    DEFAULT_AGREEMENT_MARKETS,
+    marketsForBot,
     evaluateAIScannerMarket,
+    evaluateCrossMarketAgreement,
     RISK_MANAGER_AI_BOTS,
     RiskManagerAIBotCard,
     RiskManagerAIBotId,
+    sameDigitSignal,
+    SameDigitContractChoice,
 } from './ai-bot-presets';
 import { advanceVirtualRecovery, VirtualRecoveryContract, VirtualRecoveryTrade } from './virtual-recovery';
 import {
@@ -150,6 +154,25 @@ const TradingRuleBox: React.FC<{
         );
     }
 
+    if (bot.id === 'same-digit-differ') {
+        return (
+            <div className='rm-ai-scanner__rule-box' data-testid='ai-scanner-trading-rule'>
+                <div className='rm-ai-scanner__rule-heading'>TRADING RULE</div>
+                <p className='rm-ai-scanner__rule-line'>
+                    When at least N of the scanned markets end on the{' '}
+                    <span className='rm-ai-scanner__badge rm-ai-scanner__badge--amber'>same last digit</span>, trade that
+                    digit as{' '}
+                    <span className='rm-ai-scanner__badge rm-ai-scanner__badge--green'>Match</span> or{' '}
+                    <span className='rm-ai-scanner__badge rm-ai-scanner__badge--red'>Differs</span>.
+                </p>
+                <p className='rm-ai-scanner__rule-note'>
+                    N, the contract and the traded market are set below. Each market is read at its own latest tick, so
+                    the digits are the freshest available, not one shared instant.
+                </p>
+            </div>
+        );
+    }
+
     if (bot.id === 'rise-fall-ai') {
         return (
             <div className='rm-ai-scanner__rule-box' data-testid='ai-scanner-trading-rule'>
@@ -240,6 +263,9 @@ const AIBots = observer(() => {
     const [entryCount, setEntryCount] = useState(5);
     const [recoveryCount, setRecoveryCount] = useState(3);
     const [marketScope, setMarketScope] = useState<string>('ALL');
+    // Bot 09 only: how many markets must share a digit, and what to buy when they do.
+    const [agreementMarkets, setAgreementMarkets] = useState<number>(DEFAULT_AGREEMENT_MARKETS);
+    const [sameDigitChoice, setSameDigitChoice] = useState<SameDigitContractChoice>('MATCH');
     const [stakeInput, setStakeInput] = useState('0.5');
     const [ticksInput, setTicksInput] = useState('1');
     const [takeProfitInput, setTakeProfitInput] = useState('5');
@@ -302,6 +328,8 @@ const AIBots = observer(() => {
         stopLoss: 30,
         martingale: 2,
         virtualLossesRequired: 1,
+        agreementMarkets: DEFAULT_AGREEMENT_MARKETS,
+        sameDigitChoice: 'MATCH' as SameDigitContractChoice,
         currency: 'USD',
         accountKey: '',
     });
@@ -318,6 +346,8 @@ const AIBots = observer(() => {
         stopLoss: Math.max(0.5, Number(stopLossInput) || 30),
         martingale: Math.max(1, Number(martingaleInput) || 2),
         virtualLossesRequired: Number(virtualLossesInput),
+        agreementMarkets: Math.max(2, Math.min(marketsForBot(selectedBotId).length, Math.round(Number(agreementMarkets) || DEFAULT_AGREEMENT_MARKETS))),
+        sameDigitChoice,
         currency,
         accountKey: String(client?.loginid || (api_base as any)?.account_info?.loginid ||
             (typeof window !== 'undefined' ? window.localStorage?.getItem('active_loginid') : '') || ''),
@@ -339,9 +369,21 @@ const AIBots = observer(() => {
         }
     }, []);
 
+    // Bot 09 runs on its own board (all volatility 1s + all Jump); every other
+    // preset keeps the original scanner list. One source of truth for the page.
+    const activeMarkets = useMemo(() => marketsForBot(selectedBotId), [selectedBotId]);
+
     const handleOpenBot = (bot: RiskManagerAIBotCard) => {
         stopScannerInternal();
         setSelectedBotId(bot.id);
+        // A scope from the previous preset may not exist on this bot's board
+        // (e.g. R_10 is not a Jump market). Left alone it would silently block
+        // every signal, because a scoped bot only trades its scoped symbol.
+        const nextMarkets = marketsForBot(bot.id);
+        if (marketScope !== 'ALL' && !nextMarkets.some(m => m.symbol === marketScope)) {
+            setMarketScope('ALL');
+            configRef.current.marketScope = 'ALL';
+        }
         setEntryCount(bot.defaultEntryCount);
         setRecoveryCount(bot.defaultRecoveryCount);
         if (bot.id === 'under7-rec-evenodd-virtual') {
@@ -418,10 +460,45 @@ const AIBots = observer(() => {
                 inRecovery: inRecoveryRef.current,
             });
 
-            if (!evalResult.matched || !evalResult.contractType) return;
+            // Bot 09 decides on the whole board, not on the market that just ticked:
+            // enough markets must share one last digit, then the trade goes to the
+            // market in scope (or the triggering one when scanning all markets).
+            const isSameDigitBot = cfg.selectedBotId === 'same-digit-differ';
+            // Bot 09 overrides this with its cross-market decision below; every other
+            // presets keeps the per-market signal exactly as evaluated.
+            let signalContract = isSameDigitBot
+                ? (undefined as 'DIGITMATCH' | 'DIGITDIFF' | undefined)
+                : evalResult.contractType;
+            let signalBarrier: number | undefined = evalResult.barrier;
+            let signalLabel = evalResult.actionLabel;
+            let signalSymbol = sym;
 
-            const marketMeta = AI_SCANNER_MARKETS.find(m => m.symbol === sym);
-            const marketLabel = marketMeta?.label || sym;
+            if (isSameDigitBot) {
+                const agreement = evaluateCrossMarketAgreement({
+                    symbols: activeMarkets.map(m => m.symbol),
+                    getTicks: derivBus.getTicks,
+                    getPipSize: derivBus.getPipSize,
+                    required: cfg.agreementMarkets,
+                });
+                const decided = sameDigitSignal(agreement, cfg.sameDigitChoice);
+                if (!decided) return;
+                signalContract = decided.contractType;
+                signalBarrier = decided.barrier;
+                signalLabel = decided.actionLabel;
+                // Trade the market the trader scoped, otherwise the one that ticked.
+                signalSymbol =
+                    cfg.marketScope !== 'ALL' && agreement.digits[cfg.marketScope] !== undefined
+                        ? cfg.marketScope
+                        : agreement.agreeing.includes(sym)
+                          ? sym
+                          : agreement.agreeing[0];
+                if (!signalSymbol) return;
+            }
+
+            if (!signalContract) return;
+
+            const marketMeta = activeMarkets.find(m => m.symbol === signalSymbol);
+            const marketLabel = marketMeta?.label || signalSymbol;
             const stakeToUse = Math.max(0.35, Number(currentStakeRef.current.toFixed(2)));
             const isVirtualBot = cfg.selectedBotId === 'under7-rec-evenodd-virtual';
 
@@ -489,10 +566,13 @@ const AIBots = observer(() => {
             inFlightRef.current = true;
             setIsExecutingTrade(true);
             if (latestEpoch) {
+                // Mark both the market that ticked and the one being traded, so a
+                // bot 09 trade on another market cannot re-fire off the same tick.
                 lastFiredEpochBySymbolRef.current[sym] = latestEpoch;
+                lastFiredEpochBySymbolRef.current[signalSymbol] = latestEpoch;
             }
             setFooterMessage(
-                `Executing ${evalResult.actionLabel} on ${marketLabel} (${cfg.currency} ${stakeToUse.toFixed(2)})…`
+                `Executing ${signalLabel} on ${marketLabel} (${cfg.currency} ${stakeToUse.toFixed(2)})…`
             );
 
             let settledHandled = false;
@@ -621,11 +701,11 @@ const AIBots = observer(() => {
 
             try {
                 await executeLiveDerivTrade({
-                    symbol: sym,
-                    contractType: evalResult.contractType,
+                    symbol: signalSymbol,
+                    contractType: signalContract,
                     stake: stakeToUse,
                     duration: cfg.durationTicks,
-                    barrier: evalResult.barrier,
+                    barrier: signalBarrier,
                     currency: cfg.currency,
                     stores: { journal, transactions, summary_card, run_panel },
                     onContractUpdate: (poc, isTerminal) => {
@@ -655,13 +735,16 @@ const AIBots = observer(() => {
                 stopScannerInternal(isVirtualBot ? `${msg} Check your account for an open contract before reloading or restarting.` : msg);
             }
         },
-        [stopScannerInternal, journal, transactions, summary_card, run_panel]
+        // activeMarkets must be listed: bot 09 evaluates its cross-market board
+        // inside this callback, and a stale (pre-switch) list would make it scan
+        // the wrong markets — e.g. all volatility 1s but none of the Jumps.
+        [stopScannerInternal, journal, transactions, summary_card, run_panel, activeMarkets]
     );
 
     useEffect(() => {
         if (!selectedBotId) return;
 
-        const allSymbols = AI_SCANNER_MARKETS.map(m => m.symbol);
+        const allSymbols = activeMarkets.map(m => m.symbol);
         let flushScheduled = false;
         const scheduleRefresh = () => {
             if (flushScheduled) return;
@@ -846,7 +929,7 @@ const AIBots = observer(() => {
         if (saved) return;
 
         const candidateSymbols =
-            marketScope === 'ALL' ? AI_SCANNER_MARKETS.map(m => m.symbol) : [marketScope];
+            marketScope === 'ALL' ? activeMarkets.map(m => m.symbol) : [marketScope];
         for (const sym of candidateSymbols) {
             if (inFlightRef.current || !runningRef.current) break;
             const ticks = derivBus.getTicks(sym);
@@ -862,7 +945,7 @@ const AIBots = observer(() => {
         // Reference tickVersion so memo updates as live ticks stream in
         void tickVersion;
 
-        return AI_SCANNER_MARKETS.map(m => {
+        return activeMarkets.map(m => {
             const rawTicks = derivBus.getTicks(m.symbol);
             const pipSize = derivBus.getPipSize(m.symbol);
             const lastPrice = rawTicks.length ? rawTicks[rawTicks.length - 1].price : null;
@@ -1004,6 +1087,44 @@ const AIBots = observer(() => {
                             onChangeRecoveryCount={setRecoveryCount}
                         />
 
+                        {selectedBot?.id === 'same-digit-differ' && (
+                            <div className='rm-ai-scanner__inputs-grid'>
+                                <div className='rm-ai-scanner__field'>
+                                    <label className='rm-ai-scanner__label' htmlFor='ai-scanner-agreement'>
+                                        MARKETS AGREEING
+                                    </label>
+                                    <select
+                                        id='ai-scanner-agreement'
+                                        className='rm-ai-scanner__select'
+                                        value={agreementMarkets}
+                                        disabled={isRunning}
+                                        onChange={e => setAgreementMarkets(Number(e.target.value) || 2)}
+                                    >
+                                        {activeMarkets.map((_, index) => index + 2).map(n => (
+                                            <option key={n} value={n}>
+                                                {n} of {activeMarkets.length}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className='rm-ai-scanner__field'>
+                                    <label className='rm-ai-scanner__label' htmlFor='ai-scanner-same-digit-choice'>
+                                        CONTRACT
+                                    </label>
+                                    <select
+                                        id='ai-scanner-same-digit-choice'
+                                        className='rm-ai-scanner__select'
+                                        value={sameDigitChoice}
+                                        disabled={isRunning}
+                                        onChange={e => setSameDigitChoice(e.target.value as SameDigitContractChoice)}
+                                    >
+                                        <option value='MATCH'>Match the digit (1 in 10)</option>
+                                        <option value='DIFF'>Differs from the digit (9 in 10)</option>
+                                    </select>
+                                </div>
+                            </div>
+                        )}
+
                         <div className='rm-ai-scanner__field'>
                             <label className='rm-ai-scanner__label' htmlFor='ai-scanner-market-scope'>
                                 MARKET SCOPE
@@ -1016,7 +1137,7 @@ const AIBots = observer(() => {
                                 onChange={e => setMarketScope(e.target.value)}
                             >
                                 <option value='ALL'>All Markets</option>
-                                {AI_SCANNER_MARKETS.map(m => (
+                                {activeMarkets.map(m => (
                                     <option key={m.symbol} value={m.symbol}>
                                         {m.label}
                                     </option>
