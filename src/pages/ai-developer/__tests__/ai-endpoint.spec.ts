@@ -1,5 +1,5 @@
 const handler = require('../../../../api/ai-developer');
-const spec = { name: 'Draft', symbol: 'R_50', contractType: 'DIGITUNDER', barrier: 4, recoveryBarrier: 4, durationTicks: 1, baseStake: 1, martingaleMultiplier: 1, takeProfit: 10, stopLoss: 20, entryFilter: 'INSTANT', entryDigit: 0, virtualHook: null };
+const spec = { name: 'Draft', symbol: '1HZ50V', contractType: 'DIGITUNDER', barrier: 4, recoveryBarrier: 4, durationTicks: 1, baseStake: 1, martingaleMultiplier: 1, takeProfit: 10, stopLoss: 20, entryFilter: 'INSTANT', entryDigit: 0, virtualHook: null };
 const req = () => ({ method: 'POST', headers: { host: 'example.com', origin: 'https://example.com', 'content-type': 'application/json', 'x-vercel-forwarded-for': '192.0.2.10' }, body: { messages: [{ role: 'user', content: 'Build my bot' }] } });
 const res = () => { const r: any = {}; r.status = jest.fn(() => r); r.setHeader = jest.fn(() => r); r.json = jest.fn(() => r); return r; };
 const original = process.env;
@@ -135,8 +135,23 @@ describe('AI server endpoint', () => {
         expect(r.status).toHaveBeenCalledWith(200);
         const systemPrompt = JSON.parse((fetch as jest.Mock).mock.calls[1][1].body).messages[0].content;
         expect(systemPrompt).toContain('Volatility 10 (1s)=1HZ10V');
-        expect(systemPrompt).toContain('Volatility 10=R_10');
+        expect(systemPrompt).toContain('Volatility 90 (1s)=1HZ90V');
+        expect(systemPrompt).toContain('Jump 200=JD200');
         expect(systemPrompt).toContain('Never use an R_ symbol for a (1s) market');
+        // Rotation is "same rule on each market in turn", never a cross-market filter.
+        expect(systemPrompt).toContain('It is NOT a cross-market condition');
+        expect(systemPrompt).toContain('A condition that compares the last digit of DIFFERENT markets');
+    });
+
+    it('drops the R_ indices from the market list so a rotation can never include one', async () => {
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Which market?', spec: null }) } }] }) });
+        const r = res(); await handler(req(), r);
+        const systemPrompt = JSON.parse((fetch as jest.Mock).mock.calls[1][1].body).messages[0].content;
+        // "R_10" may only appear inside the sentence that forbids R_ symbols for (1s) markets.
+        expect(systemPrompt).not.toContain('Volatility 10=R_10');
+        expect(systemPrompt).toContain('901s');
+        expect(systemPrompt).toContain('Volatility 90 (1s)=1HZ90V');
     });
 
     it('repairs a basket that lost its legs instead of returning a single contract', async () => {
@@ -263,7 +278,7 @@ describe('AI server endpoint', () => {
         const r = res(); await handler(req(), r);
         const systemPrompt = JSON.parse((fetch as jest.Mock).mock.calls[1][1].body).messages[0].content;
         expect(systemPrompt).toContain('EVERY listed market supports every contract');
-        expect(systemPrompt).toContain('Never tell the user a listed market does not support digit or basket strategies');
+        expect(systemPrompt).toContain('never tell the user a listed market does not support digit or basket strategies');
     });
 
     it('restores basket legs the model wrote correctly in the summary but zeroed in the spec', async () => {
