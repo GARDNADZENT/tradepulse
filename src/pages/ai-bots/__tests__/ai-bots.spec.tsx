@@ -148,7 +148,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             {
                 num: '09',
                 title: 'Same Digit → Differs',
-                desc: "Watches every volatility (1s) index. When a market's last N digits are all the same, it trades Differs on that digit.",
+                desc: "Watches all ten Volatility indices. When a market's last N digits are all the same, it trades Differs on that digit.",
                 accent: 'rm-ai-bots__card--teal',
             },
         ];
@@ -912,9 +912,14 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             // gets its own contract and its own barrier.
             seed('1HZ100V', [0, 5, 5]);
             seed('1HZ10V', [9, 3, 3]);
-            seed('1HZ90V', [1, 8, 8]);
+            seed('R_100', [1, 8, 8]);
             seed('1HZ50V', [1, 2]);
             seed('1HZ25V', [6, 7]);
+            // The standard indices must not accidentally qualify.
+            seed('R_10', [1, 2]);
+            seed('R_25', [3, 4]);
+            seed('R_50', [5, 6]);
+            seed('R_75', [7, 8]);
             mockExecuteLiveDerivTrade.mockResolvedValue({ contractId: 9102, buyPrice: 0.5, payout: 0.6, longcode: 'x' });
 
             loadBot09();
@@ -925,7 +930,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             const calls = mockExecuteLiveDerivTrade.mock.calls.map(c => c[0]);
             expect(calls.every(c => c.contractType === 'DIGITDIFF')).toBe(true);
             const bySymbol = Object.fromEntries(calls.map(c => [c.symbol, c.barrier]));
-            expect(bySymbol).toEqual({ '1HZ100V': 5, '1HZ10V': 3, '1HZ90V': 8 });
+            expect(bySymbol).toEqual({ '1HZ100V': 5, '1HZ10V': 3, R_100: 8 });
             // One signal per market: the two non-repeating markets bought nothing.
             expect(calls.some(c => c.symbol === '1HZ50V' || c.symbol === '1HZ25V')).toBe(false);
         }, 15000);
@@ -1077,22 +1082,25 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             expect(mockExecuteLiveDerivTrade.mock.calls[0][0].contractType).toBe('DIGITDIFF');
         }, 15000);
 
-        it('resets a market scope carried over from another preset instead of trading nothing', async () => {
+        it('keeps a carried-over scope that is still on the board, and trades only it', async () => {
+            seed('R_10', [4, 4]);
             seed('1HZ75V', [5, 5]);
             mockExecuteLiveDerivTrade.mockResolvedValue({ contractId: 9107, buyPrice: 0.5, payout: 0.6, longcode: 'x' });
 
             render(<AIBots />);
-            // Bot 04 uses the R_* board; scope it to R_10, then switch to Bot 09,
-            // where R_10 is not part of the board at all.
             fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[3]);
             fireEvent.change(screen.getByLabelText('MARKET SCOPE'), { target: { value: 'R_10' } });
             fireEvent.click(screen.getByRole('button', { name: /Back to strategies|Strategies/i }));
             fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[8]);
 
-            expect(screen.getByLabelText('MARKET SCOPE')).toHaveValue('ALL');
+            // R_10 is on bot 09's board, so the trader's choice is kept.
+            expect(screen.getByLabelText('MARKET SCOPE')).toHaveValue('R_10');
             fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
-            pulse('1HZ75V', 5);
+            pulse('R_10', 4);
+
             await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
+            // Only the scoped market trades, even though 1HZ75V also qualifies.
+            expect(mockExecuteLiveDerivTrade.mock.calls[0][0].symbol).toBe('R_10');
         }, 15000);
     });
 });

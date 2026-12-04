@@ -362,7 +362,7 @@ const AIBots = observer(() => {
         }
     }, []);
 
-    // Bot 09 runs on its own board (the volatility 1s indices); every other
+    // Bot 09 runs on its own board (all ten volatility indices); every other
     // preset keeps the original scanner list. One source of truth for the page.
     const activeMarkets = useMemo(() => marketsForBot(selectedBotId), [selectedBotId]);
 

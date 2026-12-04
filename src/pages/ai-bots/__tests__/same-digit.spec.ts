@@ -1,4 +1,5 @@
 import {
+    AI_SCANNER_MARKETS,
     evaluateAIScannerMarket,
     evaluateSameDigitMarkets,
     marketsForBot,
@@ -24,9 +25,10 @@ const makeBoard = (digits: Record<string, number[] | null>) => ({
 });
 
 describe('AI Bots market board for bot 09', () => {
-    it('gives bot 09 the volatility (1s) board, and everyone else the original list', () => {
+    it('gives bot 09 all ten volatility indices, and everyone else the original list', () => {
         expect(SAME_DIGIT_MARKETS.map(m => m.symbol)).toEqual([
-            '1HZ10V', '1HZ25V', '1HZ50V', '1HZ75V', '1HZ90V', '1HZ100V',
+            'R_10', 'R_25', 'R_50', 'R_75', 'R_100',
+            '1HZ10V', '1HZ25V', '1HZ50V', '1HZ75V', '1HZ100V',
         ]);
         expect(marketsForBot('same-digit-differ')).toBe(SAME_DIGIT_MARKETS);
         // Digit contracts are not offered on the Jump indices, so bot 09 must not
@@ -34,9 +36,11 @@ describe('AI Bots market board for bot 09', () => {
         for (const symbol of ['JD10', 'JD25', 'JD50', 'JD75', 'JD100', 'JD150', 'JD200']) {
             expect(marketsForBot('same-digit-differ').map(m => m.symbol)).not.toContain(symbol);
         }
-        // The other presets must not silently gain Jump markets either.
-        expect(marketsForBot('even-odd-ai').map(m => m.symbol)).not.toContain('JD10');
-        expect(marketsForBot(null).map(m => m.symbol)).not.toContain('JD10');
+        // Volatility 90 (1s) is not part of this board.
+        expect(marketsForBot('same-digit-differ').map(m => m.symbol)).not.toContain('1HZ90V');
+        // The other presets keep their own list untouched.
+        expect(marketsForBot('even-odd-ai')).toBe(AI_SCANNER_MARKETS);
+        expect(marketsForBot(null)).toBe(AI_SCANNER_MARKETS);
     });
 });
 
