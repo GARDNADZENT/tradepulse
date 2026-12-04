@@ -7,15 +7,13 @@ import { executeLiveDerivTrade } from '@/utils/ai-bot-xml-builder';
 import { autoDockRunPanel, triggerTpSlModal } from '@/components/tp-sl-modal';
 import {
     AIScannerRowEvaluation,
-    DEFAULT_AGREEMENT_MARKETS,
     marketsForBot,
     evaluateAIScannerMarket,
-    evaluateCrossMarketAgreement,
+    evaluateSameDigitMarkets,
     RISK_MANAGER_AI_BOTS,
     RiskManagerAIBotCard,
     RiskManagerAIBotId,
     sameDigitSignal,
-    SameDigitContractChoice,
 } from './ai-bot-presets';
 import { advanceVirtualRecovery, VirtualRecoveryContract, VirtualRecoveryTrade } from './virtual-recovery';
 import {
@@ -159,15 +157,14 @@ const TradingRuleBox: React.FC<{
             <div className='rm-ai-scanner__rule-box' data-testid='ai-scanner-trading-rule'>
                 <div className='rm-ai-scanner__rule-heading'>TRADING RULE</div>
                 <p className='rm-ai-scanner__rule-line'>
-                    When at least N of the scanned markets end on the{' '}
-                    <span className='rm-ai-scanner__badge rm-ai-scanner__badge--amber'>same last digit</span>, trade that
-                    digit as{' '}
-                    <span className='rm-ai-scanner__badge rm-ai-scanner__badge--green'>Match</span> or{' '}
-                    <span className='rm-ai-scanner__badge rm-ai-scanner__badge--red'>Differs</span>.
+                    If a market's last {renderCountSelect(entryCount, onChangeEntryCount, 'Entry digit count')} digits
+                    are <span className='rm-ai-scanner__badge rm-ai-scanner__badge--amber'>all the same</span>, then
+                    trade <span className='rm-ai-scanner__badge rm-ai-scanner__badge--red'>Differs</span> on that
+                    digit.
                 </p>
                 <p className='rm-ai-scanner__rule-note'>
-                    N, the contract and the traded market are set below. Each market is read at its own latest tick, so
-                    the digits are the freshest available, not one shared instant.
+                    Each market is checked on its own ticks, and every market that qualifies is traded. Only Differs is
+                    traded — the bot never buys Match.
                 </p>
             </div>
         );
@@ -263,9 +260,6 @@ const AIBots = observer(() => {
     const [entryCount, setEntryCount] = useState(5);
     const [recoveryCount, setRecoveryCount] = useState(3);
     const [marketScope, setMarketScope] = useState<string>('ALL');
-    // Bot 09 only: how many markets must share a digit, and what to buy when they do.
-    const [agreementMarkets, setAgreementMarkets] = useState<number>(DEFAULT_AGREEMENT_MARKETS);
-    const [sameDigitChoice, setSameDigitChoice] = useState<SameDigitContractChoice>('MATCH');
     const [stakeInput, setStakeInput] = useState('0.5');
     const [ticksInput, setTicksInput] = useState('1');
     const [takeProfitInput, setTakeProfitInput] = useState('5');
@@ -296,6 +290,9 @@ const AIBots = observer(() => {
     const currentStakeRef = useRef(0.5);
     const totalPLRef = useRef(0);
     const lastFiredEpochBySymbolRef = useRef<Record<string, number>>({});
+    // Bot 09 opens one contract per qualifying market; while any is still open a
+    // restart would trade on top of an unsettled position.
+    const openParallelLegsRef = useRef(0);
 
     // Restore a gate the previous page load left behind (same account) so a reload
     // cannot reset the target to 1 or forget a partially-completed virtual gate.
@@ -328,8 +325,6 @@ const AIBots = observer(() => {
         stopLoss: 30,
         martingale: 2,
         virtualLossesRequired: 1,
-        agreementMarkets: DEFAULT_AGREEMENT_MARKETS,
-        sameDigitChoice: 'MATCH' as SameDigitContractChoice,
         currency: 'USD',
         accountKey: '',
     });
@@ -346,8 +341,6 @@ const AIBots = observer(() => {
         stopLoss: Math.max(0.5, Number(stopLossInput) || 30),
         martingale: Math.max(1, Number(martingaleInput) || 2),
         virtualLossesRequired: Number(virtualLossesInput),
-        agreementMarkets: Math.max(2, Math.min(marketsForBot(selectedBotId).length, Math.round(Number(agreementMarkets) || DEFAULT_AGREEMENT_MARKETS))),
-        sameDigitChoice,
         currency,
         accountKey: String(client?.loginid || (api_base as any)?.account_info?.loginid ||
             (typeof window !== 'undefined' ? window.localStorage?.getItem('active_loginid') : '') || ''),
@@ -460,39 +453,43 @@ const AIBots = observer(() => {
                 inRecovery: inRecoveryRef.current,
             });
 
-            // Bot 09 decides on the whole board, not on the market that just ticked:
-            // enough markets must share one last digit, then the trade goes to the
-            // market in scope (or the triggering one when scanning all markets).
+            // Bot 09 judges each market on its own recent digits. When a market's
+            // last N digits are all the same it buys Differs there — and because
+            // every qualifying market is traded, the whole board is re-scanned to
+            // collect them all rather than deciding from `sym` alone.
             const isSameDigitBot = cfg.selectedBotId === 'same-digit-differ';
-            // Bot 09 overrides this with its cross-market decision below; every other
-            // presets keeps the per-market signal exactly as evaluated.
+            // Every other preset keeps the per-market signal exactly as evaluated.
             let signalContract = isSameDigitBot
-                ? (undefined as 'DIGITMATCH' | 'DIGITDIFF' | undefined)
+                ? (undefined as 'DIGITDIFF' | undefined)
                 : evalResult.contractType;
             let signalBarrier: number | undefined = evalResult.barrier;
             let signalLabel = evalResult.actionLabel;
             let signalSymbol = sym;
+            let firingSymbols: string[] = [sym];
+            const signalsBySymbol: Record<string, { digit: number }> = {};
 
             if (isSameDigitBot) {
-                const agreement = evaluateCrossMarketAgreement({
+                if (!evalResult.matched || !evalResult.contractType) return;
+                const board = evaluateSameDigitMarkets({
                     symbols: activeMarkets.map(m => m.symbol),
                     getTicks: derivBus.getTicks,
                     getPipSize: derivBus.getPipSize,
-                    required: cfg.agreementMarkets,
+                    count: cfg.entryCount,
                 });
-                const decided = sameDigitSignal(agreement, cfg.sameDigitChoice);
-                if (!decided) return;
+                // Respect the market scope: a scoped bot only ever trades that market.
+                const inScope = board.matches.filter(
+                    m => cfg.marketScope === 'ALL' || m.symbol === cfg.marketScope
+                );
+                if (!inScope.length) return;
+                for (const match of inScope) signalsBySymbol[match.symbol] = { digit: match.digit };
+                firingSymbols = inScope.map(m => m.symbol);
+                const first = inScope[0];
+                const decided = sameDigitSignal(first);
                 signalContract = decided.contractType;
                 signalBarrier = decided.barrier;
                 signalLabel = decided.actionLabel;
-                // Trade the market the trader scoped, otherwise the one that ticked.
-                signalSymbol =
-                    cfg.marketScope !== 'ALL' && agreement.digits[cfg.marketScope] !== undefined
-                        ? cfg.marketScope
-                        : agreement.agreeing.includes(sym)
-                          ? sym
-                          : agreement.agreeing[0];
-                if (!signalSymbol) return;
+                // The trade the triggering market receives is its own signal.
+                signalSymbol = firingSymbols.includes(sym) ? sym : first.symbol;
             }
 
             if (!signalContract) return;
@@ -572,13 +569,96 @@ const AIBots = observer(() => {
                 lastFiredEpochBySymbolRef.current[signalSymbol] = latestEpoch;
             }
             setFooterMessage(
-                `Executing ${signalLabel} on ${marketLabel} (${cfg.currency} ${stakeToUse.toFixed(2)})…`
+                firingSymbols.length > 1
+                    ? `Executing Differs on ${firingSymbols.length} markets (${cfg.currency} ${(stakeToUse * firingSymbols.length).toFixed(2)} total at risk)…`
+                    : `Executing ${signalLabel} on ${marketLabel} (${cfg.currency} ${stakeToUse.toFixed(2)})…`
             );
 
             let settledHandled = false;
             let safetyTimer: ReturnType<typeof setTimeout> | undefined;
 
-            const finalizeSettlement = (profit: number) => {
+            // Bot 09 fires one Differs contract per qualifying market in the same
+            // scan, so several contracts are open at once. Each leg settles on its
+            // own, but take profit, martingale and the scanner lock stay aggregate:
+            // the session is only finished once every leg has settled.
+            const parallelSettlements = firingSymbols.length > 1;
+            const legState: Record<string, { settled: boolean; timer?: ReturnType<typeof setTimeout> }> = {};
+            let remainingLegs = firingSymbols.length;
+            let parallelStopReason: string | null = null;
+
+            const finalizeSettlement = (profit: number, legSymbol = signalSymbol) => {
+                if (parallelSettlements) {
+                    // No leg may settle twice: a duplicate terminal update or a late
+                    // timer must never count the same money again.
+                    const leg = legState[legSymbol];
+                    if (!leg || leg.settled) return;
+                    leg.settled = true;
+                    if (leg.timer) clearTimeout(leg.timer);
+                    remainingLegs -= 1;
+                    openParallelLegsRef.current = Math.max(0, openParallelLegsRef.current - 1);
+                    const nextPL = Number((totalPLRef.current + profit).toFixed(2));
+                    totalPLRef.current = nextPL;
+                    setTotalPL(nextPL);
+
+                    // Stop loss is checked on every leg and acted on at once, so a
+                    // breach stops the bot even while other contracts are open. A
+                    // later winning leg must never ease that worst case, so once the
+                    // reason is set the books stay closed.
+                    if (!parallelStopReason && nextPL <= -Math.abs(cfg.stopLoss)) {
+                        parallelStopReason = `Stop loss reached: ${nextPL.toFixed(2)}`;
+                        inRecoveryRef.current = false;
+                        setInRecovery(false);
+                        stopScannerInternal(parallelStopReason);
+                        triggerTpSlModal({
+                            type: 'sl',
+                            amount: nextPL,
+                            currency: cfg.currency,
+                            source: 'ai-bots',
+                        });
+                        return;
+                    }
+                    if (parallelStopReason) return;
+
+                    if (remainingLegs > 0) {
+                        setFooterMessage(
+                            `Settled ${profit >= 0 ? '+' : ''}${profit.toFixed(2)} ${cfg.currency} on ${marketLabel} · ${remainingLegs} contract${remainingLegs === 1 ? '' : 's'} still open · Total P/L ${nextPL.toFixed(2)}`
+                        );
+                        return;
+                    }
+
+                    // Every contract has settled. Take profit closes the session
+                    // only now, because legs still open could have lost after the
+                    // target looked reached.
+                    inFlightRef.current = false;
+                    setIsExecutingTrade(false);
+                    if (!runningRef.current) return;
+                    if (nextPL >= cfg.takeProfit) {
+                        inRecoveryRef.current = false;
+                        setInRecovery(false);
+                        stopScannerInternal(`Take profit reached: +${nextPL.toFixed(2)}`);
+                        triggerTpSlModal({
+                            type: 'tp',
+                            amount: nextPL,
+                            currency: cfg.currency,
+                            source: 'ai-bots',
+                        });
+                        return;
+                    }
+                    if (nextPL > orderPriorPL) currentStakeRef.current = cfg.baseStake;
+                    else currentStakeRef.current = Number((stakeToUse * cfg.martingale).toFixed(2));
+
+                    if (nextPL > orderPriorPL) {
+                        setFooterMessage(
+                            `Won +${(nextPL - orderPriorPL).toFixed(2)} ${cfg.currency} on ${firingSymbols.length} contracts · All settled · Total P/L ${nextPL.toFixed(2)} · Scanning for next signal…`
+                        );
+                    } else {
+                        setFooterMessage(
+                            `Lost ${profit.toFixed(2)} ${cfg.currency} on ${marketLabel} · ${firingSymbols.length} contracts settled · Next stake ${currentStakeRef.current.toFixed(2)}`
+                        );
+                    }
+                    return;
+                }
+
                 if (settledHandled) return;
                 settledHandled = true;
                 if (safetyTimer !== undefined) clearTimeout(safetyTimer);
@@ -698,6 +778,50 @@ const AIBots = observer(() => {
                     }
                 }
             }, 25000);
+            if (parallelSettlements) {
+                // Fire every qualifying market's contract side by side, then wait
+                // for all of them. Individual rejections are swallowed so one failed
+                // leg cannot stop the other contracts from being bought.
+                openParallelLegsRef.current = firingSymbols.length;
+                await Promise.allSettled(
+                    firingSymbols.map(legSymbol => {
+                        legState[legSymbol] = { settled: false };
+                        const legBarrier = signalsBySymbol[legSymbol]?.digit ?? signalBarrier;
+                        return executeLiveDerivTrade({
+                            symbol: legSymbol,
+                            contractType: signalContract!,
+                            stake: stakeToUse,
+                            duration: cfg.durationTicks,
+                            barrier: legBarrier,
+                            currency: cfg.currency,
+                            stores: { journal, transactions, summary_card, run_panel },
+                            onContractUpdate: (poc: any, isTerminal: boolean) => {
+                                if (!isTerminal) return;
+                                const profit = poc?.profit;
+                                const known = profit != null && Number.isFinite(Number(profit));
+                                // A known result is booked exactly: a winning leg must
+                                // reduce the session risk just as a losing one raises it.
+                                finalizeSettlement(known ? Number(profit) : 0, legSymbol);
+                                if (!known) {
+                                    // The session still closes, but the trader must check
+                                    // the contract rather than trust a guessed number.
+                                    stopScannerInternal(
+                                        'A contract settled without a valid profit. Scanner stopped; check your open contracts before restarting.'
+                                    );
+                                }
+                            },
+                        }).catch(() => {
+                            // A rejected leg still counts, so the scanner cannot stay
+                            // locked forever waiting for a contract that never opened.
+                            finalizeSettlement(0, legSymbol);
+                        });
+                    })
+                );
+                // A stop reason raised above has already stopped the scanner at the
+                // moment it was triggered; nothing is held back until this point.
+                parallelStopReason = null;
+                return;
+            }
 
             try {
                 await executeLiveDerivTrade({
@@ -851,6 +975,14 @@ const AIBots = observer(() => {
             setFooterMessage('A real contract is still unsettled. Wait for settlement before restarting.');
             return;
         }
+        if (openParallelLegsRef.current > 0) {
+            // Bot 09 can have several contracts open at once; starting again would
+            // stack new trades on top of positions that are still settling.
+            setFooterMessage(
+                `${openParallelLegsRef.current} contract${openParallelLegsRef.current === 1 ? '' : 's'} from the last signal are still settling. Wait before restarting.`
+            );
+            return;
+        }
         const hasAuth =
             Boolean(client?.is_logged_in) ||
             Boolean((api_base as any)?.is_authorized) ||
@@ -954,9 +1086,11 @@ const AIBots = observer(() => {
                 botId: selectedBot.id,
                 rawTicks,
                 pipSize,
-                entryCount,
-                recoveryCount,
-                inRecovery,
+                // Bot 09 repeats the last N digits, so it reads its own history with
+                // the same count the engine uses, and needs no recovery count.
+                ...(selectedBot.id === 'same-digit-differ'
+                    ? { entryCount, recoveryCount: entryCount, inRecovery: false }
+                    : { entryCount, recoveryCount, inRecovery }),
             });
             return {
                 symbol: m.symbol,
@@ -1086,44 +1220,6 @@ const AIBots = observer(() => {
                             onChangeEntryCount={setEntryCount}
                             onChangeRecoveryCount={setRecoveryCount}
                         />
-
-                        {selectedBot?.id === 'same-digit-differ' && (
-                            <div className='rm-ai-scanner__inputs-grid'>
-                                <div className='rm-ai-scanner__field'>
-                                    <label className='rm-ai-scanner__label' htmlFor='ai-scanner-agreement'>
-                                        MARKETS AGREEING
-                                    </label>
-                                    <select
-                                        id='ai-scanner-agreement'
-                                        className='rm-ai-scanner__select'
-                                        value={agreementMarkets}
-                                        disabled={isRunning}
-                                        onChange={e => setAgreementMarkets(Number(e.target.value) || 2)}
-                                    >
-                                        {activeMarkets.map((_, index) => index + 2).map(n => (
-                                            <option key={n} value={n}>
-                                                {n} of {activeMarkets.length}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div className='rm-ai-scanner__field'>
-                                    <label className='rm-ai-scanner__label' htmlFor='ai-scanner-same-digit-choice'>
-                                        CONTRACT
-                                    </label>
-                                    <select
-                                        id='ai-scanner-same-digit-choice'
-                                        className='rm-ai-scanner__select'
-                                        value={sameDigitChoice}
-                                        disabled={isRunning}
-                                        onChange={e => setSameDigitChoice(e.target.value as SameDigitContractChoice)}
-                                    >
-                                        <option value='MATCH'>Match the digit (1 in 10)</option>
-                                        <option value='DIFF'>Differs from the digit (9 in 10)</option>
-                                    </select>
-                                </div>
-                            </div>
-                        )}
 
                         <div className='rm-ai-scanner__field'>
                             <label className='rm-ai-scanner__label' htmlFor='ai-scanner-market-scope'>
