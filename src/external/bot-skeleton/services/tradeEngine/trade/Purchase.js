@@ -287,6 +287,18 @@ export default Engine =>
             this._rotationTradeIndex = index + 1;
             if (next_symbol && this.tradeOptions?.symbol !== next_symbol) {
                 this.tradeOptions = { ...this.tradeOptions, symbol: next_symbol };
+                // The bot watches ticks for the market it trades. Without moving the
+                // feed too, later cycles keep pacing off the old market (the tick
+                // callback returns early for a stale listener) and every simulated
+                // digit is read from the wrong tick stream. `this.symbol` is set by
+                // watchTicks during init, so an undefined one means there is nothing
+                // to move yet and the normal init path already covers it.
+                if (this.symbol && this.symbol !== next_symbol && typeof this.watchTicks === 'function') {
+                    Promise.resolve(this.watchTicks(next_symbol)).catch(() => {
+                        // A failed re-subscription must not abort the cycle; the trade
+                        // below still goes out on the rotated symbol.
+                    });
+                }
             }
         }
 

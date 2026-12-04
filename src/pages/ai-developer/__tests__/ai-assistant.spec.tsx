@@ -111,17 +111,17 @@ describe('AI strategy assistant', () => {
         entryFilter: 'INSTANT',
         entryDigit: 0,
         virtualHook: { virtualLosses: 2, virtualWins: 1 },
-        marketRotation: { everyTrades: 1, markets: ['1HZ10V', 'R_10', '1HZ25V'] },
+        marketRotation: { everyTrades: 1, markets: ['1HZ10V', '1HZ25V', 'JD10'] },
     };
     it('accepts all-market rotation and rejects shapes the engine cannot honour', () => {
         expect(validateSpec(rotatingSpec)).toBe(true);
         const reasons: Array<[any, string]> = [
-            [{ ...rotatingSpec, marketRotation: { everyTrades: 1, markets: ['R_10'] } }, 'between 2 and 12 markets'],
-            [{ ...rotatingSpec, marketRotation: { everyTrades: 1, markets: ['R_10', '1HZ10V'] } }, 'must start with the strategy symbol'],
+            [{ ...rotatingSpec, marketRotation: { everyTrades: 1, markets: ['1HZ25V'] } }, 'between 2 and 12 markets'],
+            [{ ...rotatingSpec, marketRotation: { everyTrades: 1, markets: ['1HZ25V', '1HZ10V'] } }, 'must start with the strategy symbol'],
             [{ ...rotatingSpec, marketRotation: { everyTrades: 1, markets: ['1HZ10V', '1HZ10V'] } }, 'must not repeat'],
             [{ ...rotatingSpec, marketRotation: { everyTrades: 1, markets: ['1HZ10V', 'NOPE'] } }, 'is not supported'],
-            [{ ...rotatingSpec, marketRotation: { everyTrades: 0, markets: ['1HZ10V', 'R_10'] } }, 'everyTrades must be'],
-            [{ ...rotatingSpec, marketRotation: { everyTrades: 1, markets: ['1HZ10V', 'R_10'], extra: 1 } }, 'unexpected key'],
+            [{ ...rotatingSpec, marketRotation: { everyTrades: 0, markets: ['1HZ10V', '1HZ25V'] } }, 'everyTrades must be'],
+            [{ ...rotatingSpec, marketRotation: { everyTrades: 1, markets: ['1HZ10V', '1HZ25V'], extra: 1 } }, 'unexpected key'],
             [{ ...rotatingSpec, entryFilter: 'EXACT_DIGIT' }, 'requires entryFilter INSTANT'],
             [{ ...rotatingSpec, rules: [{ name: 'R', when: { type: 'ALWAYS' }, contractType: 'DIGITOVER', barrier: 2 }], contractType: 'DIGITOVER' }, 'cannot be combined with rules'],
         ];
@@ -131,7 +131,7 @@ describe('AI strategy assistant', () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Review the rotation.', spec: rotatingSpec }) });
         render(<AIAssistant dashboard={{}} load_modal={{ loadStrategyToBuilder: jest.fn() }} run_panel={{ onRunButtonClick: jest.fn() }} />);
         send('Build all markets'); await screen.findByText('Review the rotation.');
-        expect(screen.getByText(/Switches every 1 trade\(s\): 1HZ10V → R_10 → 1HZ25V/)).toBeInTheDocument();
+        expect(screen.getByText(/One market per cycle.*1HZ10V → 1HZ25V → JD10/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /Load & Run Now/ }));
         await waitFor(() => expect(loadXmlIntoBotBuilder).toHaveBeenCalledWith(expect.objectContaining({ runNow: true, name: 'Over 2 All Markets' })));
     });
@@ -250,7 +250,7 @@ describe('AI strategy assistant', () => {
             }),
         });
         render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
-        send('Build a 5-leg DIGITMATCH basket on R_10');
+        send('Build a 5-leg DIGITMATCH basket on 1HZ10V');
 
         expect(await screen.findByText(/a DIGITMATCH\/DIGITDIFF strategy must list its legs/)).toBeInTheDocument();
         // The reason must be labelled, so it reads as the cause rather than prose.
