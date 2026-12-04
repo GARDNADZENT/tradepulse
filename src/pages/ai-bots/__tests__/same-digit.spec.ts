@@ -1,24 +1,24 @@
 import {
-    DEFAULT_AGREEMENT_MARKETS,
-    evaluateCrossMarketAgreement,
+    evaluateAIScannerMarket,
+    evaluateSameDigitMarkets,
     marketsForBot,
     SAME_DIGIT_MARKETS,
     sameDigitSignal,
-    type SameDigitContractChoice,
 } from '../ai-bot-presets';
 
 /**
- * Bot 09 reads one digit from several markets at once. These tests pin the three
- * things that decide whether it trades at all: how many markets must agree, which
- * digit wins a tie, and which contract the signal buys.
+ * Bot 09 reads one market's own digits. These tests pin the things that decide
+ * whether it trades at all: how many of a market's own ticks must repeat, that
+ * Match is never offered, and that a market is never judged on another market's
+ * numbers.
  */
 const tick = (digit: number, pipSize = 2) => ({ t: 1000, price: 100 + digit / Math.pow(10, pipSize) });
 
-const makeBoard = (digits: Record<string, number | null>) => ({
-    symbols: Object.keys(digits),
+const makeBoard = (digits: Record<string, number[] | null>) => ({
     getTicks: (symbol: string) => {
-        const digit = digits[symbol];
-        return digit === null || digit === undefined ? [] : [tick(digit)];
+        const value = digits[symbol];
+        if (value === null || value === undefined) return [];
+        return value.map(digit => tick(digit));
     },
     getPipSize: () => 2,
 });
@@ -34,105 +34,110 @@ describe('AI Bots market board for bot 09', () => {
         expect(marketsForBot('even-odd-ai').map(m => m.symbol)).not.toContain('JD10');
         expect(marketsForBot(null).map(m => m.symbol)).not.toContain('JD10');
     });
+});
 
-    it('defaults the agreement threshold to the whole board', () => {
-        expect(DEFAULT_AGREEMENT_MARKETS).toBe(SAME_DIGIT_MARKETS.length);
+describe('repeated digit on one market', () => {
+    const find = (digits: number[] | null, count = 2) =>
+        evaluateSameDigitMarkets({
+            symbols: ['M'],
+            ...makeBoard({ M: digits }),
+            count,
+        }).matches[0];
+
+    it('matches when the last two digits are the same', () => {
+        expect(find([1, 2, 7, 7])).toEqual({ symbol: 'M', digit: 7 });
+    });
+
+    it('does not match when the last two digits differ', () => {
+        expect(find([7, 3])).toBeUndefined();
+    });
+
+    it('honours a longer repeat length', () => {
+        expect(find([4, 4, 4], 3)).toEqual({ symbol: 'M', digit: 4 });
+        expect(find([4, 4, 3], 3)).toBeUndefined();
+        expect(find([4, 4], 3)).toBeUndefined();
+    });
+
+    it('ignores digits before the window', () => {
+        // The older 9s must not count toward a 2-digit window.
+        expect(find([9, 9, 1, 2])).toBeUndefined();
+    });
+
+    it('cannot qualify without enough ticks of its own', () => {
+        expect(find([])).toBeUndefined();
+        expect(find(null)).toBeUndefined();
+        expect(find([5])).toBeUndefined();
+    });
+
+    it('never treats two markets agreeing as a signal for either one', () => {
+        const board = makeBoard({ A: [3, 3], B: [3, 3], C: [1, 2] });
+        const result = evaluateSameDigitMarkets({ symbols: ['A', 'B', 'C'], ...board, count: 2 });
+        // A and B each qualify on their own; C does not. Nobody qualifies "because"
+        // the others did.
+        expect(result.matches.map(m => m.symbol)).toEqual(['A', 'B']);
+        expect(result.matches.find(m => m.symbol === 'C')).toBeUndefined();
+    });
+
+    it('clamps a nonsensical repeat length instead of throwing', () => {
+        const board = makeBoard({ A: [1, 1] });
+        expect(evaluateSameDigitMarkets({ symbols: ['A'], ...board, count: 0 }).count).toBe(2);
+        expect(evaluateSameDigitMarkets({ symbols: ['A'], ...board, count: 99 }).count).toBe(10);
     });
 });
 
-describe('cross-market agreement', () => {
-    it('matches when enough markets share a digit', () => {
-        const board = makeBoard({ A: 7, B: 7, C: 7, D: 1, E: 2 });
-        const result = evaluateCrossMarketAgreement({ ...board, required: 3 });
-        expect(result.matched).toBe(true);
-        expect(result.digit).toBe(7);
-        expect(result.agreeing).toEqual(['A', 'B', 'C']);
-        expect(result.required).toBe(3);
-        expect(result.scanned).toEqual(['A', 'B', 'C', 'D', 'E']);
-    });
-
-    it('does not match when the shared digit falls short of the threshold', () => {
-        const board = makeBoard({ A: 7, B: 7, C: 1, D: 2, E: 3 });
-        const result = evaluateCrossMarketAgreement({ ...board, required: 3 });
-        expect(result.matched).toBe(false);
-        expect(result.digit).toBeNull();
-        expect(result.agreeing).toEqual([]);
-    });
-
-    it('requires every scanned market when the threshold is the board size', () => {
-        const nearly = makeBoard({ A: 4, B: 4, C: 4, D: 9 });
-        expect(evaluateCrossMarketAgreement({ ...nearly, required: 4 }).matched).toBe(false);
-        const all = makeBoard({ A: 4, B: 4, C: 4, D: 4 });
-        expect(evaluateCrossMarketAgreement({ ...all, required: 4 }).matched).toBe(true);
-    });
-
-    it('ignores markets with no tick yet instead of counting them as disagreement', () => {
-        const board = makeBoard({ A: 5, B: 5, C: null });
-        const result = evaluateCrossMarketAgreement({ ...board, required: 2 });
-        expect(result.scanned).toEqual(['A', 'B']);
-        expect(result.matched).toBe(true);
-        expect(result.digit).toBe(5);
-    });
-
-    it('reports no signal when nothing has ticked', () => {
-        const board = makeBoard({ A: null, B: null });
-        const result = evaluateCrossMarketAgreement({ ...board, required: 2 });
-        expect(result.matched).toBe(false);
-        expect(result.digit).toBeNull();
-        expect(result.scanned).toEqual([]);
-    });
-
-    it('breaks a tie with the lower digit so a board is evaluated deterministically', () => {
-        const board = makeBoard({ A: 8, B: 8, C: 3, D: 3 });
-        const result = evaluateCrossMarketAgreement({ ...board, required: 2 });
-        expect(result.matched).toBe(true);
-        expect(result.digit).toBe(3);
-        expect(result.agreeing).toEqual(['C', 'D']);
-    });
-
-    it('clamps a threshold outside the board instead of throwing', () => {
-        const board = makeBoard({ A: 1, B: 1 });
-        expect(evaluateCrossMarketAgreement({ ...board, required: 99 }).required).toBe(2);
-        expect(evaluateCrossMarketAgreement({ ...board, required: 99 }).matched).toBe(true);
-        expect(evaluateCrossMarketAgreement({ ...board, required: 0 }).required).toBe(1);
-    });
-});
-
-describe('same-digit contract choice', () => {
-    const matched = evaluateCrossMarketAgreement({
-        ...makeBoard({ A: 6, B: 6, C: 6 }),
-        required: 3,
-    });
-
-    it('buys Match on the shared digit', () => {
-        expect(sameDigitSignal(matched, 'MATCH')).toEqual({
-            contractType: 'DIGITMATCH',
-            barrier: 6,
-            actionLabel: 'Trade Match 6',
-        });
-    });
-
-    it('buys Differs on the shared digit', () => {
-        expect(sameDigitSignal(matched, 'DIFF')).toEqual({
+describe('contract choice is always Differs', () => {
+    it('buys Differs on the repeated digit', () => {
+        expect(sameDigitSignal({ symbol: 'JD10', digit: 6 })).toEqual({
             contractType: 'DIGITDIFF',
             barrier: 6,
             actionLabel: 'Trade Differs 6',
         });
     });
+});
 
-    it('offers exactly the two directions, both fixed before the bot runs', () => {
-        // No "ask me per signal" third option: an unattended scanner cannot wait
-        // for a click, so that choice would mean a bot that never trades.
-        const choices: SameDigitContractChoice[] = ['MATCH', 'DIFF'];
-        expect(choices.map(c => sameDigitSignal(matched, c)?.contractType)).toEqual([
-            'DIGITMATCH',
-            'DIGITDIFF',
-        ]);
+describe('scanner row for bot 09', () => {
+    const row = (digits: number[], count = 2) =>
+        evaluateAIScannerMarket({
+            botId: 'same-digit-differ',
+            rawTicks: digits.map(digit => tick(digit)),
+            pipSize: 2,
+            entryCount: count,
+            recoveryCount: count,
+            inRecovery: false,
+        });
+
+    it('shows a Differs signal on the repeated digit', () => {
+        const result = row([8, 8]);
+        expect(result.matched).toBe(true);
+        expect(result.contractType).toBe('DIGITDIFF');
+        expect(result.barrier).toBe(8);
+        expect(result.actionLabel).toBe('Trade Differs 8');
+        expect(result.subLabel).toBe('Last 2 digits all 8');
     });
 
-    it('has no signal to trade without an agreement', () => {
-        const noMatch = evaluateCrossMarketAgreement({ ...makeBoard({ A: 1, B: 2, C: 3 }), required: 3 });
-        expect(sameDigitSignal(noMatch, 'MATCH')).toBeNull();
-        expect(sameDigitSignal(noMatch, 'DIFF')).toBeNull();
+    it('never produces a Match contract', () => {
+        for (let count = 2; count <= 5; count++) {
+            const result = row(Array.from({ length: count }, () => 5), count);
+            expect(result.contractType).not.toBe('DIGITMATCH');
+        }
+    });
+
+    it('keeps scanning while the digits differ', () => {
+        const result = row([1, 2]);
+        expect(result.matched).toBe(false);
+        expect(result.contractType).toBeUndefined();
+    });
+
+    it('ignores the recovery count, so the window is always the entry count', () => {
+        const result = evaluateAIScannerMarket({
+            botId: 'same-digit-differ',
+            rawTicks: [tick(2), tick(2)],
+            pipSize: 2,
+            entryCount: 2,
+            recoveryCount: 9,
+            inRecovery: false,
+        });
+        expect(result.requiredCount).toBe(2);
+        expect(result.matched).toBe(true);
     });
 });

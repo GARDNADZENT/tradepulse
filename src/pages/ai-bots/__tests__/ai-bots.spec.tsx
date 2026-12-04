@@ -123,8 +123,8 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             },
             {
                 num: '09',
-                title: 'Same Digit → Match / Differs',
-                desc: 'Watches every volatility (1s) and Jump index. When enough markets end on the same digit, trades that digit as Match or Differs.',
+                title: 'Same Digit → Differs',
+                desc: "Watches every volatility (1s) and Jump index. When a market's last N digits are all the same, it trades Differs on that digit.",
                 accent: 'rm-ai-bots__card--teal',
             },
         ];
@@ -845,84 +845,173 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
     });
 
-    describe('Bot 09 — same digit across markets', () => {
-        const fillBoard = (digitAt: (symbol: string) => number | null) => {
-            for (const market of SAME_DIGIT_MARKETS) {
-                const digit = digitAt(market.symbol);
-                mockTickBuffers[market.symbol] =
-                    digit === null ? [] : [{ t: 5000, price: Number((100 + digit / 100).toFixed(2)) }];
-            }
+    describe('Bot 09 — last digits repeat on a market, trade Differs', () => {
+        // Seed a market's own recent tick history, oldest first.
+        const seed = (symbol: string, digits: number[]) => {
+            mockTickBuffers[symbol] = digits.map((digit, i) => ({
+                t: 5000 + i,
+                price: Number((100 + digit / 100).toFixed(2)),
+            }));
         };
 
-        // The scanner only reacts to a live tick, so one market is pulsed after the
-        // board has been seeded. Its digit matches the board so the pulse cannot
-        // change the outcome.
+        // The scanner reacts to a live tick, so the newest digit is delivered
+        // through the tick listener after the board has been seeded.
         const pulse = (symbol: string, digit: number) => {
             const item = { t: 6000, price: Number((100 + digit / 100).toFixed(2)) };
             mockTickBuffers[symbol] = [...(mockTickBuffers[symbol] || []), item];
             act(() => mockTickListener?.(symbol, item));
         };
 
-        it('trades the shared digit once enough markets agree, including the Jump indices', async () => {
-            // Only the Jump board agrees on 7; every volatility 1s market is split.
-            // Reading a stale (volatility-only) board would never see this signal.
-            const volatileDigits: Record<string, number> = {
-                '1HZ10V': 1, '1HZ25V': 2, '1HZ50V': 3,
-                '1HZ75V': 4, '1HZ90V': 5, '1HZ100V': 6,
-            };
-            fillBoard(symbol => (symbol.startsWith('JD') ? 7 : volatileDigits[symbol]));
+        const loadBot09 = () => {
+            render(<AIBots />);
+            fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[8]);
+        };
+
+        it('trades Differs on the digit that repeated twice on the triggering market', async () => {
+            seed('1HZ100V', [4, 7, 7]);
             mockExecuteLiveDerivTrade.mockResolvedValue({ contractId: 9101, buyPrice: 0.5, payout: 0.6, longcode: 'x' });
 
-            render(<AIBots />);
-            fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[8]);
-            // Seven Jumps agree, no volatility 1s market does, so 7 is the highest
-            // threshold this board can meet.
-            fireEvent.change(screen.getByLabelText('MARKETS AGREEING'), { target: { value: '7' } });
+            loadBot09();
             fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
-            pulse('JD10', 7);
+            pulse('1HZ100V', 7);
 
             await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
             expect(mockExecuteLiveDerivTrade.mock.calls[0][0]).toMatchObject({
-                contractType: 'DIGITMATCH',
+                symbol: '1HZ100V',
+                contractType: 'DIGITDIFF',
                 barrier: 7,
             });
-            expect(mockExecuteLiveDerivTrade.mock.calls[0][0].symbol).toMatch(/^JD/);
         }, 15000);
 
-        it('buys Differs on the shared digit when that is what the trader configured', async () => {
-            fillBoard(() => 3);
+        it('fans out one Differs contract to every market that repeats, each on its own digit', async () => {
+            // Three markets repeat a digit, two do not. Each qualifying market
+            // gets its own contract and its own barrier.
+            seed('1HZ100V', [0, 5, 5]);
+            seed('JD10', [9, 3, 3]);
+            seed('JD200', [1, 8, 8]);
+            seed('1HZ50V', [1, 2]);
+            seed('JD25', [6, 7]);
             mockExecuteLiveDerivTrade.mockResolvedValue({ contractId: 9102, buyPrice: 0.5, payout: 0.6, longcode: 'x' });
 
-            render(<AIBots />);
-            fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[8]);
-            fireEvent.change(screen.getByLabelText('CONTRACT'), { target: { value: 'DIFF' } });
+            loadBot09();
             fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
-            pulse('1HZ50V', 3);
+            pulse('1HZ100V', 5);
 
-            await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
-            expect(mockExecuteLiveDerivTrade.mock.calls[0][0]).toMatchObject({
-                contractType: 'DIGITDIFF',
-                barrier: 3,
-            });
+            await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(3));
+            const calls = mockExecuteLiveDerivTrade.mock.calls.map(c => c[0]);
+            expect(calls.every(c => c.contractType === 'DIGITDIFF')).toBe(true);
+            const bySymbol = Object.fromEntries(calls.map(c => [c.symbol, c.barrier]));
+            expect(bySymbol).toEqual({ '1HZ100V': 5, JD10: 3, JD200: 8 });
+            // One signal per market: the two non-repeating markets bought nothing.
+            expect(calls.some(c => c.symbol === '1HZ50V' || c.symbol === 'JD25')).toBe(false);
         }, 15000);
 
-        it('does not trade while the markets disagree', async () => {
-            // A different digit per market: never 13 agreeing.
-            fillBoard(symbol => SAME_DIGIT_MARKETS.findIndex(m => m.symbol === symbol) % 10);
+        it('does not trade while the last two digits differ', async () => {
+            seed('1HZ100V', [3, 4]);
+            seed('JD10', [1, 2]);
             mockExecuteLiveDerivTrade.mockResolvedValue({ contractId: 9103, buyPrice: 0.5, payout: 0.6, longcode: 'x' });
 
-            render(<AIBots />);
-            fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[8]);
+            loadBot09();
             fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
-            pulse('1HZ100V', 8);
+            pulse('1HZ100V', 6);
 
             await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)); });
             expect(mockExecuteLiveDerivTrade).not.toHaveBeenCalled();
         }, 15000);
 
-        it('resets a market scope carried over from another preset instead of trading nothing', async () => {
-            fillBoard(() => 5);
+        it('requires three repeats when the entry count is set to three', async () => {
+            seed('1HZ100V', [1, 9]);
             mockExecuteLiveDerivTrade.mockResolvedValue({ contractId: 9104, buyPrice: 0.5, payout: 0.6, longcode: 'x' });
+
+            loadBot09();
+            // Two 9s behind a 1 are not a three-digit repeat.
+            fireEvent.change(screen.getByLabelText('Entry digit count'), { target: { value: '3' } });
+            fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
+            pulse('1HZ100V', 9);
+
+            await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)); });
+            expect(mockExecuteLiveDerivTrade).not.toHaveBeenCalled();
+
+            // A third 9 completes the window and fires Differs 9.
+            pulse('1HZ100V', 9);
+            await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
+            expect(mockExecuteLiveDerivTrade.mock.calls[0][0]).toMatchObject({
+                symbol: '1HZ100V', contractType: 'DIGITDIFF', barrier: 9,
+            });
+        }, 15000);
+
+        it('keeps the whole session locked until every contract settles, then closes on the total', async () => {
+            seed('1HZ100V', [2, 2]);
+            seed('JD10', [5, 5]);
+            const settlements: ((poc: any, terminal: boolean) => void)[] = [];
+            mockExecuteLiveDerivTrade.mockImplementation(async (params: any) => {
+                settlements.push(params.onContractUpdate);
+                return { contractId: 9105, buyPrice: params.stake, payout: 1, longcode: 'x' };
+            });
+
+            loadBot09();
+            fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
+            pulse('1HZ100V', 2);
+            await waitFor(() => expect(settlements).toHaveLength(2));
+
+            // One leg settles and wins; the other is still open, so the session
+            // must stay locked and the stake must not reset yet.
+            act(() => settlements[0]({ profit: 0.4 }, true));
+            expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('1 contract still open');
+            expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(2);
+
+            act(() => settlements[1]({ profit: -0.5 }, true));
+            await waitFor(() => expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('Total P/L -0.10'));
+            expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('contracts settled');
+        }, 15000);
+
+        it('stops at the loss limit even while other contracts are still open', async () => {
+            seed('1HZ100V', [2, 2]);
+            seed('JD10', [5, 5]);
+            const settlements: ((poc: any, terminal: boolean) => void)[] = [];
+            mockExecuteLiveDerivTrade.mockImplementation(async (params: any) => {
+                settlements.push(params.onContractUpdate);
+                return { contractId: 9108, buyPrice: params.stake, payout: 1, longcode: 'x' };
+            });
+
+            loadBot09();
+            // A loss limit of 0.5 is reached by the first leg alone.
+            fireEvent.change(screen.getByLabelText('STOP LOSS'), { target: { value: '0.5' } });
+            fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
+            pulse('1HZ100V', 2);
+            await waitFor(() => expect(settlements).toHaveLength(2));
+
+            act(() => settlements[0]({ profit: -0.6 }, true));
+            // The limit is hit immediately, not held back until the last leg lands.
+            expect(screen.getByTestId('ai-scanner-status-pill')).toHaveTextContent('SCANNER IDLE');
+            expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('Stop loss reached');
+
+            // Starting again must be refused while a contract is still settling,
+            // otherwise new trades stack on top of an open position.
+            fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
+            expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('still settling');
+            expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(2);
+
+            // The still-open leg must not restart anything when it settles late.
+            act(() => settlements[1]({ profit: 0.9 }, true));
+            expect(screen.getByTestId('ai-scanner-status-pill')).toHaveTextContent('SCANNER IDLE');
+            expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(2);
+        }, 15000);
+
+        it('never buys Match, whatever the digits do', async () => {
+            seed('1HZ100V', [8, 8]);
+            mockExecuteLiveDerivTrade.mockResolvedValue({ contractId: 9106, buyPrice: 0.5, payout: 0.6, longcode: 'x' });
+
+            loadBot09();
+            fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
+            pulse('1HZ100V', 8);
+            await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalled());
+            expect(mockExecuteLiveDerivTrade.mock.calls[0][0].contractType).toBe('DIGITDIFF');
+        }, 15000);
+
+        it('resets a market scope carried over from another preset instead of trading nothing', async () => {
+            seed('JD25', [5, 5]);
+            mockExecuteLiveDerivTrade.mockResolvedValue({ contractId: 9107, buyPrice: 0.5, payout: 0.6, longcode: 'x' });
 
             render(<AIBots />);
             // Bot 04 uses the R_* board; scope it to R_10, then switch to Bot 09,
