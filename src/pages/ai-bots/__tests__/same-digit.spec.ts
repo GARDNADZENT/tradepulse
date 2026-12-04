@@ -24,13 +24,17 @@ const makeBoard = (digits: Record<string, number[] | null>) => ({
 });
 
 describe('AI Bots market board for bot 09', () => {
-    it('gives bot 09 the volatility (1s) and Jump board, and everyone else the original list', () => {
+    it('gives bot 09 the volatility (1s) board, and everyone else the original list', () => {
         expect(SAME_DIGIT_MARKETS.map(m => m.symbol)).toEqual([
             '1HZ10V', '1HZ25V', '1HZ50V', '1HZ75V', '1HZ90V', '1HZ100V',
-            'JD10', 'JD25', 'JD50', 'JD75', 'JD100', 'JD150', 'JD200',
         ]);
         expect(marketsForBot('same-digit-differ')).toBe(SAME_DIGIT_MARKETS);
-        // The other presets must not silently gain Jump markets.
+        // Digit contracts are not offered on the Jump indices, so bot 09 must not
+        // scan them — including the ones it used to carry.
+        for (const symbol of ['JD10', 'JD25', 'JD50', 'JD75', 'JD100', 'JD150', 'JD200']) {
+            expect(marketsForBot('same-digit-differ').map(m => m.symbol)).not.toContain(symbol);
+        }
+        // The other presets must not silently gain Jump markets either.
         expect(marketsForBot('even-odd-ai').map(m => m.symbol)).not.toContain('JD10');
         expect(marketsForBot(null).map(m => m.symbol)).not.toContain('JD10');
     });
@@ -87,7 +91,7 @@ describe('repeated digit on one market', () => {
 
 describe('contract choice is always Differs', () => {
     it('buys Differs on the repeated digit', () => {
-        expect(sameDigitSignal({ symbol: 'JD10', digit: 6 })).toEqual({
+        expect(sameDigitSignal({ symbol: '1HZ10V', digit: 6 })).toEqual({
             contractType: 'DIGITDIFF',
             barrier: 6,
             actionLabel: 'Trade Differs 6',

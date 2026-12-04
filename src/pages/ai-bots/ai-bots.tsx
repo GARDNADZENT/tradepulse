@@ -362,7 +362,7 @@ const AIBots = observer(() => {
         }
     }, []);
 
-    // Bot 09 runs on its own board (all volatility 1s + all Jump); every other
+    // Bot 09 runs on its own board (the volatility 1s indices); every other
     // preset keeps the original scanner list. One source of truth for the page.
     const activeMarkets = useMemo(() => marketsForBot(selectedBotId), [selectedBotId]);
 
@@ -370,7 +370,7 @@ const AIBots = observer(() => {
         stopScannerInternal();
         setSelectedBotId(bot.id);
         // A scope from the previous preset may not exist on this bot's board
-        // (e.g. R_10 is not a Jump market). Left alone it would silently block
+        // (e.g. R_10 is not on bot 09's board). Left alone it would silently block
         // every signal, because a scoped bot only trades its scoped symbol.
         const nextMarkets = marketsForBot(bot.id);
         if (marketScope !== 'ALL' && !nextMarkets.some(m => m.symbol === marketScope)) {
@@ -917,7 +917,7 @@ const AIBots = observer(() => {
         },
         // activeMarkets must be listed: bot 09 evaluates its cross-market board
         // inside this callback, and a stale (pre-switch) list would make it scan
-        // the wrong markets — e.g. all volatility 1s but none of the Jumps.
+        // the wrong markets.
         [stopScannerInternal, journal, transactions, summary_card, run_panel, activeMarkets]
     );
 

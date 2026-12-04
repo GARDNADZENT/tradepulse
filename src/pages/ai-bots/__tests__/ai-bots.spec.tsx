@@ -148,7 +148,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             {
                 num: '09',
                 title: 'Same Digit → Differs',
-                desc: "Watches every volatility (1s) and Jump index. When a market's last N digits are all the same, it trades Differs on that digit.",
+                desc: "Watches every volatility (1s) index. When a market's last N digits are all the same, it trades Differs on that digit.",
                 accent: 'rm-ai-bots__card--teal',
             },
         ];
@@ -911,10 +911,10 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             // Three markets repeat a digit, two do not. Each qualifying market
             // gets its own contract and its own barrier.
             seed('1HZ100V', [0, 5, 5]);
-            seed('JD10', [9, 3, 3]);
-            seed('JD200', [1, 8, 8]);
+            seed('1HZ10V', [9, 3, 3]);
+            seed('1HZ90V', [1, 8, 8]);
             seed('1HZ50V', [1, 2]);
-            seed('JD25', [6, 7]);
+            seed('1HZ25V', [6, 7]);
             mockExecuteLiveDerivTrade.mockResolvedValue({ contractId: 9102, buyPrice: 0.5, payout: 0.6, longcode: 'x' });
 
             loadBot09();
@@ -925,14 +925,14 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             const calls = mockExecuteLiveDerivTrade.mock.calls.map(c => c[0]);
             expect(calls.every(c => c.contractType === 'DIGITDIFF')).toBe(true);
             const bySymbol = Object.fromEntries(calls.map(c => [c.symbol, c.barrier]));
-            expect(bySymbol).toEqual({ '1HZ100V': 5, JD10: 3, JD200: 8 });
+            expect(bySymbol).toEqual({ '1HZ100V': 5, '1HZ10V': 3, '1HZ90V': 8 });
             // One signal per market: the two non-repeating markets bought nothing.
-            expect(calls.some(c => c.symbol === '1HZ50V' || c.symbol === 'JD25')).toBe(false);
+            expect(calls.some(c => c.symbol === '1HZ50V' || c.symbol === '1HZ25V')).toBe(false);
         }, 15000);
 
         it('does not trade while the last two digits differ', async () => {
             seed('1HZ100V', [3, 4]);
-            seed('JD10', [1, 2]);
+            seed('1HZ10V', [1, 2]);
             mockExecuteLiveDerivTrade.mockResolvedValue({ contractId: 9103, buyPrice: 0.5, payout: 0.6, longcode: 'x' });
 
             loadBot09();
@@ -966,7 +966,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
 
         it('keeps the whole session locked until every contract settles, then closes on the total', async () => {
             seed('1HZ100V', [2, 2]);
-            seed('JD10', [5, 5]);
+            seed('1HZ10V', [5, 5]);
             const settlements: ((poc: any, terminal: boolean) => void)[] = [];
             mockExecuteLiveDerivTrade.mockImplementation(async (params: any) => {
                 settlements.push(params.onContractUpdate);
@@ -991,7 +991,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
 
         it('stops at the loss limit even while other contracts are still open', async () => {
             seed('1HZ100V', [2, 2]);
-            seed('JD10', [5, 5]);
+            seed('1HZ10V', [5, 5]);
             const settlements: ((poc: any, terminal: boolean) => void)[] = [];
             mockExecuteLiveDerivTrade.mockImplementation(async (params: any) => {
                 settlements.push(params.onContractUpdate);
@@ -1024,7 +1024,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
 
         it('surfaces why a refused buy did not open, instead of failing silently', async () => {
             seed('1HZ100V', [2, 2]);
-            seed('JD10', [5, 5]);
+            seed('1HZ10V', [5, 5]);
             // Both buys are rejected, as Deriv would for an unsupported contract.
             mockExecuteLiveDerivTrade.mockRejectedValue(new Error('Contract type is not offered for this symbol.'));
 
@@ -1042,7 +1042,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
 
         it('does not treat a refused buy as a loss that raises the next stake', async () => {
             seed('1HZ100V', [2, 2]);
-            seed('JD10', [5, 5]);
+            seed('1HZ10V', [5, 5]);
             // Both legs refused first, then a real buy on the retry.
             mockExecuteLiveDerivTrade
                 .mockRejectedValueOnce(new Error('Buy refused.'))
@@ -1078,7 +1078,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
         }, 15000);
 
         it('resets a market scope carried over from another preset instead of trading nothing', async () => {
-            seed('JD25', [5, 5]);
+            seed('1HZ75V', [5, 5]);
             mockExecuteLiveDerivTrade.mockResolvedValue({ contractId: 9107, buyPrice: 0.5, payout: 0.6, longcode: 'x' });
 
             render(<AIBots />);
@@ -1091,7 +1091,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
 
             expect(screen.getByLabelText('MARKET SCOPE')).toHaveValue('ALL');
             fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
-            pulse('JD25', 5);
+            pulse('1HZ75V', 5);
             await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
         }, 15000);
     });
