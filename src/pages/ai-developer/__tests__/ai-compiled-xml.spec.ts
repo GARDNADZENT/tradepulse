@@ -64,7 +64,7 @@ describe('AI compiled Blockly XML', () => {
     });
     it('compiles AND groups and barrier purchases for multi-rule strategies', () => {
         const spec = {
-            name: 'Filtered Over', symbol: '1HZ50V', contractType: 'DIGITOVER', barrier: 5, recoveryBarrier: 5,
+            name: 'Filtered Over', symbol: 'R_50', contractType: 'DIGITOVER', barrier: 5, recoveryBarrier: 5,
             durationTicks: 2, baseStake: 1, martingaleMultiplier: 2, takeProfit: 10, stopLoss: 20,
             entryFilter: 'INSTANT', entryDigit: 0, virtualHook: null,
             rules: [
@@ -132,7 +132,7 @@ describe('AI compiled Blockly XML', () => {
             name: 'Over 2 All Markets', symbol: '1HZ10V', contractType: 'DIGITOVER', barrier: 2, recoveryBarrier: 0,
             durationTicks: 1, baseStake: 2, martingaleMultiplier: 1.5, takeProfit: 10, stopLoss: 10,
             entryFilter: 'INSTANT', entryDigit: 0, virtualHook: { virtualLosses: 2, virtualWins: 1 },
-            marketRotation: { everyTrades: 1, markets: ['1HZ10V', '1HZ25V', 'JD10'] },
+            marketRotation: { everyTrades: 1, markets: ['1HZ10V', 'R_10', '1HZ25V'] },
         };
         if (!validateSpec(spec)) throw new Error('Test spec failed validation');
         const doc = new DOMParser().parseFromString(compileAIBotToXml({ ...spec, assistantVirtualHook: spec.virtualHook }), 'application/xml');
@@ -140,14 +140,14 @@ describe('AI compiled Blockly XML', () => {
         const rotation = doc.querySelector('#init_mr');
         expect(rotation?.getAttribute('type')).toBe('ai_market_rotation');
         expect(rotation?.querySelector('field[name="EVERY"]')?.textContent).toBe('1');
-        expect(rotation?.querySelector('field[name="MARKETS"]')?.textContent).toBe('1HZ10V,1HZ25V,JD10');
+        expect(rotation?.querySelector('field[name="MARKETS"]')?.textContent).toBe('1HZ10V,R_10,1HZ25V');
         // The rotation block chains after the virtual hook config, not replacing it.
         expect(rotation?.parentElement?.tagName).toBe('next');
         expect(doc.querySelector('#init_ai_vh')?.parentElement?.querySelector('next > #init_mr')).toBe(rotation);
         expect(doc.querySelector('#bp_purchase > field[name="PURCHASE_LIST"]')?.textContent).toBe('DIGITOVER');
     });
     it('omits the rotation block for a single-market strategy', () => {
-        const spec = { name: 'Single', symbol: '1HZ50V', contractType: 'DIGITEVEN', barrier: 0, recoveryBarrier: 0, durationTicks: 1, baseStake: 1, martingaleMultiplier: 1, takeProfit: 5, stopLoss: 10, entryFilter: 'INSTANT', entryDigit: 0, virtualHook: null };
+        const spec = { name: 'Single', symbol: 'R_50', contractType: 'DIGITEVEN', barrier: 0, recoveryBarrier: 0, durationTicks: 1, baseStake: 1, martingaleMultiplier: 1, takeProfit: 5, stopLoss: 10, entryFilter: 'INSTANT', entryDigit: 0, virtualHook: null };
         if (!validateSpec(spec)) throw new Error('Test spec failed validation');
         const xml = compileAIBotToXml(spec);
         expect(xml).not.toContain('ai_market_rotation');
@@ -155,7 +155,7 @@ describe('AI compiled Blockly XML', () => {
 
     it('compiles a 5-digit basket into one purchase block and keeps the stake as the cycle total', () => {
         const spec = {
-            name: 'Five Digits At Once', symbol: '1HZ10V', contractType: 'DIGITMATCH' as const, barrier: 0, recoveryBarrier: 0,
+            name: 'Five Digits At Once', symbol: 'R_10', contractType: 'DIGITMATCH' as const, barrier: 0, recoveryBarrier: 0,
             durationTicks: 1, baseStake: 1, martingaleMultiplier: 2, takeProfit: 10, stopLoss: 25,
             entryFilter: 'INSTANT' as const, entryDigit: 0, virtualHook: null,
             basket: [1, 2, 3, 4, 5].map(digit => ({ contractType: 'DIGITMATCH' as const, barrier: digit })),
@@ -178,7 +178,7 @@ describe('AI compiled Blockly XML', () => {
 
     it('rejects basket specs that would over-reach or mix entry models', () => {
         const base = {
-            name: 'Bad Basket', symbol: '1HZ10V', contractType: 'DIGITMATCH', barrier: 0, recoveryBarrier: 0,
+            name: 'Bad Basket', symbol: 'R_10', contractType: 'DIGITMATCH', barrier: 0, recoveryBarrier: 0,
             durationTicks: 1, baseStake: 1, martingaleMultiplier: 2, takeProfit: 10, stopLoss: 25,
             entryFilter: 'INSTANT', entryDigit: 0, virtualHook: null,
         };

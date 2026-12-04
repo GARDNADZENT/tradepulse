@@ -1,9 +1,5 @@
 // Strict allowlist for the subset the existing XML compiler can faithfully express.
-// Every Volatility (1s) index and every Jump index. These are the two families
-// that all trade digit contracts, which is what the AI strategies need.
-const volatilityOneSecond = ['1HZ10V', '1HZ25V', '1HZ50V', '1HZ75V', '1HZ90V', '1HZ100V'];
-const jumpIndices = ['JD10', 'JD25', 'JD50', 'JD75', 'JD100', 'JD150', 'JD200'];
-const symbols = [...volatilityOneSecond, ...jumpIndices];
+const symbols = ['1HZ10V', '1HZ25V', '1HZ50V', '1HZ75V', '1HZ100V', 'R_10', 'R_25', 'R_50', 'R_75', 'R_100', 'JD10', 'JD50', 'JD100'];
 const contracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD', 'DIGITMATCH', 'DIGITDIFF', 'CALL', 'PUT'];
 const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'];
 const predictionContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'];
