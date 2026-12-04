@@ -41,18 +41,24 @@ export const AI_SCANNER_MARKETS: AIScannerMarketDef[] = [
 ];
 
 /**
- * Bot 09's board: the Volatility (1s) indices only.
+ * Bot 09's board: all ten Volatility indices — the five standard ones and the
+ * five (1s) ones.
  *
- * The Jump indices were removed: digit contracts are not offered on them, so
- * including them only produced refused buys. Kept separate from
- * AI_SCANNER_MARKETS so this board cannot change what the other presets scan.
+ * The Jump indices are deliberately excluded: digit contracts are not offered
+ * on them, so scanning them only produced refused buys. Volatility 90 (1s) is
+ * excluded too, because it is not part of this board. Kept as its own list so
+ * this cannot change what the other presets scan.
  */
 export const SAME_DIGIT_MARKETS: AIScannerMarketDef[] = [
+    { symbol: 'R_10', label: 'Volatility 10 Index' },
+    { symbol: 'R_25', label: 'Volatility 25 Index' },
+    { symbol: 'R_50', label: 'Volatility 50 Index' },
+    { symbol: 'R_75', label: 'Volatility 75 Index' },
+    { symbol: 'R_100', label: 'Volatility 100 Index' },
     { symbol: '1HZ10V', label: 'Volatility 10 (1s) Index' },
     { symbol: '1HZ25V', label: 'Volatility 25 (1s) Index' },
     { symbol: '1HZ50V', label: 'Volatility 50 (1s) Index' },
     { symbol: '1HZ75V', label: 'Volatility 75 (1s) Index' },
-    { symbol: '1HZ90V', label: 'Volatility 90 (1s) Index' },
     { symbol: '1HZ100V', label: 'Volatility 100 (1s) Index' },
 ];
 
@@ -475,7 +481,7 @@ export const RISK_MANAGER_AI_BOTS: RiskManagerAIBotCard[] = [
         id: 'same-digit-differ',
         number: '09',
         title: 'Same Digit → Differs',
-        description: 'Watches every volatility (1s) index. When a market\'s last N digits are all the same, it trades Differs on that digit.',
+        description: 'Watches all ten Volatility indices. When a market\'s last N digits are all the same, it trades Differs on that digit.',
         accent: 'teal',
         // Entry count is how many of a market's own digits must repeat.
         defaultEntryCount: 2,
