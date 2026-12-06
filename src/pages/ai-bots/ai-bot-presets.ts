@@ -37,17 +37,17 @@ export const AI_SCANNER_MARKETS: AIScannerMarketDef[] = [
     { symbol: '1HZ25V', label: 'Volatility 25 (1s) Index' },
     { symbol: '1HZ50V', label: 'Volatility 50 (1s) Index' },
     { symbol: '1HZ75V', label: 'Volatility 75 (1s) Index' },
+    { symbol: '1HZ90V', label: 'Volatility 90 (1s) Index' },
     { symbol: '1HZ100V', label: 'Volatility 100 (1s) Index' },
 ];
 
 /**
- * Bot 09's board: all ten Volatility indices — the five standard ones and the
- * five (1s) ones.
+ * Bot 09's board: every Volatility index — the five standard ones and the six
+ * (1s) ones, including Volatility 90 (1s).
  *
  * The Jump indices are deliberately excluded: digit contracts are not offered
- * on them, so scanning them only produced refused buys. Volatility 90 (1s) is
- * excluded too, because it is not part of this board. Kept as its own list so
- * this cannot change what the other presets scan.
+ * on them, so scanning them only produced refused buys. Kept as its own list so
+ * a change here cannot alter what the other presets scan.
  */
 export const SAME_DIGIT_MARKETS: AIScannerMarketDef[] = [
     { symbol: 'R_10', label: 'Volatility 10 Index' },
@@ -59,6 +59,7 @@ export const SAME_DIGIT_MARKETS: AIScannerMarketDef[] = [
     { symbol: '1HZ25V', label: 'Volatility 25 (1s) Index' },
     { symbol: '1HZ50V', label: 'Volatility 50 (1s) Index' },
     { symbol: '1HZ75V', label: 'Volatility 75 (1s) Index' },
+    { symbol: '1HZ90V', label: 'Volatility 90 (1s) Index' },
     { symbol: '1HZ100V', label: 'Volatility 100 (1s) Index' },
 ];
 
@@ -481,7 +482,7 @@ export const RISK_MANAGER_AI_BOTS: RiskManagerAIBotCard[] = [
         id: 'same-digit-differ',
         number: '09',
         title: 'Same Digit → Differs',
-        description: 'Watches all ten Volatility indices. When a market\'s last N digits are all the same, it trades Differs on that digit.',
+        description: 'Watches every Volatility index. When a market\'s last N digits are all the same, it trades Differs on that digit.',
         accent: 'teal',
         // Entry count is how many of a market's own digits must repeat.
         defaultEntryCount: 2,
