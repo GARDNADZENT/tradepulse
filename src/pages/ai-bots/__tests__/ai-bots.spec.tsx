@@ -148,7 +148,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             {
                 num: '09',
                 title: 'Same Digit → Differs',
-                desc: "Watches all ten Volatility indices. When a market's last N digits are all the same, it trades Differs on that digit.",
+                desc: "Watches every Volatility index. When a market's last N digits are all the same, it trades Differs on that digit.",
                 accent: 'rm-ai-bots__card--teal',
             },
         ];
@@ -162,6 +162,24 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
         }
 
         expect(screen.getAllByRole('button', { name: /Load AI Bot/i })).toHaveLength(9);
+    });
+
+    it('scans Volatility 90 (1s) on every bot, from 1 to 9', () => {
+        render(<AIBots />);
+        const loadButtons = screen.getAllByRole('button', { name: /Load AI Bot/i });
+        expect(loadButtons).toHaveLength(9);
+
+        for (let index = 0; index < loadButtons.length; index++) {
+            // Re-query each pass: going back re-renders the cards, so the node
+            // captured earlier is detached and its click does nothing.
+            fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[index]);
+            // Every card must show the newest volatility market, both as a scanner
+            // row and as a market-scope choice.
+            expect(screen.getByTestId('scanner-row-1HZ90V')).toBeInTheDocument();
+            const scope = screen.getByLabelText('MARKET SCOPE') as HTMLSelectElement;
+            expect(Array.from(scope.options).map(o => o.value)).toContain('1HZ90V');
+            fireEvent.click(screen.getByRole('button', { name: /Back to strategies|Strategies/i }));
+        }
     });
 
     it('opens the in-page AI Scanner workspace when Load AI Bot is clicked without navigating to Bot Builder, and returns via Strategies', () => {
