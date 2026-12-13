@@ -6,6 +6,7 @@ import { derivBus } from '@/lib/deriv/tick-bus';
 import { executeLiveDerivTrade } from '@/utils/ai-bot-xml-builder';
 import { autoDockRunPanel, triggerTpSlModal } from '@/components/tp-sl-modal';
 import {
+    AIScannerContractType,
     AIScannerRowEvaluation,
     marketsForBot,
     evaluateAIScannerMarket,
@@ -78,6 +79,8 @@ const forgetGate = (accountKey: string) => {
 
 const COUNT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const RISE_FALL_COUNT_OPTIONS = [2, 3, 4, 5, 6, 7, 8, 9, 10];
+// Bot 10 sets a counting window, not a run length, so it needs a different scale.
+const DIGIT_WINDOW_OPTIONS = [10, 20, 50, 100, 250, 500, 1000];
 
 interface LiveMarketSnapshot {
     symbol: string;
@@ -94,7 +97,12 @@ const TradingRuleBox: React.FC<{
     onChangeEntryCount: (n: number) => void;
     onChangeRecoveryCount: (n: number) => void;
 }> = ({ bot, entryCount, recoveryCount, disabled, onChangeEntryCount, onChangeRecoveryCount }) => {
-    const countOptions = bot.id === 'rise-fall-ai' ? RISE_FALL_COUNT_OPTIONS : COUNT_OPTIONS;
+    const countOptions =
+        bot.id === 'rise-fall-ai'
+            ? RISE_FALL_COUNT_OPTIONS
+            : bot.id === 'top-digit-matches'
+              ? DIGIT_WINDOW_OPTIONS
+              : COUNT_OPTIONS;
 
     const renderCountSelect = (value: number, onChange: (n: number) => void, ariaLabel: string) => (
         <select
@@ -147,6 +155,27 @@ const TradingRuleBox: React.FC<{
                 </p>
                 <p className='rm-ai-scanner__rule-note'>
                     Otherwise, continue scanning until either condition is confirmed.
+                </p>
+            </div>
+        );
+    }
+
+    if (bot.id === 'top-digit-matches') {
+        return (
+            <div className='rm-ai-scanner__rule-box' data-testid='ai-scanner-trading-rule'>
+                <div className='rm-ai-scanner__rule-heading'>TRADING RULE</div>
+                <p className='rm-ai-scanner__rule-line'>
+                    Rank this market's digits by how often they appear in the last{' '}
+                    {renderCountSelect(entryCount, onChangeEntryCount, 'Counting window')} ticks, then trade{' '}
+                    <span className='rm-ai-scanner__badge rm-ai-scanner__badge--green'>Matches</span> on the{' '}
+                    <span className='rm-ai-scanner__badge rm-ai-scanner__badge--amber'>five most frequent</span>.
+                </p>
+                <p className='rm-ai-scanner__rule-note'>
+                    One contract per digit, all bought on the same tick, so a cycle risks five stakes and wins on
+                    whichever of those digits the price ends on. The ranking is recomputed on every cycle; the newest
+                    tick is not counted, because it is the tick the order is placed on. Equal counts are ranked by the
+                    lower digit first, so the same history always picks the same five. Digits are close to evenly
+                    distributed, so the five most frequent are not more likely to win than any other five.
                 </p>
             </div>
         );
@@ -458,6 +487,10 @@ const AIBots = observer(() => {
             // every qualifying market is traded, the whole board is re-scanned to
             // collect them all rather than deciding from `sym` alone.
             const isSameDigitBot = cfg.selectedBotId === 'same-digit-differ';
+            // Bot 10 buys five Matches on ONE market. Bot 09 buys one contract on
+            // each qualifying market. Both reuse the parallel/aggregate settlement
+            // path below, but they build their legs differently.
+            const isTopDigitBot = cfg.selectedBotId === 'top-digit-matches';
             // Every other preset keeps the per-market signal exactly as evaluated.
             let signalContract = isSameDigitBot
                 ? (undefined as 'DIGITDIFF' | undefined)
@@ -467,6 +500,11 @@ const AIBots = observer(() => {
             let signalSymbol = sym;
             let firingSymbols: string[] = [sym];
             const signalsBySymbol: Record<string, { digit: number }> = {};
+            // A leg is a single contract to buy. Bot 09 leaves this empty and keeps
+            // using its per-market `signalsBySymbol`; Bot 10 fills it with five legs
+            // that share one symbol, which is why a leg is identified by position
+            // rather than by symbol.
+            let legSignals: { symbol: string; contractType: AIScannerContractType; barrier?: number; position: number }[] = [];
 
             if (isSameDigitBot) {
                 if (!evalResult.matched || !evalResult.contractType) return;
@@ -495,7 +533,21 @@ const AIBots = observer(() => {
                 signalSymbol = firingSymbols.includes(sym) ? sym : first.symbol;
             }
 
-            if (!signalContract) return;
+            if (isTopDigitBot) {
+                if (!evalResult.matched || !evalResult.legs?.length) return;
+                // One leg per ranked digit, all on the triggering market.
+                legSignals = evalResult.legs.map((leg, position) => ({
+                    symbol: sym,
+                    contractType: leg.contractType,
+                    barrier: leg.barrier,
+                    position,
+                }));
+                firingSymbols = [sym];
+                signalLabel = `Trade Match on ${evalResult.legs.map(leg => leg.barrier).join(', ')}`;
+                signalSymbol = sym;
+            }
+
+            if (!legSignals.length && !signalContract) return;
 
             const marketMeta = activeMarkets.find(m => m.symbol === signalSymbol);
             const marketLabel = marketMeta?.label || signalSymbol;
@@ -584,9 +636,24 @@ const AIBots = observer(() => {
             // scan, so several contracts are open at once. Each leg settles on its
             // own, but take profit, martingale and the scanner lock stay aggregate:
             // the session is only finished once every leg has settled.
-            const parallelSettlements = firingSymbols.length > 1;
+            // Every contract this scan buys, in one list. Bot 09 contributes one
+            // leg per qualifying market; Bot 10 contributes five legs on one
+            // market. Keying by position (not symbol) is what lets several legs
+            // share a symbol without one settlement cancelling the others.
+            const settledLegs =
+                legSignals.length > 0
+                    ? legSignals
+                    : firingSymbols.map((symbol, position) => ({
+                          symbol,
+                          contractType: signalContract!,
+                          barrier: signalsBySymbol[symbol]?.digit ?? signalBarrier,
+                          position,
+                      }));
+            const parallelSettlements = settledLegs.length > 1;
+            const legKey = (leg: { symbol: string; position?: number }, index?: number) =>
+                `${leg.symbol}#${leg.position ?? index ?? 0}`;
             const legState: Record<string, { settled: boolean; timer?: ReturnType<typeof setTimeout> }> = {};
-            let remainingLegs = firingSymbols.length;
+            let remainingLegs = settledLegs.length;
             let parallelStopReason: string | null = null;
             // Why a buy was refused. Shown to the trader instead of failing silently.
             const legErrors: string[] = [];
@@ -597,11 +664,11 @@ const AIBots = observer(() => {
 
             // `opened` is false when Deriv refused the buy: no money moved, so the
             // result must not touch the P/L, the stake or the win/loss count.
-            const finalizeSettlement = (profit: number, legSymbol = signalSymbol, opened = true) => {
+            const finalizeSettlement = (profit: number, legSymbol = signalSymbol, opened = true, key = '') => {
                 if (parallelSettlements) {
                     // No leg may settle twice: a duplicate terminal update or a late
                     // timer must never count the same money again.
-                    const leg = legState[legSymbol];
+                    const leg = legState[key || legSymbol];
                     if (!leg || leg.settled) return;
                     leg.settled = true;
                     if (leg.timer) clearTimeout(leg.timer);
@@ -650,7 +717,7 @@ const AIBots = observer(() => {
 
                     // Nothing was bought at all: that is a failed attempt, not a lost
                     // session. Say exactly why instead of looking like nothing happened.
-                    if (refusedLegs === firingSymbols.length) {
+                    if (refusedLegs === settledLegs.length) {
                         stopScannerInternal(`Could not open any contract: ${legErrors[0]}`);
                         return;
                     }
@@ -668,7 +735,7 @@ const AIBots = observer(() => {
                         });
                         return;
                     }
-                    const openedCountForStake = firingSymbols.length - refusedLegs;
+                    const openedCountForStake = settledLegs.length - refusedLegs;
                     if (openedCountForStake === 0) {
                         // Nothing was bought, so the stake ladder must not move.
                     } else if (finalPL > orderPriorPL) {
@@ -677,7 +744,7 @@ const AIBots = observer(() => {
                         currentStakeRef.current = Number((stakeToUse * cfg.martingale).toFixed(2));
                     }
 
-                    const openedCount = firingSymbols.length - refusedLegs;
+                    const openedCount = settledLegs.length - refusedLegs;
                     if (finalPL > orderPriorPL) {
                         setFooterMessage(
                             `Won +${(finalPL - orderPriorPL).toFixed(2)} ${cfg.currency} on ${openedCount} contract${openedCount === 1 ? '' : 's'} · All settled · Total P/L ${finalPL.toFixed(2)} · Scanning for next signal…`
@@ -686,7 +753,7 @@ const AIBots = observer(() => {
                         setFooterMessage(`No contract opened: ${legErrors[0] || 'the broker refused the buy.'}`);
                     } else if (refusedLegs > 0) {
                         setFooterMessage(
-                            `Session lost ${(finalPL - orderPriorPL).toFixed(2)} ${cfg.currency} on ${openedCount} of ${firingSymbols.length} contracts · ${refusedLegs} refused: ${legErrors[0]}`
+                            `Session lost ${(finalPL - orderPriorPL).toFixed(2)} ${cfg.currency} on ${openedCount} of ${settledLegs.length} contracts · ${refusedLegs} refused: ${legErrors[0]}`
                         );
                     } else {
                         setFooterMessage(
@@ -819,17 +886,18 @@ const AIBots = observer(() => {
                 // Fire every qualifying market's contract side by side, then wait
                 // for all of them. Individual rejections are swallowed so one failed
                 // leg cannot stop the other contracts from being bought.
-                openParallelLegsRef.current = firingSymbols.length;
+                openParallelLegsRef.current = settledLegs.length;
                 await Promise.allSettled(
-                    firingSymbols.map(legSymbol => {
-                        legState[legSymbol] = { settled: false };
-                        const legBarrier = signalsBySymbol[legSymbol]?.digit ?? signalBarrier;
+                    settledLegs.map((leg, legIndex) => {
+                        const key = legKey(leg, legIndex);
+                        const legSymbol = leg.symbol;
+                        legState[key] = { settled: false };
                         return executeLiveDerivTrade({
                             symbol: legSymbol,
-                            contractType: signalContract!,
+                            contractType: leg.contractType,
                             stake: stakeToUse,
                             duration: cfg.durationTicks,
-                            barrier: legBarrier,
+                            barrier: leg.barrier,
                             currency: cfg.currency,
                             stores: { journal, transactions, summary_card, run_panel },
                             onContractUpdate: (poc: any, isTerminal: boolean) => {
@@ -838,7 +906,7 @@ const AIBots = observer(() => {
                                 const known = profit != null && Number.isFinite(Number(profit));
                                 // A known result is booked exactly: a winning leg must
                                 // reduce the session risk just as a losing one raises it.
-                                finalizeSettlement(known ? Number(profit) : 0, legSymbol);
+                                finalizeSettlement(known ? Number(profit) : 0, legSymbol, true, key);
                                 if (!known) {
                                     // The session still closes, but the trader must check
                                     // the contract rather than trust a guessed number.
@@ -851,9 +919,9 @@ const AIBots = observer(() => {
                             .then(result => {
                                 // Safety net: a contract that never reports a terminal
                                 // update must not hold the scanner lock forever.
-                                if (!legState[legSymbol].settled) {
-                                    legState[legSymbol].timer = setTimeout(() => {
-                                        if (!legState[legSymbol].settled) {
+                                if (!legState[key].settled) {
+                                    legState[key].timer = setTimeout(() => {
+                                        if (!legState[key].settled) {
                                             stopScannerInternal(
                                                 'Contract settlement timed out. Scanner stopped; check your open contracts before restarting.'
                                             );
@@ -869,7 +937,7 @@ const AIBots = observer(() => {
                                 const msg = String(err?.message || 'Trade failed.').trim();
                                 if (!legErrors.includes(msg)) legErrors.push(msg);
                                 refusedLegs += 1;
-                                finalizeSettlement(0, legSymbol, false);
+                                finalizeSettlement(0, legSymbol, false, key);
                             });
                     })
                 );
