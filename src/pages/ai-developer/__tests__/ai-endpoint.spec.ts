@@ -5,12 +5,12 @@ const res = () => { const r: any = {}; r.status = jest.fn(() => r); r.setHeader 
 const original = process.env;
 describe('AI server endpoint', () => {
     beforeAll(() => { (AbortSignal as any).timeout = () => new AbortController().signal; });
-    beforeEach(() => { process.env = { ...original, OPENROUTER_API_KEY: 'test-key', AI_LIMIT_SUPABASE_URL: 'https://example.supabase.co', AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY: 'test-service-key', AI_RATE_LIMIT_SECRET: 'x'.repeat(32) }; global.fetch = jest.fn(); });
+    beforeEach(() => { process.env = { ...original, ARENA_API_KEY: 'test-key', AI_LIMIT_SUPABASE_URL: 'https://example.supabase.co', AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY: 'test-service-key', AI_RATE_LIMIT_SECRET: 'x'.repeat(32) }; global.fetch = jest.fn(); });
     afterAll(() => { process.env = original; });
     it('rejects credentials, cross-origin requests and missing configuration before provider access', async () => {
         const r = res(); const request = req(); request.body.messages[0].content = 'sk-or-v1-' + 'a'.repeat(32); await handler(request, r); expect(r.status).toHaveBeenCalledWith(400);
         request.body.messages[0].content = 'Hello'; request.headers.origin = 'https://evil.example'; await handler(request, r); expect(r.status).toHaveBeenCalledWith(403);
-        request.headers.origin = 'https://example.com'; delete process.env.OPENROUTER_API_KEY; await handler(request, r); expect(r.status).toHaveBeenCalledWith(503); expect(fetch).not.toHaveBeenCalled();
+        request.headers.origin = 'https://example.com'; delete process.env.ARENA_API_KEY; await handler(request, r); expect(r.status).toHaveBeenCalledWith(503); expect(fetch).not.toHaveBeenCalled();
     });
     it('fails closed on quota errors and never calls provider over quota', async () => {
         (fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => false }); const r = res(); await handler(req(), r);
@@ -42,11 +42,11 @@ describe('AI server endpoint', () => {
         expect(r3.json.mock.calls[0][0].error).toContain('Q-RESPONSE');
         expect(fetch).toHaveBeenCalledTimes(2);
     });
-    it('calls OpenRouter with server credentials and validates the returned structured draft', async () => {
+    it('calls Arena with server credentials and validates the returned structured draft', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true }).mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Review it', spec }) } }] }) });
         const r = res(); await handler(req(), r);
         expect(r.status).toHaveBeenCalledWith(200); expect(r.json).toHaveBeenCalledWith({ reply: 'Review it', spec });
-        expect((fetch as jest.Mock).mock.calls[1][0]).toBe('https://openrouter.ai/api/v1/chat/completions');
+        expect((fetch as jest.Mock).mock.calls[1][0]).toBe('https://api.arena.ai/v1/chat/completions');
         expect(JSON.stringify(r.json.mock.calls)).not.toContain('test-key');
     });
     it('rejects invalid model data and never returns provider error details', async () => {
@@ -90,29 +90,59 @@ describe('AI server endpoint', () => {
         expect(JSON.stringify(r.json.mock.calls)).not.toContain('private provider detail');
         expect(fetch).toHaveBeenCalledTimes(2); // quota + provider only, no repair
     });
-    it('names the reason when the provider refuses, so the cause is actionable', async () => {
-        // The three causes users actually hit. Each one used to produce the same
-        // sentence, which gave no way to tell a bad key from an empty balance.
+    it('names the reason when Arena refuses, so the cause is actionable', async () => {
+        // The three causes users actually hit: a revoked key, an empty balance and
+        // a rate limit. Each used to produce the same sentence.
         const cases = [
-            { status: 401, expect: 'credentials', hint: 'rejected the API key' },
-            { status: 402, expect: 'credentials', hint: 'out of credit' },
-            { status: 429, expect: 'unavailable', hint: 'rate limiting' },
+            { status: 401, code: 'invalid_or_inactive_api_key', expect: 'credentials', hint: 'revoked' },
+            { status: 402, code: 'out_of_credits', expect: 'needs credit', hint: 'out of credit' },
+            { status: 429, code: 'rate_limit_exceeded', expect: 'unavailable', hint: 'rate limiting' },
         ];
         for (const item of cases) {
             (fetch as jest.Mock).mockReset()
                 .mockResolvedValueOnce({ ok: true, json: async () => true })
-                .mockResolvedValueOnce({ ok: false, status: item.status, json: async () => ({ error: 'private provider detail' }) });
+                .mockResolvedValueOnce({ ok: false, status: item.status, headers: { get: () => null }, json: async () => ({ error: { code: item.code, message: 'private provider detail' } }) });
             const r = res(); await handler(req(), r);
             expect(r.status).toHaveBeenCalledWith(502);
             const body = r.json.mock.calls[0][0];
             expect(body.error).toContain(item.expect);
             expect(body.reason).toContain(item.hint);
+            expect(body.reason).toContain(item.code);
             expect(body.reason).toContain(`HTTP ${item.status}`);
-            // The key, the model name's absence of a key, and the provider body stay private.
+            // The key and the provider's own message stay private.
             expect(JSON.stringify(body)).not.toContain('private provider detail');
             expect(JSON.stringify(body)).not.toContain('test-key');
             expect(fetch).toHaveBeenCalledTimes(2);
         }
+    });
+    it('calls Arena, not the previous provider, and sends an OpenAI-shaped body', async () => {
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Which market?', spec: null }) } }] }) });
+        const r = res(); await handler(req(), r);
+        const [url, init] = (fetch as jest.Mock).mock.calls[1];
+        expect(url).toBe('https://api.arena.ai/v1/chat/completions');
+        expect(init.headers.Authorization).toBe('Bearer test-key');
+        const body = JSON.parse(init.body);
+        expect(body.model).toBe('arena-auto');
+        // Arena documents no response_format, and an unsupported field would be
+        // rejected, so the request must not carry one.
+        expect(body.response_format).toBeUndefined();
+    });
+    it('surfaces a rate-limit wait and the Arena trace ID without leaking the body', async () => {
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: false, status: 429, headers: { get: (h: string) => (h === 'retry-after' ? '12' : h === 'x-arena-trace-id' ? 'req_abc123' : null) }, json: async () => ({ error: { code: 'rate_limit_exceeded', message: 'private provider detail' } }) });
+        const r = res(); await handler(req(), r);
+        const body = r.json.mock.calls[0][0];
+        expect(body.reason).toContain('retry after 12s');
+        expect(body.reason).toContain('req_abc123');
+        expect(JSON.stringify(body)).not.toContain('private provider detail');
+    });
+    it('names the missing setting instead of a bare configuration failure', async () => {
+        delete process.env.ARENA_API_KEY;
+        const r = res(); await handler(req(), r);
+        expect(r.status).toHaveBeenCalledWith(503);
+        expect(r.json.mock.calls[0][0].reason).toContain('ARENA_API_KEY');
+        expect(fetch).not.toHaveBeenCalled();
     });
     it('separates a provider timeout from an unreachable provider', async () => {
         const timeoutError: any = new Error('timed out');
