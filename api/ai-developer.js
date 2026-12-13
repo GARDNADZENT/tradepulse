@@ -68,13 +68,43 @@ module.exports = async function handler(req, res) {
     if (allowed === false) return send(res, 429, { error: 'AI usage limit reached. Please try again later.' });
     if (allowed !== true) return send(res, 503, { error: 'AI usage protection is unavailable. Reference: Q-RESPONSE.' });
 
+    // Every non-2xx answer from the provider used to collapse into the same
+    // sentence, so an exhausted balance, a revoked key and a rate limit were
+    // indistinguishable to the person using the page. The status code and model
+    // name are not secrets, so they are safe to return; the provider's response
+    // body is not, and is never echoed.
+    const providerFailure = (status, model) => {
+        const hints = {
+            400: 'the provider rejected the request settings',
+            401: 'the provider rejected the API key',
+            402: 'the provider account is out of credit',
+            403: 'the provider refused access for this key',
+            404: 'the provider does not offer the configured model',
+            408: 'the provider timed out',
+            429: 'the provider is rate limiting requests — wait a minute and try again',
+        };
+        const hint = hints[status] || (status >= 500
+            ? 'the provider is temporarily unavailable, try again later'
+            : 'the provider refused the request');
+        return { ok: false, reason: 'provider', status, model, hint };
+    };
+
     const callModel = async messages => {
-        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST', headers: { Authorization: `Bearer ${OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model: process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini', messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages], temperature: 0.2, max_tokens: 900, response_format: { type: 'json_object' } }),
-            signal: AbortSignal.timeout(30000),
-        });
-        if (!response.ok) return { ok: false, reason: 'provider' };
+        const model = process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini';
+        let response;
+        try {
+            response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+                method: 'POST', headers: { Authorization: `Bearer ${OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ model, messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages], temperature: 0.2, max_tokens: 900, response_format: { type: 'json_object' } }),
+                signal: AbortSignal.timeout(30000),
+            });
+        } catch (error) {
+            // A slow provider is not the same as an unreachable one, and the
+            // generic "could not be reached" hid that distinction too.
+            const timedOut = error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+            return { ok: false, reason: 'provider', status: timedOut ? 408 : 0, model, hint: timedOut ? 'the provider took too long to answer' : 'the provider could not be reached' };
+        }
+        if (!response.ok) return providerFailure(response.status, model);
         const data = await response.json();
         const text = data?.choices?.[0]?.message?.content;
         if (typeof text !== 'string' || text.length > 10000) return { ok: false, reason: 'malformed' };
@@ -85,7 +115,16 @@ module.exports = async function handler(req, res) {
         const messages = req.body.messages;
         const wantsBasket = basketIntent(messages);
         const first = await callModel(messages);
-        if (!first.ok && first.reason === 'provider') return send(res, 502, { error: 'The AI provider is unavailable. Please try again later.' });
+        if (!first.ok && first.reason === 'provider') {
+            // Name the cause. 502 stays for upstream trouble; a bad key or an empty
+            // balance is not "try again later", so those get their own wording.
+            const detail = [first.hint, first.status ? `HTTP ${first.status}` : '', `model ${first.model}`]
+                .filter(Boolean).join(' · ');
+            const headline = first.status === 401 || first.status === 402 || first.status === 403
+                ? 'The AI provider rejected this site\'s credentials.'
+                : 'The AI provider is unavailable. Please try again later.';
+            return send(res, 502, { error: headline, reason: detail });
+        }
 
         // Decide once whether this answer is shippable, so the "question is still
         // open" and "basket lost its legs" cases cannot slip past an early return.

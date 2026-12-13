@@ -90,6 +90,40 @@ describe('AI server endpoint', () => {
         expect(JSON.stringify(r.json.mock.calls)).not.toContain('private provider detail');
         expect(fetch).toHaveBeenCalledTimes(2); // quota + provider only, no repair
     });
+    it('names the reason when the provider refuses, so the cause is actionable', async () => {
+        // The three causes users actually hit. Each one used to produce the same
+        // sentence, which gave no way to tell a bad key from an empty balance.
+        const cases = [
+            { status: 401, expect: 'credentials', hint: 'rejected the API key' },
+            { status: 402, expect: 'credentials', hint: 'out of credit' },
+            { status: 429, expect: 'unavailable', hint: 'rate limiting' },
+        ];
+        for (const item of cases) {
+            (fetch as jest.Mock).mockReset()
+                .mockResolvedValueOnce({ ok: true, json: async () => true })
+                .mockResolvedValueOnce({ ok: false, status: item.status, json: async () => ({ error: 'private provider detail' }) });
+            const r = res(); await handler(req(), r);
+            expect(r.status).toHaveBeenCalledWith(502);
+            const body = r.json.mock.calls[0][0];
+            expect(body.error).toContain(item.expect);
+            expect(body.reason).toContain(item.hint);
+            expect(body.reason).toContain(`HTTP ${item.status}`);
+            // The key, the model name's absence of a key, and the provider body stay private.
+            expect(JSON.stringify(body)).not.toContain('private provider detail');
+            expect(JSON.stringify(body)).not.toContain('test-key');
+            expect(fetch).toHaveBeenCalledTimes(2);
+        }
+    });
+    it('separates a provider timeout from an unreachable provider', async () => {
+        const timeoutError: any = new Error('timed out');
+        timeoutError.name = 'TimeoutError';
+        (fetch as jest.Mock).mockReset()
+            .mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockRejectedValueOnce(timeoutError);
+        const r = res(); await handler(req(), r);
+        expect(r.json.mock.calls[0][0].reason).toContain('too long');
+        expect(fetch).toHaveBeenCalledTimes(2); // a timeout is not retried
+    });
     it('tells the model to expand ALL MARKETS into a rotation instead of asking for one market', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
             .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Which TP?', spec: null }) } }] }) });
