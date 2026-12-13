@@ -7,7 +7,8 @@ export type RiskManagerAIBotId =
     | 'under7-rec-evenodd'
     | 'under7-rec-evenodd-virtual'
     | 'under7-rec-range'
-    | 'same-digit-differ';
+    | 'same-digit-differ'
+    | 'top-digit-matches';
 
 export type AIBotAccentTheme = 'blue' | 'teal' | 'purple' | 'amber' | 'pink';
 
@@ -64,8 +65,18 @@ export const SAME_DIGIT_MARKETS: AIScannerMarketDef[] = [
 ];
 
 /** The markets a preset actually scans and offers as a scope. */
+/**
+ * Bot 10's board: the same volatility indices as the shared board, kept separate
+ * so a change to the ranked-digit bot can never move the other presets' markets.
+ */
+export const TOP_DIGIT_MARKETS: AIScannerMarketDef[] = AI_SCANNER_MARKETS.map(market => ({ ...market }));
+
 export const marketsForBot = (botId: string | null | undefined): AIScannerMarketDef[] =>
-    botId === 'same-digit-differ' ? SAME_DIGIT_MARKETS : AI_SCANNER_MARKETS;
+    botId === 'same-digit-differ'
+        ? SAME_DIGIT_MARKETS
+        : botId === 'top-digit-matches'
+          ? TOP_DIGIT_MARKETS
+          : AI_SCANNER_MARKETS;
 
 export type AIScannerContractType =
     | 'DIGITEVEN'
@@ -73,6 +84,7 @@ export type AIScannerContractType =
     | 'DIGITOVER'
     | 'DIGITUNDER'
     | 'DIGITDIFF'
+    | 'DIGITMATCH'
     | 'CALL'
     | 'PUT';
 
@@ -80,6 +92,12 @@ export interface AIScannerRowEvaluation {
     matched: boolean;
     contractType?: AIScannerContractType;
     barrier?: number;
+    /**
+     * A signal that buys several contracts on one market at once. Bot 10 fills
+     * this with the ranked digits; the single-contract fields above stay unused
+     * so no caller can mistake one of the legs for the whole order.
+     */
+    legs?: { contractType: AIScannerContractType; barrier: number }[];
     actionLabel: string;
     subLabel: string;
     recentDigits: number[];
@@ -292,6 +310,44 @@ export function evaluateAIScannerMarket(params: {
         }
     }
 
+    if (botId === 'top-digit-matches') {
+        // Bot 10 ranks this market's own digits and buys Matches on the busiest
+        // five. `entryCount` is the count window, clamped to the same 10-1000 the
+        // engine uses, so the row and the order can never disagree about it.
+        const window = Math.max(10, Math.min(1000, Math.round(Number(params.entryCount) || 1000)));
+        const signal = topDigitMatchesSignal({
+            prices: rawTicks.map(tk => tk.price),
+            pipSize,
+            window,
+            legs: 5,
+        });
+        // The newest five digits stay on screen for context, as every other card
+        // does; the ranking itself comes from the window.
+        const tailDigits = rawTicks.slice(-5).map(tk => extractLastDigit(tk.price, pipSize));
+        if (!signal) {
+            const counted = Math.max(0, rawTicks.length - 1);
+            return {
+                matched: false,
+                actionLabel: 'Scanning',
+                subLabel: `Filling window · ${Math.min(counted, window)}/${window} ticks`,
+                recentDigits: tailDigits,
+                checkedCount: Math.min(counted, window),
+                requiredCount: window,
+            };
+        }
+        const digitsLabel = signal.legs.map(leg => leg.barrier).join(', ');
+        return {
+            matched: true,
+            // No single contract: the order is the basket below.
+            legs: signal.legs,
+            actionLabel: 'Trade Match ×5',
+            subLabel: `Top 5: ${digitsLabel}`,
+            recentDigits: tailDigits,
+            checkedCount: signal.ranking.windowUsed,
+            requiredCount: signal.ranking.windowRequested,
+        };
+    }
+
     if (botId === 'same-digit-differ') {
         // Bot 09 reads this market's own last N digits. This branch must come
         // before the generic `hit` fallthrough: it is the only rule that fires
@@ -397,6 +453,86 @@ export function sameDigitSignal(
     };
 }
 
+/**
+ * Bot 10 counts how often each digit has appeared in a market's recent history
+ * and ranks them, most often first. It then buys Matches on the top five.
+ *
+ * The count deliberately ends at the *previous* tick: the newest tick is the one
+ * already on screen, so including it would compute the ranking from a tick the
+ * trader has not yet been told is "the window".
+ */
+export interface RankedDigit {
+    digit: number;
+    count: number;
+    /** Share of the counted ticks, 0-100, rounded for display only. */
+    sharePercent: number;
+}
+
+export interface DigitRanking {
+    ranking: RankedDigit[];
+    /** How many ticks were actually counted (a short history counts fewer). */
+    windowUsed: number;
+    windowRequested: number;
+}
+
+/**
+ * Ranks all ten digits by how often they appear in `digits`.
+ *
+ * Ties are broken by the digit itself, ascending, so the same history always
+ * produces the same five digits — a ranking that reshuffled equal counts would
+ * make the bot's behaviour impossible to explain back to the trader.
+ */
+export function rankDigits(digits: number[], window: number): DigitRanking {
+    const windowRequested = Math.max(10, Math.min(1000, Math.round(Number(window) || 1000)));
+    const usable = (Array.isArray(digits) ? digits : [])
+        .filter(d => Number.isInteger(d) && d >= 0 && d <= 9)
+        .slice(-windowRequested);
+
+    const counts = new Array(10).fill(0) as number[];
+    for (const digit of usable) counts[digit] += 1;
+
+    const total = usable.length;
+    const ranking: RankedDigit[] = counts
+        .map((count, digit) => ({
+            digit,
+            count,
+            sharePercent: total ? Number(((count / total) * 100).toFixed(1)) : 0,
+        }))
+        .sort((a, b) => (b.count - a.count) || (a.digit - b.digit));
+
+    return { ranking, windowUsed: total, windowRequested };
+}
+
+/**
+ * Bot 10's rule: buy Matches on the `legs` most frequent digits.
+ *
+ * Returns null until the market has enough ticks to fill the whole window, so a
+ * market that has just connected cannot trade on a ranking built from a handful
+ * of ticks that happens to look extreme.
+ */
+export function topDigitMatchesSignal(params: {
+    prices: number[];
+    pipSize: number;
+    window: number;
+    legs: number;
+}): { legs: { contractType: 'DIGITMATCH'; barrier: number }[]; ranking: DigitRanking } | null {
+    const legs = Math.max(2, Math.min(5, Math.round(Number(params.legs) || 5)));
+    const window = Math.max(10, Math.min(1000, Math.round(Number(params.window) || 1000)));
+    const prices = Array.isArray(params.prices) ? params.prices : [];
+    // One extra tick is needed: the newest tick is excluded from the count.
+    if (prices.length < window + 1) return null;
+
+    const digits = prices
+        .slice(-(window + 1), -1)
+        .map(price => extractLastDigit(Number(price), params.pipSize));
+    const ranking = rankDigits(digits, window);
+
+    return {
+        legs: ranking.ranking.slice(0, legs).map(entry => ({ contractType: 'DIGITMATCH', barrier: entry.digit })),
+        ranking,
+    };
+}
+
 export const RISK_MANAGER_AI_BOTS: RiskManagerAIBotCard[] = [
     {
         id: 'even-odd-ai',
@@ -486,6 +622,19 @@ export const RISK_MANAGER_AI_BOTS: RiskManagerAIBotCard[] = [
         accent: 'teal',
         // Entry count is how many of a market's own digits must repeat.
         defaultEntryCount: 2,
+        defaultRecoveryCount: 2,
+        hasRecovery: false,
+    },
+    {
+        id: 'top-digit-matches',
+        number: '10',
+        title: 'Top 5 Digits → Matches',
+        description:
+            'Ranks a market\'s digits by how often they appear, then buys Matches on the five most frequent.',
+        accent: 'blue',
+        // For this bot the entry count is the size of the counting window, not a
+        // run length, so it defaults to the widest window the engine allows.
+        defaultEntryCount: 1000,
         defaultRecoveryCount: 2,
         hasRecovery: false,
     },
@@ -679,6 +828,12 @@ export function buildRiskManagerAIBotXml(botId: RiskManagerAIBotId): string {
     // produce a bot that is not the strategy the card describes. Refuse instead.
     if (botId === 'same-digit-differ') {
         throw new Error('The same-digit cross-market strategy is available in AI Scanner only.');
+    }
+    // Bot 10 buys five contracts on one tick and re-ranks the digits every cycle.
+    // A single-symbol Blockly bot cannot express either, so refuse rather than
+    // export something that is not the strategy the card describes.
+    if (botId === 'top-digit-matches') {
+        throw new Error('The ranked five-digit Matches strategy is available in AI Scanner only.');
     }
     let cfg: InternalPresetXmlConfig;
 

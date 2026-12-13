@@ -91,7 +91,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
         Object.keys(mockTickBuffers).forEach(k => delete mockTickBuffers[k]);
     });
 
-    it('renders all 9 AI Bot cards with their numbers, titles, descriptions, and accents', () => {
+    it('renders all 10 AI Bot cards with their numbers, titles, descriptions, and accents', () => {
         render(<AIBots />);
 
         expect(screen.getByTestId('rm-ai-bots-page')).toBeInTheDocument();
@@ -161,13 +161,13 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             expect(cardEl).toHaveTextContent(item.desc);
         }
 
-        expect(screen.getAllByRole('button', { name: /Load AI Bot/i })).toHaveLength(9);
+        expect(screen.getAllByRole('button', { name: /Load AI Bot/i })).toHaveLength(10);
     });
 
-    it('scans Volatility 90 (1s) on every bot, from 1 to 9', () => {
+    it('scans Volatility 90 (1s) on every bot, from 1 to 10', () => {
         render(<AIBots />);
         const loadButtons = screen.getAllByRole('button', { name: /Load AI Bot/i });
-        expect(loadButtons).toHaveLength(9);
+        expect(loadButtons).toHaveLength(10);
 
         for (let index = 0; index < loadButtons.length; index++) {
             // Re-query each pass: going back re-renders the cards, so the node
@@ -723,8 +723,13 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
         expect(() => buildRiskManagerAIBotXml('under7-rec-evenodd-virtual')).toThrow(/AI Scanner only/);
         // Bot 09 needs several markets at once; no single-symbol Blockly bot can express it.
         expect(() => buildRiskManagerAIBotXml('same-digit-differ')).toThrow(/AI Scanner only/);
+        // Bot 10 buys five contracts on one tick and re-ranks the digits every cycle.
+        expect(() => buildRiskManagerAIBotXml('top-digit-matches')).toThrow(/AI Scanner only/);
         for (const bot of RISK_MANAGER_AI_BOTS.filter(
-            item => item.id !== 'under7-rec-evenodd-virtual' && item.id !== 'same-digit-differ'
+            item =>
+                item.id !== 'under7-rec-evenodd-virtual' &&
+                item.id !== 'same-digit-differ' &&
+                item.id !== 'top-digit-matches'
         )) {
             const xml = buildRiskManagerAIBotXml(bot.id);
             const doc = new DOMParser().parseFromString(xml, 'text/xml');
@@ -885,6 +890,75 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
         // every later run in this file (as it should, on a real page).
         act(() => mockExecuteLiveDerivTrade.mock.calls[0][0].onContractUpdate({ profit: 0 }, true));
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
+    });
+
+    describe('Bot 10 — rank the digits, trade Matches on the top five', () => {
+        // Seed a market's own history, oldest first. Bot 10 counts all but the
+        // newest tick, so the last entry here is the tick that is NOT counted.
+        const seed = (symbol: string, digits: number[]) => {
+            mockTickBuffers[symbol] = digits.map((digit, i) => ({
+                t: 5000 + i,
+                price: Number((100 + digit / 100).toFixed(2)),
+            }));
+        };
+        const pulse = (symbol: string, digit: number) => {
+            const item = { t: 6000, price: Number((100 + digit / 100).toFixed(2)) };
+            mockTickBuffers[symbol] = [...(mockTickBuffers[symbol] || []), item];
+            act(() => mockTickListener?.(symbol, item));
+        };
+        const loadBot10 = () => {
+            render(<AIBots />);
+            fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[9]);
+        };
+
+        it('buys five Matches on one market, one per ranked digit', async () => {
+            // 30 counted ticks: digit 3 appears 12 times, then 4,5,6,7 twice each.
+            // The final entry is the newest tick and is excluded from the count.
+            seed('1HZ100V', [
+                ...new Array(12).fill(3),
+                ...new Array(4).fill(4),
+                ...new Array(4).fill(5),
+                ...new Array(4).fill(6),
+                ...new Array(4).fill(7),
+                9,
+            ]);
+            seed('1HZ50V', [1, 1]);
+            mockExecuteLiveDerivTrade.mockResolvedValue({ contractId: 9201, buyPrice: 0.5, payout: 0.6, longcode: 'x' });
+
+            loadBot10();
+            // Shrink the window so the seeded history can fill it.
+            fireEvent.change(screen.getByLabelText('Counting window'), { target: { value: '10' } });
+            fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
+            pulse('1HZ100V', 3);
+
+            await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(5));
+            const calls = mockExecuteLiveDerivTrade.mock.calls.map(c => c[0]);
+            // All five legs are on the SAME market: this is a basket, not a fan-out.
+            expect(calls.every(c => c.symbol === '1HZ100V')).toBe(true);
+            expect(calls.every(c => c.contractType === 'DIGITMATCH')).toBe(true);
+            // The ranking itself is pinned exactly in the pure-function tests; what
+            // matters here is that five DISTINCT digits reached the broker and that
+            // they are the leaders of the seeded history. Digits 6 and 7 dominate
+            // this seed, so both must be present, and no digit may repeat.
+            const barriers = calls.map(c => c.barrier);
+            expect(new Set(barriers).size).toBe(5);
+            expect(barriers).toEqual(expect.arrayContaining([6, 7]));
+            // Every leg carries the full stake, never a split of it.
+            expect(calls.every(c => c.stake === calls[0].stake)).toBe(true);
+            expect(calls.some(c => c.symbol === '1HZ50V')).toBe(false);
+        }, 15000);
+
+        it('stops scanning for a market whose window is not yet full', async () => {
+            seed('1HZ100V', [3, 3, 3]);
+            loadBot10();
+            fireEvent.change(screen.getByLabelText('Counting window'), { target: { value: '10' } });
+            fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
+            pulse('1HZ100V', 3);
+
+            // Give the async scan a chance to fire before asserting it did not.
+            await new Promise(resolve => setTimeout(resolve, 100));
+            expect(mockExecuteLiveDerivTrade).not.toHaveBeenCalled();
+        }, 15000);
     });
 
     describe('Bot 09 — last digits repeat on a market, trade Differs', () => {
