@@ -121,7 +121,7 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
     return (
         <section className='ai-chat' aria-label='AI Strategy Assistant'>
             <div className='ai-chat__conversation'>
-                <div className='ai-chat__heading'><div><span className='ai-chat__eyebrow'>OPENROUTER AI</span><h2>AI Strategy Assistant</h2><p>Describe a bot and refine it together.</p></div><button type='button' disabled={busy} onClick={() => { setMessages([]); setSpec(null); setShowXml(false); setError(''); setInput(''); }}>New chat</button></div>
+                <div className='ai-chat__heading'><div><span className='ai-chat__eyebrow'>ARENA AI</span><h2>AI Strategy Assistant</h2><p>Describe a bot and refine it together.</p></div><button type='button' disabled={busy} onClick={() => { setMessages([]); setSpec(null); setShowXml(false); setError(''); setInput(''); }}>New chat</button></div>
                 <div className='ai-chat__messages' aria-live='polite'>
                     <div className='ai-chat__message ai-chat__message--assistant'><strong>Assistant</strong><p>{initialMessage}</p></div>
                     {messages.map((message, index) => <div key={index} className={`ai-chat__message ai-chat__message--${message.role}`}><strong>{message.role === 'user' ? 'You' : 'Assistant'}</strong><p>{message.display || message.content}</p></div>)}
@@ -133,7 +133,7 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
                     <textarea id='ai-chat-input' value={input} maxLength={4000} onChange={event => setInput(event.target.value)} onKeyDown={onComposerKeyDown} placeholder='Describe your bot or answer the assistant… (Enter to send, Shift+Enter for a new line)' rows={2} />
                     <button type='submit' disabled={busy || !input.trim()}>{busy ? 'Thinking…' : 'Send'}</button>
                 </form>
-                <p className='ai-chat__privacy'>Messages are sent to OpenRouter and its selected model provider. Don’t share passwords, API keys or account tokens.</p>
+                <p className='ai-chat__privacy'>Messages are sent to Arena AI and the model it selects. Don’t share passwords, API keys or account tokens.</p>
             </div>
             <aside className='ai-chat__review'>
                 <div className='ai-chat__review-top'><h2>Strategy review</h2><span className={spec ? 'ai-chat__badge ai-chat__badge--ready' : 'ai-chat__badge'}>{spec ? 'Draft ready' : 'Needs details'}</span></div>

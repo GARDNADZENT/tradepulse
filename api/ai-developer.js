@@ -42,9 +42,14 @@ module.exports = async function handler(req, res) {
     if (!host || origin.host !== host || !['https:', 'http:'].includes(origin.protocol)) return send(res, 403, { error: 'Invalid request origin.' });
     if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'JSON required.' });
     if (!validMessages(req.body?.messages)) return send(res, 400, { error: 'Invalid message or possible credential. Never send API keys or login tokens in chat.' });
-    const { OPENROUTER_API_KEY, AI_LIMIT_SUPABASE_URL, AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY, AI_RATE_LIMIT_SECRET } = process.env;
-    if (!OPENROUTER_API_KEY || !AI_LIMIT_SUPABASE_URL || !AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY || !AI_RATE_LIMIT_SECRET || AI_RATE_LIMIT_SECRET.length < 32)
-        return send(res, 503, { error: 'AI Developer is not configured yet. Please contact the site owner.' });
+    const { ARENA_API_KEY, AI_LIMIT_SUPABASE_URL, AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY, AI_RATE_LIMIT_SECRET } = process.env;
+    if (!ARENA_API_KEY || !AI_LIMIT_SUPABASE_URL || !AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY || !AI_RATE_LIMIT_SECRET || AI_RATE_LIMIT_SECRET.length < 32) {
+        const missing = [!ARENA_API_KEY && 'ARENA_API_KEY', !AI_LIMIT_SUPABASE_URL && 'AI_LIMIT_SUPABASE_URL',
+            !AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY && 'AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY',
+            (!AI_RATE_LIMIT_SECRET || AI_RATE_LIMIT_SECRET.length < 32) && 'AI_RATE_LIMIT_SECRET (at least 32 characters)']
+            .filter(Boolean).join(', ');
+        return send(res, 503, { error: 'AI Developer is not configured yet. Please contact the site owner.', reason: `Missing or invalid: ${missing}.` });
+    }
     // Vercel supplies this header at the edge. Never send raw IP addresses to the database.
     const ip = (req.headers['x-vercel-forwarded-for'] || '').split(',')[0].trim();
     if (!ip || ip.length > 64) return send(res, 503, { error: 'AI usage protection is unavailable. Reference: Q-IP.' });
@@ -68,13 +73,74 @@ module.exports = async function handler(req, res) {
     if (allowed === false) return send(res, 429, { error: 'AI usage limit reached. Please try again later.' });
     if (allowed !== true) return send(res, 503, { error: 'AI usage protection is unavailable. Reference: Q-RESPONSE.' });
 
+    // Arena speaks the OpenAI chat-completions format, so only the base URL, the
+    // key and the error handling differ from the previous provider.
+    const ARENA_BASE_URL = (process.env.ARENA_API_BASE_URL || 'https://api.arena.ai/v1').replace(/\/$/, '');
+
+    // Arena returns a machine-readable error.code. Mapping the code ourselves
+    // (rather than echoing the provider's message) keeps the guarantee that no
+    // upstream body reaches the browser, while still naming the real cause: a
+    // revoked key, an empty balance and a rate limit each need a different fix.
+    const CODE_HINTS = {
+        missing_or_invalid_bearer_token: 'the Arena API key is missing or malformed',
+        invalid_or_inactive_api_key: 'the Arena API key is invalid or has been revoked',
+        out_of_credits: 'the Arena workspace is out of credit',
+        insufficient_credits: 'the Arena workspace is out of credit',
+        insufficient_credits_for_request: 'the Arena balance cannot cover this request',
+        paid_credits_required: 'the router has promotional funds, but a direct model needs paid or all-models funds',
+        rate_limit_exceeded: 'Arena is rate limiting requests',
+        organization_denied: 'the Arena workspace denied this request',
+        organization_model_restricted: 'this model is not enabled for the Arena workspace',
+        organization_client_restricted: 'this client is not approved for the Arena workspace',
+        model_not_allowed: 'the Arena API key is not allowed to use this model',
+        unsupported_model: 'Arena does not offer this model',
+        missing_model: 'no model was configured',
+        model_fallback_not_supported: 'the request asked for a fallback Arena does not support',
+        invalid_request: 'Arena rejected the request settings',
+        invalid_json: 'Arena could not read the request body',
+        request_body_too_large: 'the conversation is too large for one request',
+        duplicate_request_id: 'a request with this ID is already being processed',
+        upstream_error: 'the model provider failed, timed out or is unavailable',
+        billing_unavailable_provider: 'Arena could not check the balance right now',
+        admission_check_failed: 'Arena could not admit the request right now',
+        auth_backend_unavailable: 'Arena could not verify the key right now',
+    };
+
     const callModel = async messages => {
-        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-            method: 'POST', headers: { Authorization: `Bearer ${OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model: process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini', messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages], temperature: 0.2, max_tokens: 900, response_format: { type: 'json_object' } }),
-            signal: AbortSignal.timeout(30000),
-        });
-        if (!response.ok) return { ok: false, reason: 'provider' };
+        const model = process.env.ARENA_MODEL || 'arena-auto';
+        let response;
+        let retryAfter = '';
+        let traceId = '';
+        try {
+            response = await fetch(`${ARENA_BASE_URL}/chat/completions`, {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${ARENA_API_KEY}`, 'Content-Type': 'application/json' },
+                // response_format is deliberately not sent: Arena documents the
+                // OpenAI body shape without it, and an unsupported field would be
+                // rejected. The validator plus the repair turn handle stray prose.
+                body: JSON.stringify({ model, messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages], temperature: 0.2, max_tokens: 900 }),
+                signal: AbortSignal.timeout(30000),
+            });
+        } catch (error) {
+            // A slow provider is not the same as an unreachable one, and the
+            // generic "could not be reached" hid that distinction too.
+            const timedOut = error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+            return { ok: false, reason: 'provider', status: timedOut ? 408 : 0, model, hint: timedOut ? 'Arena took too long to answer' : 'Arena could not be reached' };
+        }
+        if (!response.ok) {
+            retryAfter = (response.headers?.get?.('retry-after') || '').trim();
+            traceId = (response.headers?.get?.('x-arena-trace-id') || '').trim();
+            // Only the opaque code is read from the body; the message is not.
+            let code = '';
+            try {
+                const payload = await response.json();
+                code = typeof payload?.error?.code === 'string' ? payload.error.code : '';
+            } catch { /* an unreadable error body still leaves the status code */ }
+            const hint = CODE_HINTS[code] || (response.status >= 500
+                ? 'Arena or the model provider failed, try again shortly'
+                : 'Arena refused the request');
+            return { ok: false, reason: 'provider', status: response.status, model, code, hint, retryAfter, traceId };
+        }
         const data = await response.json();
         const text = data?.choices?.[0]?.message?.content;
         if (typeof text !== 'string' || text.length > 10000) return { ok: false, reason: 'malformed' };
@@ -85,7 +151,26 @@ module.exports = async function handler(req, res) {
         const messages = req.body.messages;
         const wantsBasket = basketIntent(messages);
         const first = await callModel(messages);
-        if (!first.ok && first.reason === 'provider') return send(res, 502, { error: 'The AI provider is unavailable. Please try again later.' });
+        if (!first.ok && first.reason === 'provider') {
+            // Name the cause. A bad key, an empty balance and a rate limit are not
+            // fixed by "try again later", so they get their own wording.
+            const detail = [
+                first.hint,
+                first.status ? `HTTP ${first.status}` : '',
+                first.code || '',
+                `model ${first.model}`,
+                first.retryAfter ? `retry after ${first.retryAfter}s` : '',
+                first.traceId ? `trace ${first.traceId}` : '',
+            ].filter(Boolean).join(' · ');
+            const wrongCredentials = first.status === 401 || first.status === 403;
+            const unfunded = first.status === 402;
+            const headline = wrongCredentials
+                ? 'The AI provider rejected this site\'s credentials.'
+                : unfunded
+                    ? 'The AI provider account needs credit.'
+                    : 'The AI provider is unavailable. Please try again later.';
+            return send(res, 502, { error: headline, reason: detail });
+        }
 
         // Decide once whether this answer is shippable, so the "question is still
         // open" and "basket lost its legs" cases cannot slip past an early return.
