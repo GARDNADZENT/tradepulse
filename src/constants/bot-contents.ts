@@ -30,6 +30,7 @@ export const DBOT_TABS: TDashboardTabIndex = Object.freeze({
     CHART: 11,
     DIGITS_ANALYSIS: 12,
     TRADEPULSE: 13,
+    MARKET_SCANNER: 14,
     TUTORIAL: 99,
 });
 
@@ -50,6 +51,7 @@ export const TAB_IDS = [
     'id-analysis-tool',
     'id-digits-analysis',
     'id-tradepulse',
+    'id-market-scanner',
 ];
 
 export const DEBOUNCE_INTERVAL_TIME = 500;
