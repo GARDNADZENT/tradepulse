@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { derivBus, Tick } from '@/lib/deriv/tick-bus';
 import { AI_SCANNER_MARKETS } from '@/pages/ai-bots/ai-bot-presets';
-import { analyzeMarketDigits, MarketScannerMetrics, scoreBand } from './market-scanner-engine';
+import { analyzeNimbusV4Reconstruction, MarketScannerMetrics, scoreBand, V4_STREAK_THRESHOLD } from './market-scanner-engine';
 import DigitAnalysisPanel from './digit-analysis-panel';
+import NimbusAnalysisPanel from './nimbus-analysis-panel';
 import './market-scanner.scss';
 
 const MARKETS = AI_SCANNER_MARKETS.filter(market => market.symbol !== '1HZ90V');
@@ -22,13 +23,13 @@ const getDigits = (symbol: string) => {
 const MarketScanner: React.FC = () => {
     const [revision, setRevision] = useState(0);
     const [sampleSize, setSampleSize] = useState(1000);
-    const [threshold, setThreshold] = useState(15);
+    const threshold = V4_STREAK_THRESHOLD;
     const [query, setQuery] = useState('');
     const [onlyNear, setOnlyNear] = useState(false);
     const [sortKey, setSortKey] = useState<'score' | 'whiteDot' | 'blueRun' | 'zeroRate'>('score');
     const [sortDescending, setSortDescending] = useState(true);
     const [busStatus, setBusStatus] = useState(derivBus.getStatus());
-    const [viewMode, setViewMode] = useState<'radar' | 'digit-analysis'>('radar');
+    const [viewMode, setViewMode] = useState<'radar' | 'digit-analysis' | 'source-analysis'>('radar');
     const [digitSymbol, setDigitSymbol] = useState(MARKETS[0].symbol);
 
     useEffect(() => {
@@ -48,9 +49,9 @@ const MarketScanner: React.FC = () => {
         void revision;
         return MARKETS.map(market => ({
             ...market,
-            metrics: analyzeMarketDigits(getDigits(market.symbol), threshold, sampleSize),
+            metrics: analyzeNimbusV4Reconstruction(getDigits(market.symbol), sampleSize),
         }));
-    }, [revision, sampleSize, threshold]);
+    }, [revision, sampleSize]);
 
     const visibleRows = useMemo(() => {
         const normalizedQuery = query.trim().toLowerCase();
@@ -75,7 +76,7 @@ const MarketScanner: React.FC = () => {
             });
     }, [rows, query, onlyNear, threshold, sortKey, sortDescending]);
 
-    const readyCount = rows.filter(row => row.metrics.status === 'threshold-met').length;
+    const readyCount = rows.filter(row => row.metrics.currentNonZeroRun >= threshold && row.metrics.isReady).length;
     const currentTicks = rows.reduce((sum, row) => sum + row.metrics.sampleCount, 0);
     const updateSort = (key: typeof sortKey) => {
         if (sortKey === key) setSortDescending(value => !value);
@@ -105,8 +106,8 @@ const MarketScanner: React.FC = () => {
             <section className='market-scanner__notice' aria-label='Approximation and trading status'>
                 <span className='market-scanner__notice-icon' aria-hidden='true'>i</span>
                 <div>
-                    <strong>Independent approximation · scanner only</strong>
-                    <p>This is an original, transparent demo model—not Nimbus Hub’s V4 engine. Signals are observational and unvalidated. Automatic trading is disabled; no orders can be placed from this page.</p>
+                    <strong>Partial source reconstruction · analysis only</strong>
+                    <p>Selected indicators from the supplied O/U, RF, EO, and MD scripts are reconstructed in the scanner; these are not complete or independently validated NimbusHub clones. Results are descriptive, not predictive. Automatic trading remains disabled; this page cannot place orders.</p>
                 </div>
                 <span className='market-scanner__trade-lock'><span aria-hidden='true'>▣</span> TRADING OFF</span>
             </section>
@@ -141,17 +142,22 @@ const MarketScanner: React.FC = () => {
                 <button type='button' aria-pressed={viewMode === 'digit-analysis'} className={viewMode === 'digit-analysis' ? 'is-active' : ''} onClick={() => setViewMode('digit-analysis')}>
                     <span aria-hidden='true'>▤</span> Digit Analysis
                 </button>
+                <button type='button' aria-pressed={viewMode === 'source-analysis'} className={viewMode === 'source-analysis' ? 'is-active' : ''} onClick={() => setViewMode('source-analysis')}>
+                    <span aria-hidden='true'>⌁</span> Script Analysis
+                </button>
             </div>
 
-            {viewMode === 'digit-analysis' ? (
+            {viewMode === 'source-analysis' ? (
+                <NimbusAnalysisPanel symbol={digitSymbol} onSymbolChange={setDigitSymbol} sampleSize={sampleSize} onSampleSizeChange={setSampleSize} revision={revision} />
+            ) : viewMode === 'digit-analysis' ? (
                 <DigitAnalysisPanel symbol={digitSymbol} onSymbolChange={setDigitSymbol} sampleSize={sampleSize} revision={revision} />
             ) : (
             <>
             <section className='market-scanner__radar'>
                 <div className='market-scanner__section-heading'>
                     <div>
-                        <span className='market-scanner__section-kicker'>V4-STYLE RADAR · DEMO MODEL</span>
-                        <h2>Markets nearest the next zero observation</h2>
+                    <span className='market-scanner__section-kicker'>NIMBUS O/U · PARTIAL RECONSTRUCTION</span>
+                    <h2>Rolling market metrics and live streak states</h2>
                     </div>
                     <span className='market-scanner__updated'><span className='market-scanner__pulse' /> Updates with each tick</span>
                 </div>
@@ -165,7 +171,7 @@ const MarketScanner: React.FC = () => {
                     </label>
                     <label className='market-scanner__control market-scanner__control--threshold'>
                         <span>Non-zero threshold</span>
-                        <input aria-label='Non-zero threshold' type='number' min={5} max={50} value={threshold} onChange={event => setThreshold(Math.min(50, Math.max(5, Number(event.target.value) || 15)))} />
+                        <strong aria-label='Non-zero threshold'>{threshold} digits · fixed</strong>
                     </label>
                     <label className='market-scanner__search'>
                         <span className='market-scanner__sr-only'>Filter markets</span>
@@ -183,10 +189,10 @@ const MarketScanner: React.FC = () => {
                     <table className='market-scanner__table'>
                         <thead><tr>
                             <th>Index</th>
-                            <th><button type='button' onClick={() => updateSort('score')}>V4-style score <span>{sortKey === 'score' ? (sortDescending ? '↓' : '↑') : '↕'}</span></button></th>
+                            <th><button type='button' onClick={() => updateSort('score')}>Reconstructed score <span>{sortKey === 'score' ? (sortDescending ? '↓' : '↑') : '↕'}</span></button></th>
                             <th><button type='button' onClick={() => updateSort('whiteDot')}>White dot rate <span>{sortKey === 'whiteDot' ? (sortDescending ? '↓' : '↑') : '↕'}</span></button></th>
                             <th><button type='button' onClick={() => updateSort('blueRun')}>Avg blue run <span>{sortKey === 'blueRun' ? (sortDescending ? '↓' : '↑') : '↕'}</span></button></th>
-                            <th>Zone closeness</th>
+                            <th>Average zone gap</th>
                             <th><button type='button' onClick={() => updateSort('zeroRate')}>Zero rate <span>{sortKey === 'zeroRate' ? (sortDescending ? '↓' : '↑') : '↕'}</span></button></th>
                             <th>Live radar</th>
                             <th>Status</th>
@@ -194,17 +200,17 @@ const MarketScanner: React.FC = () => {
                         <tbody>
                             {visibleRows.map((row, index) => {
                                 const { metrics } = row;
-                                const band = scoreBand(metrics.score);
-                                const progress = Math.min(100, (metrics.currentNonZeroRun / threshold) * 100);
+                                const band = metrics.isReady ? scoreBand(metrics.score) : null;
+                                const progress = metrics.radarProgress;
                                 return <tr key={row.symbol} data-testid={`market-scanner-row-${row.symbol}`}>
                                     <td><div className='market-scanner__market-cell'><span className='market-scanner__rank'>{String(index + 1).padStart(2, '0')}</span><span className='market-scanner__market-mark'>{row.symbol.startsWith('1HZ') ? '1s' : 'V'}</span><span><strong>{row.label}</strong><small>{row.symbol}</small></span></div></td>
-                                    <td><div className='market-scanner__score-cell'><strong>{metrics.score}</strong><span className={`market-scanner__band market-scanner__band--${band.toLowerCase()}`}>{band}</span></div></td>
-                                    <td><strong className='market-scanner__white-rate'>{formatPercent(metrics.whiteDotRate)}</strong><small className='market-scanner__cell-note'>{metrics.whiteDotSamples} samples</small></td>
+                                    <td><div className='market-scanner__score-cell'><strong>{metrics.isReady ? metrics.score : '—'}</strong>{band && <span className={`market-scanner__band market-scanner__band--${band.toLowerCase()}`}>{band}</span>}</div></td>
+                                    <td><strong className='market-scanner__white-rate'>{metrics.whiteDotEvaluated ? formatPercent(metrics.whiteDotRate) : '—'}</strong><small className='market-scanner__cell-note'>{metrics.whiteDotWins}/{metrics.whiteDotEvaluated} wins</small></td>
                                     <td><strong>{formatRun(metrics.averageBlueRun)}</strong><small className='market-scanner__cell-note'>max {metrics.longestBlueRun || '—'}</small></td>
-                                    <td><div className='market-scanner__closeness'><div><span style={{ width: `${metrics.zoneCloseness}%` }} /></div><small>{Math.round(metrics.zoneCloseness)}%</small></div></td>
+                                    <td>{metrics.averageZoneGap >= 999 ? '—' : metrics.averageZoneGap.toFixed(1)}<small className='market-scanner__cell-note'>ticks between starts</small></td>
                                     <td>{formatPercent(metrics.zeroRate)}</td>
                                     <td><div className='market-scanner__live-radar'><div className='market-scanner__digit-strip'>{metrics.lastDigit === null ? <span className='market-scanner__digit-empty'>—</span> : <><span className={metrics.lastDigit === 0 ? 'is-zero' : ''}>{metrics.lastDigit}</span><span className={metrics.currentNonZeroRun >= threshold ? 'is-alert' : ''}>{metrics.currentNonZeroRun}<small> / {threshold}</small></span></>}</div><div className='market-scanner__progress'><span style={{ width: `${progress}%` }} /></div></div></td>
-                                    <td><span className={`market-scanner__state market-scanner__state--${metrics.status}`}>{metrics.status === 'threshold-met' ? 'WATCH ZERO' : metrics.status === 'warming-up' ? 'WARMING' : 'SCANNING'}</span></td>
+                                    <td><span className={`market-scanner__state market-scanner__state--${metrics.status}`}>{metrics.isReady ? metrics.radarText : 'WARMING'}</span></td>
                                 </tr>;
                             })}
                             {visibleRows.length === 0 && <tr><td className='market-scanner__empty' colSpan={8}>No markets match these filters.</td></tr>}
@@ -215,8 +221,8 @@ const MarketScanner: React.FC = () => {
             </section>
 
             <details className='market-scanner__method'>
-                <summary>How this demo score is calculated</summary>
-                <p><strong>Blue run:</strong> consecutive non-zero last digits (1–9). <strong>White-dot rate:</strong> historical percentage of sampled ticks where a zero followed at least {threshold} consecutive non-zero digits. <strong>Zone closeness:</strong> current non-zero run’s proximity to the selected threshold. The displayed score weights closeness 35%, observed white-dot rate 30%, average blue-run length 20%, and sample completeness 15%. These are descriptive heuristics, not Nimbus formulas, predictive odds, or evidence of profitability.</p>
+                <summary>Confirmed Nimbus O/U analysis components</summary>
+                <p><strong>Blue-zone run:</strong> consecutive non-zero last digits (1–9) after the 15-digit threshold. <strong>White-dot rate:</strong> historical next-tick non-zero rate for the source’s zone events. The score combines that rate (40 points), average blue-zone length (30), average gap between zone starts (20), and lower zero rate (10), with the source’s clamps and limits. The rolling sample is capped at 1,000 ticks; scoring waits for at least 50. This transparent reconstruction is analysis-only, not evidence of a profitable edge. Historically, an event is recorded on the 16th consecutive non-zero digit and its following digit is evaluated; the live display marks the threshold at exactly 15, so those timings differ. No orders are placed.</p>
             </details>
             </>
             )}
