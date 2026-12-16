@@ -103,11 +103,11 @@ const MarketScanner: React.FC = () => {
                 </div>
             </header>
 
-            <section className='market-scanner__notice' aria-label='Approximation and trading status'>
+            <section className='market-scanner__notice' aria-label='Scanner modules and trading status'>
                 <span className='market-scanner__notice-icon' aria-hidden='true'>i</span>
                 <div>
-                    <strong>Partial source reconstruction · analysis only</strong>
-                    <p>Selected indicators from the supplied O/U, RF, EO, and MD scripts are reconstructed in the scanner; these are not complete or independently validated NimbusHub clones. Results are descriptive, not predictive. Automatic trading remains disabled; this page cannot place orders.</p>
+                    <strong>All four supplied scanner modules are available · analysis mode</strong>
+                    <p>The O/U, RF, EO, and MD views are based on the scripts you provided and describe the selected tick sample. The RF view uses quote ticks rather than NimbusHub's OHLC aggregation, so its values may differ from the source display. Live orders remain off while execution behavior and safeguards are validated.</p>
                 </div>
                 <span className='market-scanner__trade-lock'><span aria-hidden='true'>▣</span> TRADING OFF</span>
             </section>
