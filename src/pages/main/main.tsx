@@ -58,6 +58,7 @@ const TickPulse = React.lazy(() => import('../tick-pulse'));
 const TradePulse = React.lazy(() =>
     import('../tradepulse').then(mod => ({ default: mod.TradePulse }))
 );
+const MarketScanner = React.lazy(() => import('../market-scanner/market-scanner'));
 
 const AppWrapper = observer(() => {
     const { connectionStatus } = useApiBase();
@@ -104,6 +105,7 @@ const AppWrapper = observer(() => {
         'analysis_tool',
         'digits_analysis',
         'tradepulse',
+        'market_scanner',
     ];
 
     const { isDesktop } = useDevice();
@@ -162,7 +164,7 @@ const AppWrapper = observer(() => {
 
     React.useEffect(() => {
         const el_dashboard = document.getElementById('id-dbot-dashboard');
-        const el_last = document.getElementById('id-tradepulse');
+        const el_last = document.getElementById('id-market-scanner');
         if (!el_dashboard || !el_last) return;
 
         const observer_dashboard = new window.IntersectionObserver(
@@ -617,6 +619,22 @@ const AppWrapper = observer(() => {
                                 id='id-tradepulse'
                             >
                                 <TradePulse />
+                            </div>
+
+                            {/* 14: Market Scanner */}
+                            <div
+                                label={
+                                    <>
+                                        <svg width='15' height='15' viewBox='0 0 24 24' fill='none' aria-hidden='true'>
+                                            <circle cx='10.5' cy='10.5' r='6.5' stroke='currentColor' strokeWidth='1.8' />
+                                            <path d='m15.5 15.5 5 5M7 11h2l1.2-2.5 2.1 5L13.5 11H15' stroke='currentColor' strokeWidth='1.5' strokeLinecap='round' strokeLinejoin='round' />
+                                        </svg>
+                                        <Localize i18n_default_text='Market Scanner' />
+                                    </>
+                                }
+                                id='id-market-scanner'
+                            >
+                                <MarketScanner />
                             </div>
                         </Tabs>
                         {isDesktop && (

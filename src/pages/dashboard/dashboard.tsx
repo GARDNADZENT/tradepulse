@@ -189,6 +189,19 @@ const DashboardComponent = observer((_props: TMobileIconGuide) => {
             onClick: () => setActiveTab(DBOT_TABS.TICK_PULSE),
         },
         {
+            id: 'market-scanner',
+            accent: 'sky',
+            title: localize('Market Scanner'),
+            subtitle: localize('Compare live volatility-index digit patterns.'),
+            icon: (
+                <svg width='20' height='20' viewBox='0 0 24 24' fill='none' aria-hidden='true'>
+                    <circle cx='10.5' cy='10.5' r='6.5' stroke='currentColor' strokeWidth='1.8' />
+                    <path d='m15.5 15.5 5 5M7 11h2l1.2-2.5 2.1 5L13.5 11H15' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round' />
+                </svg>
+            ),
+            onClick: () => setActiveTab(DBOT_TABS.MARKET_SCANNER),
+        },
+        {
             id: 'ai-bots',
             accent: 'gold',
             title: localize('AI Bots'),
@@ -290,6 +303,7 @@ const DashboardComponent = observer((_props: TMobileIconGuide) => {
         'quick-strategy': 'id-bot-builder',
         'auto-trades': 'id-auto-trades',
         'tick-pulse': 'id-tick-pulse',
+        'market-scanner': 'id-market-scanner',
         'ai-bots': 'id-ai-bots',
         'free-bots': 'id-trading-bots',
         'analysis-tool': 'id-analysis-tool',
