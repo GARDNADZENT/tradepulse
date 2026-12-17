@@ -106,8 +106,8 @@ const MarketScanner: React.FC = () => {
             <section className='market-scanner__notice' aria-label='Scanner modules and trading status'>
                 <span className='market-scanner__notice-icon' aria-hidden='true'>i</span>
                 <div>
-                    <strong>All four supplied scanner modules are available · analysis mode</strong>
-                    <p>The O/U, RF, EO, and MD views are based on the scripts you provided and describe the selected tick sample. The RF view uses quote ticks rather than NimbusHub's OHLC aggregation, so its values may differ from the source display. Live orders remain off while execution behavior and safeguards are validated.</p>
+                    <strong>Four source modules loaded · execution support differs by script</strong>
+                    <p>The supplied O/U and RF scripts contain order-execution paths; EO and MD are analysis tools and contain no buy/order path to reproduce. None is wired to place live orders here. The O/U tab offers a no-money timing simulation; RF also differs because this view uses quote ticks rather than NimbusHub's OHLC bars. Live execution remains off pending rule and risk validation.</p>
                 </div>
                 <span className='market-scanner__trade-lock'><span aria-hidden='true'>▣</span> TRADING OFF</span>
             </section>
