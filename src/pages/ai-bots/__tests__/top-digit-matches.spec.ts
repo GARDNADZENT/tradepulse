@@ -138,20 +138,23 @@ describe('the five-digit matches signal', () => {
         expect(signal.legs[0].barrier).toBe(9);
     });
 
-    it('clamps the leg count to 2-5', () => {
+    it('clamps the selectable leg count to 5-7', () => {
         const base = { prices: prices(repeat([4, 4, 4])), pipSize: 2, window: 10 };
-        expect(topDigitMatchesSignal({ ...base, legs: 1 })!.legs).toHaveLength(2);
-        expect(topDigitMatchesSignal({ ...base, legs: 99 })!.legs).toHaveLength(5);
+        expect(topDigitMatchesSignal({ ...base, legs: 1 })!.legs).toHaveLength(5);
+        expect(topDigitMatchesSignal({ ...base, legs: 6 })!.legs).toHaveLength(6);
+        expect(topDigitMatchesSignal({ ...base, legs: 7 })!.legs).toHaveLength(7);
+        expect(topDigitMatchesSignal({ ...base, legs: 99 })!.legs).toHaveLength(7);
     });
 });
 
 describe('bot 10 on the scanner', () => {
-    const evaluate = (digits: number[], entryCount = 100, pipSize = 2) =>
+    const evaluate = (digits: number[], entryCount = 100, pipSize = 2, matchDigitCount = 5) =>
         evaluateAIScannerMarket({
             botId: 'top-digit-matches',
             rawTicks: digits.map((digit, index) => ({ t: 1000 + index, price: tick(digit, pipSize).price })),
             pipSize,
             entryCount,
+            matchDigitCount,
             inRecovery: false,
         });
 
@@ -173,6 +176,20 @@ describe('bot 10 on the scanner', () => {
         expect(row.actionLabel).toBe('Trade Match ×5');
         // A basket is not a single contract: the single fields stay unset.
         expect(row.contractType).toBeUndefined();
+    });
+
+    it('evaluates the selected six or seven distinct Match digits', () => {
+        const history = [...repeat([1, 1, 1, 1, 1, 1, 1, 1, 1, 91]), 4];
+        const sixDigitRow = evaluate(history, 100, 2, 6);
+        const sevenDigitRow = evaluate(history, 100, 2, 7);
+
+        expect(sixDigitRow.legs).toHaveLength(6);
+        expect(sixDigitRow.subLabel).toMatch(/^Top 6:/);
+        expect(sixDigitRow.actionLabel).toBe('Trade Match ×6');
+        expect(sevenDigitRow.legs).toHaveLength(7);
+        expect(sevenDigitRow.subLabel).toMatch(/^Top 7:/);
+        expect(sevenDigitRow.actionLabel).toBe('Trade Match ×7');
+        expect(new Set(sevenDigitRow.legs?.map(leg => leg.barrier)).size).toBe(7);
     });
 
     it('keeps scanning while the window fills, and says how far along it is', () => {
