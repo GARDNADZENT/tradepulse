@@ -2,8 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { derivBus, Tick } from '@/lib/deriv/tick-bus';
 import { AI_SCANNER_MARKETS } from '@/pages/ai-bots/ai-bot-presets';
 import { analyzeEvenOdd, analyzeMatchDiffer, analyzeReversionMomentum } from './nimbus-analyzers';
+import OUPaperLab from './ou-paper-lab';
 
-type AnalyzerKind = 'rf' | 'eo' | 'md';
+type AnalyzerKind = 'ou-paper' | 'rf' | 'eo' | 'md';
 
 type NimbusAnalysisPanelProps = {
     symbol: string;
@@ -24,7 +25,7 @@ const scoreText = (value: number | null) => value === null ? 'Warming up' : valu
 const signed = (value: number | null) => value === null ? '—' : `${value > 0 ? '+' : ''}${value.toFixed(1)}`;
 
 const NimbusAnalysisPanel: React.FC<NimbusAnalysisPanelProps> = ({ symbol, onSymbolChange, sampleSize, onSampleSizeChange, revision }) => {
-    const [kind, setKind] = useState<AnalyzerKind>('rf');
+    const [kind, setKind] = useState<AnalyzerKind>('ou-paper');
     const [targetDigit, setTargetDigit] = useState(0);
     const [eoThreshold, setEoThreshold] = useState(55);
     const [mdThreshold, setMdThreshold] = useState(15);
@@ -44,18 +45,19 @@ const NimbusAnalysisPanel: React.FC<NimbusAnalysisPanelProps> = ({ symbol, onSym
     }, [revision, sampleSize, symbol, targetDigit, eoThreshold, mdThreshold, rfThreshold]);
 
     const tabs: Array<{ id: AnalyzerKind; title: string; sub: string }> = [
+        { id: 'ou-paper', title: 'O/U Paper Test', sub: 'No-money one-tick simulation' },
         { id: 'rf', title: 'RF Analyser', sub: 'Reversion + momentum indicators' },
-        { id: 'eo', title: 'EO Analyser', sub: 'Even / odd digit statistics' },
-        { id: 'md', title: 'MD Heatmap', sub: 'Target-digit match / differ view' },
+        { id: 'eo', title: 'EO Analysis', sub: 'Even / odd statistics · no order path' },
+        { id: 'md', title: 'MD Heatmap', sub: 'Match / differ analysis · no order path' },
     ];
 
     return (
         <section className='market-scanner__source-analysis' aria-label='Nimbus source analysis modules'>
             <div className='market-scanner__source-heading'>
                 <div>
-                    <span className='market-scanner__section-kicker'>SOURCE-DERIVED ANALYSIS · NO ORDER EXECUTION</span>
+                    <span className='market-scanner__section-kicker'>SOURCE ANALYSIS & PAPER TEST · NO LIVE ORDER EXECUTION</span>
                     <h2>{market.label} <small>{symbol}</small></h2>
-                    <p>Selected scanner indicators reconstructed from the supplied scripts. Calculations are observational and have not been validated against Nimbus live output.</p>
+                    <p>Selected scanner indicators are reconstructed from the supplied scripts. The O/U test simulates entries and outcomes locally; it sends no orders and has not been validated against NimbusHub live behavior.</p>
                 </div>
                 <div className='market-scanner__source-controls'>
                     <label className='market-scanner__control'>
@@ -78,6 +80,8 @@ const NimbusAnalysisPanel: React.FC<NimbusAnalysisPanelProps> = ({ symbol, onSym
                     <strong>{tab.title}</strong><small>{tab.sub}</small>
                 </button>)}
             </div>
+
+            {kind === 'ou-paper' && <div className='market-scanner__source-body' role='tabpanel' aria-label='O/U paper test'><OUPaperLab key={symbol} symbol={symbol} /></div>}
 
             {kind === 'rf' && (
                 <div className='market-scanner__source-body' role='tabpanel' aria-label='RF analysis'>
@@ -117,7 +121,7 @@ const NimbusAnalysisPanel: React.FC<NimbusAnalysisPanelProps> = ({ symbol, onSym
                         <Stat label='EVEN RATE · 10 / 25 / 50' value={`${percent(metrics.evenOdd.evenRate10)} / ${percent(metrics.evenOdd.evenRate25)} / ${percent(metrics.evenOdd.evenRate50)}`} />
                         <Stat label='TICKS SINCE EVEN / ODD' value={`${metrics.evenOdd.ticksSinceEven} / ${metrics.evenOdd.ticksSinceOdd}`} />
                     </div>
-                    <p className='market-scanner__source-footnote'>The EO score uses the source’s 10/25/50 tick windows, weighted 45/35/20 with its alignment adjustment. The {eoThreshold} threshold is a reference control only. Scores and parity statistics describe this sample; they do not establish a next-tick advantage.</p>
+                    <p className='market-scanner__source-footnote'>The EO score uses the source’s 10/25/50 tick windows, weighted 45/35/20 with its alignment adjustment. The supplied EO file calculates hypothetical entries and outcomes but has no broker buy/order request. The {eoThreshold} threshold is reference-only; this view cannot trade.</p>
                 </div>
             )}
 
@@ -148,7 +152,7 @@ const NimbusAnalysisPanel: React.FC<NimbusAnalysisPanelProps> = ({ symbol, onSym
                         <Stat label='ROLLING TARGET RATE' value={percent(metrics.matchDiffer.rollingMatchRate)} note={`last ${metrics.matchDiffer.rollingWindow} ticks`} />
                         <Stat label='TICKS ANALYZED' value={metrics.matchDiffer.sampleCount.toLocaleString()} />
                     </div>
-                    <p className='market-scanner__source-footnote'>MD target-digit heatmap statistics from the supplied script. A threshold snapshot is a historical observation point, not a trade instruction; no MD bot or order execution is enabled here.</p>
+                    <p className='market-scanner__source-footnote'>MD target-digit heatmap statistics from the supplied script. The MD file contains no broker buy/order path or trade contract definition; threshold snapshots are analysis only, not entry instructions.</p>
                 </div>
             )}
         </section>
