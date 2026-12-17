@@ -901,8 +901,9 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
                 price: Number((100 + digit / 100).toFixed(2)),
             }));
         };
+        let pulseEpoch = 6000;
         const pulse = (symbol: string, digit: number) => {
-            const item = { t: 6000, price: Number((100 + digit / 100).toFixed(2)) };
+            const item = { t: pulseEpoch++, price: Number((100 + digit / 100).toFixed(2)) };
             mockTickBuffers[symbol] = [...(mockTickBuffers[symbol] || []), item];
             act(() => mockTickListener?.(symbol, item));
         };
@@ -946,6 +947,26 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             // Every leg carries the full stake, never a split of it.
             expect(calls.every(c => c.stake === calls[0].stake)).toBe(true);
             expect(calls.some(c => c.symbol === '1HZ50V')).toBe(false);
+
+            // The selection remains editable while scanning; a live change applies
+            // to the next basket, never to the five contracts already open.
+            const matchCountSelect = screen.getByLabelText('Number of Match digits');
+            expect(matchCountSelect).not.toBeDisabled();
+            fireEvent.change(matchCountSelect, { target: { value: '6' } });
+            expect(matchCountSelect).toHaveValue('6');
+
+            calls.forEach(call => {
+                act(() => call.onContractUpdate({ profit: 0 }, true));
+            });
+            pulse('1HZ100V', 4);
+            await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(11));
+            const nextBasket = mockExecuteLiveDerivTrade.mock.calls.slice(5).map(c => c[0]);
+            expect(nextBasket).toHaveLength(6);
+            expect(new Set(nextBasket.map(c => c.barrier)).size).toBe(6);
+            expect(nextBasket.every(c => c.contractType === 'DIGITMATCH')).toBe(true);
+            nextBasket.forEach(call => {
+                act(() => call.onContractUpdate({ profit: 0 }, true));
+            });
         }, 15000);
 
         it('stops scanning for a market whose window is not yet full', async () => {
@@ -972,8 +993,9 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
 
         // The scanner reacts to a live tick, so the newest digit is delivered
         // through the tick listener after the board has been seeded.
+        let pulseEpoch = 6000;
         const pulse = (symbol: string, digit: number) => {
-            const item = { t: 6000, price: Number((100 + digit / 100).toFixed(2)) };
+            const item = { t: pulseEpoch++, price: Number((100 + digit / 100).toFixed(2)) };
             mockTickBuffers[symbol] = [...(mockTickBuffers[symbol] || []), item];
             act(() => mockTickListener?.(symbol, item));
         };

@@ -81,6 +81,7 @@ const COUNT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const RISE_FALL_COUNT_OPTIONS = [2, 3, 4, 5, 6, 7, 8, 9, 10];
 // Bot 10 sets a counting window, not a run length, so it needs a different scale.
 const DIGIT_WINDOW_OPTIONS = [10, 20, 50, 100, 250, 500, 1000];
+const MATCH_DIGIT_COUNT_OPTIONS = [5, 6, 7];
 
 interface LiveMarketSnapshot {
     symbol: string;
@@ -93,10 +94,21 @@ const TradingRuleBox: React.FC<{
     bot: RiskManagerAIBotCard;
     entryCount: number;
     recoveryCount: number;
+    matchDigitCount: number;
     disabled: boolean;
     onChangeEntryCount: (n: number) => void;
     onChangeRecoveryCount: (n: number) => void;
-}> = ({ bot, entryCount, recoveryCount, disabled, onChangeEntryCount, onChangeRecoveryCount }) => {
+    onChangeMatchDigitCount: (n: number) => void;
+}> = ({
+    bot,
+    entryCount,
+    recoveryCount,
+    matchDigitCount,
+    disabled,
+    onChangeEntryCount,
+    onChangeRecoveryCount,
+    onChangeMatchDigitCount,
+}) => {
     const countOptions =
         bot.id === 'rise-fall-ai'
             ? RISE_FALL_COUNT_OPTIONS
@@ -168,14 +180,24 @@ const TradingRuleBox: React.FC<{
                     Rank this market's digits by how often they appear in the last{' '}
                     {renderCountSelect(entryCount, onChangeEntryCount, 'Counting window')} ticks, then trade{' '}
                     <span className='rm-ai-scanner__badge rm-ai-scanner__badge--green'>Matches</span> on the{' '}
-                    <span className='rm-ai-scanner__badge rm-ai-scanner__badge--amber'>five most frequent</span>.
+                    <select
+                        className='rm-ai-scanner__rule-select'
+                        value={matchDigitCount}
+                        aria-label='Number of Match digits'
+                        onChange={e => onChangeMatchDigitCount(Number(e.target.value) || 5)}
+                    >
+                        {MATCH_DIGIT_COUNT_OPTIONS.map(count => (
+                            <option key={count} value={count}>{count}</option>
+                        ))}
+                    </select>{' '}
+                    most frequent digits.
                 </p>
                 <p className='rm-ai-scanner__rule-note'>
-                    One contract per digit, all bought on the same tick, so a cycle risks five stakes and wins on
-                    whichever of those digits the price ends on. The ranking is recomputed on every cycle; the newest
-                    tick is not counted, because it is the tick the order is placed on. Equal counts are ranked by the
-                    lower digit first, so the same history always picks the same five. Digits are close to evenly
-                    distributed, so the five most frequent are not more likely to win than any other five.
+                    One contract per selected digit, each at your chosen stake. Changing this selector while scanning
+                    applies to the next batch; contracts already open are unchanged. The ranking is recomputed every
+                    cycle from the selected counting window and excludes the newest tick. Ties go to the lower digit.
+                    Selecting more digits raises the chance that at least one matches, but increases the total stake
+                    for each batch.
                 </p>
             </div>
         );
@@ -287,6 +309,7 @@ const AIBots = observer(() => {
     );
 
     const [entryCount, setEntryCount] = useState(5);
+    const [matchDigitCount, setMatchDigitCount] = useState(5);
     const [recoveryCount, setRecoveryCount] = useState(3);
     const [marketScope, setMarketScope] = useState<string>('ALL');
     const [stakeInput, setStakeInput] = useState('0.5');
@@ -346,6 +369,7 @@ const AIBots = observer(() => {
         selectedBotId: null as RiskManagerAIBotId | null,
         hasRecovery: false,
         entryCount: 5,
+        matchDigitCount: 5,
         recoveryCount: 3,
         marketScope: 'ALL',
         baseStake: 0.5,
@@ -362,6 +386,7 @@ const AIBots = observer(() => {
         selectedBotId,
         hasRecovery: Boolean(selectedBot?.hasRecovery),
         entryCount,
+        matchDigitCount,
         recoveryCount,
         marketScope,
         baseStake: Math.max(0.35, Number(stakeInput) || 0.5),
@@ -480,6 +505,7 @@ const AIBots = observer(() => {
                 entryCount: cfg.entryCount,
                 recoveryCount: cfg.recoveryCount,
                 inRecovery: inRecoveryRef.current,
+                matchDigitCount: cfg.matchDigitCount,
             });
 
             // Bot 09 judges each market on its own recent digits. When a market's
@@ -487,7 +513,7 @@ const AIBots = observer(() => {
             // every qualifying market is traded, the whole board is re-scanned to
             // collect them all rather than deciding from `sym` alone.
             const isSameDigitBot = cfg.selectedBotId === 'same-digit-differ';
-            // Bot 10 buys five Matches on ONE market. Bot 09 buys one contract on
+            // Bot 10 buys the selected five, six, or seven Matches on ONE market. Bot 09 buys one contract on
             // each qualifying market. Both reuse the parallel/aggregate settlement
             // path below, but they build their legs differently.
             const isTopDigitBot = cfg.selectedBotId === 'top-digit-matches';
@@ -1215,6 +1241,7 @@ const AIBots = observer(() => {
                 ...(selectedBot.id === 'same-digit-differ'
                     ? { entryCount, recoveryCount: entryCount, inRecovery: false }
                     : { entryCount, recoveryCount, inRecovery }),
+                matchDigitCount,
             });
             return {
                 symbol: m.symbol,
@@ -1223,7 +1250,7 @@ const AIBots = observer(() => {
                 evalResult,
             };
         });
-    }, [selectedBot, tickVersion, entryCount, recoveryCount, inRecovery]);
+    }, [selectedBot, tickVersion, entryCount, matchDigitCount, recoveryCount, inRecovery]);
 
     const signalsReadyCount = useMemo(
         () =>
@@ -1340,9 +1367,11 @@ const AIBots = observer(() => {
                             bot={selectedBot}
                             entryCount={entryCount}
                             recoveryCount={recoveryCount}
+                            matchDigitCount={matchDigitCount}
                             disabled={isRunning}
                             onChangeEntryCount={setEntryCount}
                             onChangeRecoveryCount={setRecoveryCount}
+                            onChangeMatchDigitCount={setMatchDigitCount}
                         />
 
                         <div className='rm-ai-scanner__field'>

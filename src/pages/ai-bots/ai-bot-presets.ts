@@ -117,6 +117,8 @@ export function evaluateAIScannerMarket(params: {
     entryCount: number;
     recoveryCount?: number;
     inRecovery?: boolean;
+    /** Number of distinct Match barriers Bot 10 should buy (5, 6, or 7). */
+    matchDigitCount?: number;
 }): AIScannerRowEvaluation {
     const { botId, rawTicks, pipSize } = params;
     const inRecovery = Boolean(params.inRecovery);
@@ -311,15 +313,16 @@ export function evaluateAIScannerMarket(params: {
     }
 
     if (botId === 'top-digit-matches') {
-        // Bot 10 ranks this market's own digits and buys Matches on the busiest
-        // five. `entryCount` is the count window, clamped to the same 10-1000 the
-        // engine uses, so the row and the order can never disagree about it.
+        // Bot 10 ranks this market's own digits and buys Matches on the selected
+        // top five, six, or seven. `entryCount` remains the independent history
+        // window, so the row and order use the same ranking and contract count.
         const window = Math.max(10, Math.min(1000, Math.round(Number(params.entryCount) || 1000)));
+        const matchDigitCount = Math.max(5, Math.min(7, Math.round(Number(params.matchDigitCount) || 5)));
         const signal = topDigitMatchesSignal({
             prices: rawTicks.map(tk => tk.price),
             pipSize,
             window,
-            legs: 5,
+            legs: matchDigitCount,
         });
         // The newest five digits stay on screen for context, as every other card
         // does; the ranking itself comes from the window.
@@ -340,8 +343,8 @@ export function evaluateAIScannerMarket(params: {
             matched: true,
             // No single contract: the order is the basket below.
             legs: signal.legs,
-            actionLabel: 'Trade Match ×5',
-            subLabel: `Top 5: ${digitsLabel}`,
+            actionLabel: `Trade Match ×${matchDigitCount}`,
+            subLabel: `Top ${matchDigitCount}: ${digitsLabel}`,
             recentDigits: tailDigits,
             checkedCount: signal.ranking.windowUsed,
             requiredCount: signal.ranking.windowRequested,
@@ -455,7 +458,8 @@ export function sameDigitSignal(
 
 /**
  * Bot 10 counts how often each digit has appeared in a market's recent history
- * and ranks them, most often first. It then buys Matches on the top five.
+ * and ranks them, most often first. It buys Matches on the selected top five,
+ * six, or seven digits.
  *
  * The count deliberately ends at the *previous* tick: the newest tick is the one
  * already on screen, so including it would compute the ranking from a tick the
@@ -516,7 +520,7 @@ export function topDigitMatchesSignal(params: {
     window: number;
     legs: number;
 }): { legs: { contractType: 'DIGITMATCH'; barrier: number }[]; ranking: DigitRanking } | null {
-    const legs = Math.max(2, Math.min(5, Math.round(Number(params.legs) || 5)));
+    const legs = Math.max(5, Math.min(7, Math.round(Number(params.legs) || 5)));
     const window = Math.max(10, Math.min(1000, Math.round(Number(params.window) || 1000)));
     const prices = Array.isArray(params.prices) ? params.prices : [];
     // One extra tick is needed: the newest tick is excluded from the count.
@@ -630,7 +634,7 @@ export const RISK_MANAGER_AI_BOTS: RiskManagerAIBotCard[] = [
         number: '10',
         title: 'Top 5 Digits → Matches',
         description:
-            'Ranks a market\'s digits by how often they appear, then buys Matches on the five most frequent.',
+            'Ranks a market\'s digits by recent frequency, then buys Matches on your choice of the top five, six, or seven.',
         accent: 'blue',
         // For this bot the entry count is the size of the counting window, not a
         // run length, so it defaults to the widest window the engine allows.
