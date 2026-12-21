@@ -49,19 +49,37 @@ const TAB_LABELS: Record<string, string> = {
     'id-market-scanner': 'Market Scanner',
 };
 
-const getDerivAccessToken = (client: any): string => {
+export const getDerivAccessToken = (client: any): string => {
+    const firstNonEmptyString = (...values: unknown[]): string =>
+        values.find((value): value is string => typeof value === 'string' && Boolean(value.trim()))?.trim() || '';
+
     try {
         const fromClient = client?.getToken?.();
-        if (typeof fromClient === 'string') return fromClient;
-        if (typeof fromClient?.token === 'string') return fromClient.token;
-        if (typeof fromClient?.access_token === 'string') return fromClient.access_token;
+        const clientToken = typeof fromClient === 'string'
+            ? fromClient
+            : firstNonEmptyString(fromClient?.token, fromClient?.access_token);
+        if (clientToken.trim()) return clientToken.trim();
+    } catch {
+        // A not-yet-hydrated client store must not hide an OAuth token below.
+    }
+
+    try {
         const authInfo = getAuthInfo() as { access_token?: string } | null;
-        if (authInfo?.access_token) return authInfo.access_token;
+        const oauthToken = firstNonEmptyString(authInfo?.access_token);
+        if (oauthToken) return oauthToken;
+    } catch {
+        // Fall through to the legacy token stores.
+    }
+
+    try {
         if (typeof window !== 'undefined') {
-            return window.localStorage.getItem('deriv_api_token') || window.localStorage.getItem('authToken') || '';
+            return firstNonEmptyString(
+                window.localStorage.getItem('deriv_api_token'),
+                window.localStorage.getItem('authToken')
+            );
         }
     } catch {
-        return '';
+        // Storage may be unavailable in a restricted browser context.
     }
     return '';
 };
