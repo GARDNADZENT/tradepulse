@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getAuthInfo } from '@/external/deriv-core';
 import { generateOAuthURL } from '@/components/shared';
 import { TAB_IDS } from '@/constants/bot-contents';
@@ -9,6 +9,7 @@ import {
     getTenantLogoSrc,
     setActiveTenantConfig,
     setGlobalEnabledTabs,
+    subscribeActiveTenantConfig,
     subscribeEnabledTabs,
 } from '@/services/site-config/site-runtime-config';
 import './admin-center.scss';
@@ -30,6 +31,16 @@ type MarkupReport = {
     total_payout_usd: number;
     breakdown: AppBreakdown[];
 };
+
+type ManagedSiteOption = {
+    id: string;
+    slug: string;
+    brand_name: string;
+    custom_domain: string;
+    status: string;
+};
+
+const GLOBAL_SETTINGS_TARGET = 'global';
 
 const TAB_LABELS: Record<string, string> = {
     'id-dbot-dashboard': 'Dashboard',
@@ -138,6 +149,10 @@ const AdminCenter: React.FC = () => {
     const [rangeDays, setRangeDays] = useState(30);
     const [report, setReport] = useState<MarkupReport | null>(null);
     const [enabledTabs, setEnabledTabs] = useState<string[]>(getEffectiveEnabledTabs);
+    const confirmedTabsRef = useRef<string[]>(getEffectiveEnabledTabs());
+    const targetManuallySelectedRef = useRef(false);
+    const [managedSites, setManagedSites] = useState<ManagedSiteOption[]>([]);
+    const [selectedSiteId, setSelectedSiteId] = useState<string>(() => getActiveTenantConfig()?.id || GLOBAL_SETTINGS_TARGET);
     const [settingsStatus, setSettingsStatus] = useState<'loading' | 'ready' | 'saving' | 'error' | 'unavailable'>('loading');
     const [settingsMessage, setSettingsMessage] = useState('Verifying your Deriv account…');
     const [settingsSaveError, setSettingsSaveError] = useState('');
@@ -146,6 +161,9 @@ const AdminCenter: React.FC = () => {
     const [reportUpdatedAt, setReportUpdatedAt] = useState<Date | null>(null);
 
     useEffect(() => subscribeEnabledTabs(setEnabledTabs), []);
+    useEffect(() => subscribeActiveTenantConfig(config => {
+        if (config && !targetManuallySelectedRef.current) setSelectedSiteId(config.id);
+    }), []);
 
     const adminRequest = useCallback(async (body: Record<string, unknown>) => {
         const token = getDerivAccessToken(client);
@@ -174,14 +192,30 @@ const AdminCenter: React.FC = () => {
             }
         }
         try {
-            const payload = await adminRequest({ action: 'get', site_id: getActiveTenantConfig()?.id });
+            const sitePayload = await adminRequest({ action: 'list_sites' });
+            const sites = Array.isArray(sitePayload.sites) ? sitePayload.sites as ManagedSiteOption[] : [];
+            setManagedSites(sites);
+            const activeSiteId = getActiveTenantConfig()?.id;
+            const selectedExists = selectedSiteId === GLOBAL_SETTINGS_TARGET || sites.some(site => site.id === selectedSiteId);
+            const targetId = selectedExists
+                ? selectedSiteId
+                : activeSiteId && sites.some(site => site.id === activeSiteId)
+                    ? activeSiteId
+                    : GLOBAL_SETTINGS_TARGET;
+            if (targetId !== selectedSiteId) setSelectedSiteId(targetId);
+
+            const payload = await adminRequest({
+                action: 'get',
+                site_id: targetId === GLOBAL_SETTINGS_TARGET ? null : targetId,
+            });
             const tabs = Array.isArray(payload.enabled_tabs) && payload.enabled_tabs.length
                 ? payload.enabled_tabs as string[]
                 : TAB_IDS;
             setEnabledTabs(tabs);
+            confirmedTabsRef.current = tabs;
             const tenantConfig = getActiveTenantConfig();
-            if (tenantConfig) setActiveTenantConfig({ ...tenantConfig, enabled_tabs: tabs });
-            else setGlobalEnabledTabs(tabs);
+            if (tenantConfig?.id === targetId) setActiveTenantConfig({ ...tenantConfig, enabled_tabs: tabs });
+            else if (targetId === GLOBAL_SETTINGS_TARGET) setGlobalEnabledTabs(tabs);
             setSettingsStatus('ready');
             setSettingsSaveError('');
             setSettingsMessage(`Owner access verified for ${payload.loginid || loginid}.`);
@@ -190,7 +224,7 @@ const AdminCenter: React.FC = () => {
             setSettingsStatus(/sign in/i.test(message) ? 'unavailable' : 'error');
             setSettingsMessage(message);
         }
-    }, [adminRequest, loginid]);
+    }, [adminRequest, client, loginid, selectedSiteId]);
 
     const loadMarkupReport = useCallback(async () => {
         if (settingsStatus !== 'ready') {
@@ -239,19 +273,22 @@ const AdminCenter: React.FC = () => {
         setSettingsStatus('saving');
         setSettingsSaveError('');
         try {
-            const payload = await adminRequest({ action: 'save', enabled_tabs: tabsToSave, site_id: getActiveTenantConfig()?.id });
+            const targetId = selectedSiteId === GLOBAL_SETTINGS_TARGET ? null : selectedSiteId;
+            const payload = await adminRequest({ action: 'save', enabled_tabs: tabsToSave, site_id: targetId });
             const tabs = Array.isArray(payload.enabled_tabs) ? payload.enabled_tabs as string[] : tabsToSave;
             setEnabledTabs(tabs);
+            confirmedTabsRef.current = tabs;
             const tenantConfig = getActiveTenantConfig();
-            if (tenantConfig) setActiveTenantConfig({ ...tenantConfig, enabled_tabs: tabs });
-            else setGlobalEnabledTabs(tabs);
+            if (tenantConfig?.id === targetId) setActiveTenantConfig({ ...tenantConfig, enabled_tabs: tabs });
+            else if (!targetId) setGlobalEnabledTabs(tabs);
             setSettingsStatus('ready');
             setSettingsSaveError('');
-            setSettingsMessage('Navigation saved. This session updated; other sessions apply it after refresh.');
+            const targetName = managedSites.find(site => site.id === targetId)?.brand_name || 'global platform';
+            setSettingsMessage(`Navigation saved for ${targetName}. The selected site uses these settings after refresh.`);
         } catch (error) {
             // Keep the owner area available, restore the last confirmed state,
             // and show the storage failure instead of pretending the toggle saved.
-            setEnabledTabs(getEffectiveEnabledTabs());
+            setEnabledTabs(confirmedTabsRef.current);
             setSettingsStatus('ready');
             setSettingsSaveError(error instanceof Error ? error.message : 'Navigation could not be saved.');
             setSettingsMessage('The last navigation change was not saved.');
@@ -278,7 +315,6 @@ const AdminCenter: React.FC = () => {
     ];
 
     const audienceRows = appBreakdown.length ? appBreakdown : [];
-    const activeSite = getActiveTenantConfig();
     const heading = section === 'overview' ? 'Admin overview' : nav.find(item => item.id === section)?.label;
 
     const startDerivLogin = async () => {
@@ -385,9 +421,27 @@ const AdminCenter: React.FC = () => {
                     <div className='tp-admin__panel tp-admin__tabs-panel'>
                         <div className='tp-admin__panel-heading tp-admin__tabs-heading'>
                             <div><h2>Site navigation</h2><p>Choose which built-in features visitors can see. Changes save automatically.</p></div>
-                            <div className='tp-admin__site-target' aria-label='Settings target'>
+                            <div className='tp-admin__site-target'>
                                 <span aria-hidden='true'>◎</span>
-                                <span><strong>{activeSite?.brand_name || 'Primary TradePulse site'}</strong><small>{activeSite?.slug || 'Global navigation settings'}</small></span>
+                                <label>
+                                    <small>Control this site</small>
+                                    <select
+                                        aria-label='Select site to control'
+                                        value={selectedSiteId}
+                                        disabled={settingsStatus !== 'ready'}
+                                        onChange={event => {
+                                            targetManuallySelectedRef.current = true;
+                                            setSelectedSiteId(event.target.value);
+                                        }}
+                                    >
+                                        <option value={GLOBAL_SETTINGS_TARGET}>Primary platform · global defaults</option>
+                                        {managedSites.map(site => (
+                                            <option key={site.id} value={site.id}>
+                                                {site.brand_name} · {site.custom_domain || `${site.slug}.vercel.app`}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
                             </div>
                         </div>
                         <div className='tp-admin__tab-summary'>

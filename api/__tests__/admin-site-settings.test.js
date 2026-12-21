@@ -99,6 +99,30 @@ describe('admin-site-settings Deriv owner verification', () => {
         expect(response.body.error).toMatch(/Application insights.*application_read/i);
     });
 
+    it('lists active managed sites for the site selector after verifying the owner', async () => {
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce(jsonResponse(200, { data: [{ account_id: 'CR1234567' }] }))
+            .mockResolvedValueOnce(jsonResponse(200, [{
+                id: 'c7a71caa-7bc2-4b01-a2fe-9c50e168410a',
+                slug: 'tradepulse-lovat',
+                brand_name: 'TradePulse Lovat',
+                custom_domain: null,
+                status: 'active',
+            }]));
+        const response = makeResponse();
+        await handler(makeRequest({ action: 'list_sites' }), response);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.body.sites).toEqual([{
+            id: 'c7a71caa-7bc2-4b01-a2fe-9c50e168410a',
+            slug: 'tradepulse-lovat',
+            brand_name: 'TradePulse Lovat',
+            custom_domain: '',
+            status: 'active',
+        }]);
+        expect(global.fetch.mock.calls[1][0]).toContain('/rest/v1/managed_sites?select=id,slug,brand_name,custom_domain,status');
+    });
+
     it('writes site-tab changes to the same Supabase project used by the public site runtime', async () => {
         process.env.SUPABASE_URL = 'https://runtime-project.supabase.co';
         process.env.SUPABASE_SECRET_KEY = 'runtime-project-secret';
