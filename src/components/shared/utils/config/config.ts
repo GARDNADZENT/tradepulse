@@ -203,10 +203,20 @@ const cacheReferral = (referral: ResolvedReferral): void => {
  * @param prompt - Optional prompt parameter ('registration' for sign-up flow)
  * @returns Promise with the OAuth URL string
  */
-export const generateOAuthURL = async (prompt?: string): Promise<string> => {
+export const generateOAuthURL = async (prompt?: string, isAdminOAuthFlow = false): Promise<string> => {
     try {
         if (prompt === 'registration') {
             return getTenantReferralLink();
+        }
+        // Set the flow intent explicitly for every login attempt. This clears a
+        // stale admin marker before ordinary sign-ins, which would otherwise
+        // accidentally request application_read after an abandoned admin login.
+        if (typeof window !== 'undefined') {
+            if (isAdminOAuthFlow) {
+                window.sessionStorage.setItem(ADMIN_OAUTH_RETURN_KEY, '1');
+            } else {
+                window.sessionStorage.removeItem(ADMIN_OAUTH_RETURN_KEY);
+            }
         }
         const activeTenant = getActiveTenantConfig();
         const hasCustomTenantAppId = Boolean(
@@ -228,7 +238,7 @@ export const generateOAuthURL = async (prompt?: string): Promise<string> => {
                     const relayUrl = new URL('/callback', hubOrigin);
                     relayUrl.searchParams.set('tp_relay_start', '1');
                     relayUrl.searchParams.set('return_to', window.location.origin);
-                    if (window.sessionStorage.getItem(ADMIN_OAUTH_RETURN_KEY) === '1') {
+                    if (isAdminOAuthFlow) {
                         relayUrl.searchParams.set('tp_admin_return', '1');
                     }
                     if (activeTenant?.slug) {
@@ -244,9 +254,6 @@ export const generateOAuthURL = async (prompt?: string): Promise<string> => {
         const redirectUri = hasCustomTenantAppId ? window.location.origin : registeredRedirectUri;
         const clientId = getAppId();
         if (!clientId) return '';
-        const isAdminOAuthFlow = typeof window !== 'undefined'
-            && window.sessionStorage.getItem(ADMIN_OAUTH_RETURN_KEY) === '1';
-
         // Keep ordinary TradePulse sign-ins on the trade scope. Request the
         // reporting scope only for the explicit owner-admin sign-in flow.
         const config: AuthConfig = {

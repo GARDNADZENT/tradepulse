@@ -223,7 +223,7 @@ const AdminCenter: React.FC = () => {
         try {
             window.sessionStorage.removeItem(ADMIN_OAUTH_ERROR_KEY);
             window.sessionStorage.setItem(ADMIN_OAUTH_RETURN_KEY, '1');
-            const oauthUrl = await generateOAuthURL();
+            const oauthUrl = await generateOAuthURL(undefined, true);
             if (oauthUrl) {
                 window.location.assign(oauthUrl);
                 return;
