@@ -6,6 +6,7 @@ import { DERIV_CREATE_ACCOUNT_URL } from '@/constants/social-links';
 import { recordTenantRealBuyEvent } from '../site-commission-tracker';
 import {
     getActiveTenantConfig,
+    getEffectiveEnabledTabs,
     getTenantBrandName,
     getTenantDerivAppId,
     getTenantReferralLink,
@@ -13,6 +14,8 @@ import {
     initializeTenantRuntime,
     isMasterUntenantedHost,
     setActiveTenantConfig,
+    setGlobalEnabledTabs,
+    subscribeEnabledTabs,
     TenantSiteConfig,
 } from '../site-runtime-config';
 
@@ -48,6 +51,7 @@ describe('Multi-Tenant Site Runtime Config, OAuth Relay & Commission Filter', ()
     afterEach(() => {
         act(() => {
             setActiveTenantConfig(null);
+            setGlobalEnabledTabs(null);
         });
         localStorage.clear();
         sessionStorage.clear();
@@ -86,6 +90,16 @@ describe('Multi-Tenant Site Runtime Config, OAuth Relay & Commission Filter', ()
         expect(tabStyle).not.toBeNull();
         expect(tabStyle?.textContent).toContain('#id-copy-trading');
         expect(tabStyle?.textContent).not.toContain('#id-dbot-dashboard');
+    });
+
+    it('publishes global tab visibility changes to the main app', () => {
+        const listener = jest.fn();
+        const unsubscribe = subscribeEnabledTabs(listener);
+        setGlobalEnabledTabs(['id-dbot-dashboard', 'id-ai-bots']);
+
+        expect(getEffectiveEnabledTabs()).toEqual(['id-dbot-dashboard', 'id-ai-bots']);
+        expect(listener).toHaveBeenCalledWith(['id-dbot-dashboard', 'id-ai-bots']);
+        unsubscribe();
     });
 
     it('respects disabling TickPulse and DTrader on the flagship site', () => {

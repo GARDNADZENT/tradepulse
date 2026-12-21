@@ -142,7 +142,7 @@ const OAuthCallback = () => {
                 const authInfo = await handleOAuthCallback(window.location.href, {
                     clientId,
                     redirectUri,
-                    scopes: 'trade',
+                    scopes: 'trade application_read',
                 });
 
                 // If initiated by a verified tenant site via Central OAuth Relay,

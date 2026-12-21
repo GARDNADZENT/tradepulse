@@ -1,0 +1,313 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { getAuthInfo } from '@/external/deriv-core';
+import { generateOAuthURL } from '@/components/shared';
+import { TAB_IDS } from '@/constants/bot-contents';
+import { useStore } from '@/hooks/useStore';
+import {
+    getActiveTenantConfig,
+    getEffectiveEnabledTabs,
+    getTenantLogoSrc,
+    setActiveTenantConfig,
+    setGlobalEnabledTabs,
+    subscribeEnabledTabs,
+} from '@/services/site-config/site-runtime-config';
+import './admin-center.scss';
+
+type AppBreakdown = {
+    app_id: string;
+    app_markup_usd: number;
+    contract_count: number;
+    client_count: number;
+    volume_usd: number;
+    payout_usd: number;
+};
+
+type MarkupReport = {
+    total_app_markup_usd: number;
+    total_contract_count: number;
+    total_client_count: number;
+    total_volume_usd: number;
+    total_payout_usd: number;
+    breakdown: AppBreakdown[];
+};
+
+const TAB_LABELS: Record<string, string> = {
+    'id-dbot-dashboard': 'Dashboard',
+    'id-bot-builder': 'Bot Builder',
+    'id-ai-developer': 'AI Developer',
+    'id-trading-bots': 'Free Bots',
+    'id-dtrader': 'DTrader',
+    'id-ai-bots': 'AI Bots',
+    'id-auto-trades': 'Auto Trades',
+    'id-tick-pulse': 'TickPulse',
+    'id-trading-view': 'TradingView',
+    'id-copy-trading': 'Copy Trading',
+    'id-calculator': 'Calculator',
+    'id-analysis-tool': 'Analysis Tool',
+    'id-digits-analysis': 'Digits Analysis',
+    'id-tradepulse': 'TradePulse',
+    'id-market-scanner': 'Market Scanner',
+};
+
+const getDerivAccessToken = (client: any): string => {
+    try {
+        const fromClient = client?.getToken?.();
+        if (typeof fromClient === 'string') return fromClient;
+        if (typeof fromClient?.token === 'string') return fromClient.token;
+        if (typeof fromClient?.access_token === 'string') return fromClient.access_token;
+        const authInfo = getAuthInfo() as { access_token?: string } | null;
+        if (authInfo?.access_token) return authInfo.access_token;
+        if (typeof window !== 'undefined') {
+            return window.localStorage.getItem('deriv_api_token') || window.localStorage.getItem('authToken') || '';
+        }
+    } catch {
+        return '';
+    }
+    return '';
+};
+
+const dateOnly = (date: Date) => date.toISOString().slice(0, 10);
+const money = (amount: number, currency = 'USD') =>
+    new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
+
+const AdminCenter: React.FC = () => {
+    const store = useStore();
+    const client = store?.client;
+    const loginid = String(client?.loginid || '');
+    const isDemo = Boolean(client?.is_virtual || loginid.startsWith('VRTC'));
+    const hasCredentials = Boolean(getDerivAccessToken(client));
+    const [section, setSection] = useState<'overview' | 'audience' | 'commissions' | 'tabs'>('overview');
+    const [rangeDays, setRangeDays] = useState(30);
+    const [report, setReport] = useState<MarkupReport | null>(null);
+    const [enabledTabs, setEnabledTabs] = useState<string[]>(getEffectiveEnabledTabs);
+    const [settingsStatus, setSettingsStatus] = useState<'loading' | 'ready' | 'saving' | 'error' | 'unavailable'>('loading');
+    const [settingsMessage, setSettingsMessage] = useState('Verifying your Deriv account…');
+    const [reportStatus, setReportStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+    const [reportMessage, setReportMessage] = useState('');
+    const [reportUpdatedAt, setReportUpdatedAt] = useState<Date | null>(null);
+
+    useEffect(() => subscribeEnabledTabs(setEnabledTabs), []);
+
+    const adminRequest = useCallback(async (body: Record<string, unknown>) => {
+        const token = getDerivAccessToken(client);
+        if (!token) throw new Error('Sign in to Deriv on TradePulse to verify owner access.');
+        const response = await fetch('/api/admin-site-settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify(body),
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload?.error || 'The admin request was not accepted.');
+        return payload;
+    }, [client]);
+
+    const fetchSettings = useCallback(async () => {
+        setSettingsStatus('loading');
+        try {
+            const payload = await adminRequest({ action: 'get', site_id: getActiveTenantConfig()?.id });
+            const tabs = Array.isArray(payload.enabled_tabs) && payload.enabled_tabs.length
+                ? payload.enabled_tabs as string[]
+                : TAB_IDS;
+            setEnabledTabs(tabs);
+            const tenantConfig = getActiveTenantConfig();
+            if (tenantConfig) setActiveTenantConfig({ ...tenantConfig, enabled_tabs: tabs });
+            else setGlobalEnabledTabs(tabs);
+            setSettingsStatus('ready');
+            setSettingsMessage(`Owner access verified for ${payload.loginid || loginid}.`);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Admin access could not be verified.';
+            setSettingsStatus(/sign in/i.test(message) ? 'unavailable' : 'error');
+            setSettingsMessage(message);
+        }
+    }, [adminRequest, loginid]);
+
+    const loadMarkupReport = useCallback(async () => {
+        if (settingsStatus !== 'ready') {
+            if (settingsStatus === 'error' || settingsStatus === 'unavailable') {
+                setReportStatus('error');
+                setReportMessage('Verify owner access before requesting commission data.');
+            }
+            return;
+        }
+        if (!loginid || isDemo) {
+            setReportStatus('error');
+            setReportMessage('Connect your real Deriv account to read app markup reports. Demo accounts are not included.');
+            return;
+        }
+        setReportStatus('loading');
+        setReportMessage('');
+        const dateTo = dateOnly(new Date());
+        const from = new Date();
+        from.setUTCDate(from.getUTCDate() - rangeDays + 1);
+        try {
+            const payload = await adminRequest({ action: 'report', date_from: dateOnly(from), date_to: dateTo });
+            if (!payload.data) throw new Error('Deriv returned an empty markup report.');
+            setReport(payload.data as MarkupReport);
+            setReportUpdatedAt(new Date());
+            setReportStatus('ready');
+        } catch (error) {
+            setReport(null);
+            setReportStatus('error');
+            setReportMessage(error instanceof Error ? error.message : 'Deriv markup reports could not be loaded.');
+        }
+    }, [adminRequest, isDemo, loginid, rangeDays, settingsStatus]);
+
+    useEffect(() => { void fetchSettings(); }, [fetchSettings]);
+    useEffect(() => { void loadMarkupReport(); }, [loadMarkupReport]);
+
+    const appBreakdown = useMemo(() => report?.breakdown || [], [report]);
+    const totalMarkup = Number(report?.total_app_markup_usd || 0);
+    const activeTraders = Number(report?.total_client_count || 0);
+    const totalContracts = Number(report?.total_contract_count || 0);
+
+    const saveTabs = async (tabsToSave: string[] = enabledTabs) => {
+        if (!tabsToSave.length) {
+            setSettingsStatus('error');
+            setSettingsMessage('Keep at least one site tab enabled.');
+            return;
+        }
+        setSettingsStatus('saving');
+        try {
+            const payload = await adminRequest({ action: 'save', enabled_tabs: tabsToSave, site_id: getActiveTenantConfig()?.id });
+            const tabs = Array.isArray(payload.enabled_tabs) ? payload.enabled_tabs as string[] : tabsToSave;
+            setEnabledTabs(tabs);
+            const tenantConfig = getActiveTenantConfig();
+            if (tenantConfig) setActiveTenantConfig({ ...tenantConfig, enabled_tabs: tabs });
+            else setGlobalEnabledTabs(tabs);
+            setSettingsStatus('ready');
+            setSettingsMessage('Navigation saved. This session updated; other open sessions update after refresh.');
+        } catch (error) {
+            setSettingsStatus('error');
+            setSettingsMessage(error instanceof Error ? error.message : 'Tab changes could not be saved.');
+        }
+    };
+
+    const toggleTab = (tabId: string) => {
+        const nextTabs = enabledTabs.includes(tabId)
+            ? enabledTabs.filter(id => id !== tabId)
+            : [...enabledTabs, tabId];
+        if (!nextTabs.length) {
+            setSettingsStatus('error');
+            setSettingsMessage('Keep at least one site tab enabled.');
+            return;
+        }
+        setEnabledTabs(nextTabs);
+        void saveTabs(nextTabs);
+    };
+
+    const nav: Array<{ id: typeof section; label: string; icon: string }> = [
+        { id: 'overview', label: 'Overview', icon: '◫' },
+        { id: 'audience', label: 'Audience', icon: '♙' },
+        { id: 'commissions', label: 'Commissions', icon: '◈' },
+        { id: 'tabs', label: 'Site tabs', icon: '☷' },
+    ];
+
+    const audienceRows = appBreakdown.length ? appBreakdown : [];
+    const heading = section === 'overview' ? 'Admin overview' : nav.find(item => item.id === section)?.label;
+
+    return (
+        <div className='tp-admin'>
+            <aside className='tp-admin__sidebar'>
+                <a className='tp-admin__brand' href='/' aria-label='Return to TradePulse'>
+                    <img src={getTenantLogoSrc()} alt='TradersPulse' />
+                    <span>ADMIN</span>
+                </a>
+                <nav aria-label='Admin navigation'>
+                    {nav.map(item => (
+                        <button key={item.id} type='button' className={section === item.id ? 'tp-admin__nav-item tp-admin__nav-item--active' : 'tp-admin__nav-item'} onClick={() => setSection(item.id)}>
+                            <span aria-hidden='true'>{item.icon}</span>{item.label}
+                        </button>
+                    ))}
+                </nav>
+                <div className='tp-admin__sidebar-footer'>Same TradePulse deployment<br />Owner tools</div>
+            </aside>
+
+            <main className='tp-admin__main'>
+                <header className='tp-admin__header'>
+                    <div>
+                        <p className='tp-admin__eyebrow'>TRADERS PULSE · SITE CONTROL</p>
+                        <h1>{heading}</h1>
+                        <p className='tp-admin__subtitle'>Deriv-reported markup and site controls for your TradePulse account.</p>
+                    </div>
+                    <div className='tp-admin__account'>
+                        <span className={`tp-admin__status ${settingsStatus === 'ready' ? 'tp-admin__status--connected' : ''}`}><i />{settingsStatus === 'ready' ? 'OWNER VERIFIED' : 'DERIV ACCOUNT'}</span>
+                        <span className='tp-admin__loginid'>{loginid || 'Not signed in'}</span>
+                        {!hasCredentials && <button type='button' className='tp-admin__login-button' onClick={async () => {
+                            const oauthUrl = await generateOAuthURL();
+                            if (oauthUrl) window.location.assign(oauthUrl);
+                        }}>Sign in with Deriv</button>}
+                    </div>
+                </header>
+
+                <div className='tp-admin__toolbar'>
+                    <div className='tp-admin__range' aria-label='Commission report date range'>
+                        {[7, 30, 90].map(days => <button key={days} type='button' className={rangeDays === days ? 'is-active' : ''} onClick={() => setRangeDays(days)}>{days} days</button>)}
+                    </div>
+                    <button type='button' className='tp-admin__refresh' onClick={() => { void loadMarkupReport(); void fetchSettings(); }}>↻ <span>Refresh from Deriv</span></button>
+                </div>
+
+                {(reportStatus === 'error' || settingsStatus === 'error' || settingsStatus === 'unavailable') && (
+                    <div className='tp-admin__notice' role='status'>
+                        <strong>{reportStatus === 'error' ? 'Commission report unavailable' : 'Admin setup / access'}</strong>
+                        <span>{reportStatus === 'error' ? reportMessage : settingsMessage}</span>
+                    </div>
+                )}
+
+                {section === 'overview' && <>
+                    <section className='tp-admin__metrics' aria-label='Deriv commission summary'>
+                        <article className='tp-admin__metric'><span>Requested markup target</span><strong>2.5%</strong><small>Current trade code does not attach this rate; Deriv report is authoritative</small></article>
+                        <article className='tp-admin__metric'><span>Markup reported by Deriv</span><strong>{reportStatus === 'loading' ? 'Loading…' : reportStatus === 'ready' ? money(totalMarkup) : '—'}</strong><small>USD · selected date range</small></article>
+                        <article className='tp-admin__metric'><span>Active traders</span><strong>{reportStatus === 'loading' ? '…' : reportStatus === 'ready' ? activeTraders.toLocaleString() : '—'}</strong><small>Distinct client accounts in Deriv report</small></article>
+                        <article className='tp-admin__metric'><span>Contracts</span><strong>{reportStatus === 'loading' ? '…' : reportStatus === 'ready' ? totalContracts.toLocaleString() : '—'}</strong><small>Count returned by Deriv</small></article>
+                    </section>
+                    <section className='tp-admin__panel'>
+                        <div className='tp-admin__panel-heading'><div><h2>Registered app activity</h2><p>Deriv aggregate markup, distinct clients and contract counts by application · latest hour may be omitted</p></div><span className='tp-admin__live-label'>DERIV REPORT</span></div>
+                        <AppTable apps={appBreakdown} loading={reportStatus === 'loading'} emptyMessage={reportStatus === 'error' ? reportMessage : 'No application activity was returned for this period.'} />
+                    </section>
+                </>}
+
+                {section === 'audience' && <section className='tp-admin__panel'>
+                    <div className='tp-admin__panel-heading'><div><h2>Traders using your app</h2><p>Deriv currently provides distinct-client counts by registered application, not individual client identities.</p></div></div>
+                    <div className='tp-admin__audience-total'><strong>{reportStatus === 'loading' ? '…' : reportStatus === 'ready' ? activeTraders.toLocaleString() : '—'}</strong><span>distinct client accounts · selected period</span></div>
+                    <AppTable apps={audienceRows} loading={reportStatus === 'loading'} emptyMessage={reportStatus === 'error' ? reportMessage : 'No client activity was returned for this period.'} />
+                </section>}
+
+                {section === 'commissions' && <section className='tp-admin__panel'>
+                    <div className='tp-admin__panel-heading'><div><h2>Markup report</h2><p>Actual aggregates from Deriv—not commission estimated from stakes or trades.</p></div></div>
+                    <div className='tp-admin__commission-total'><span>Total app markup (USD)</span><strong>{reportStatus === 'loading' ? 'Loading…' : reportStatus === 'ready' ? money(totalMarkup) : '—'}</strong></div>
+                    <AppTable apps={appBreakdown} loading={reportStatus === 'loading'} emptyMessage={reportStatus === 'error' ? reportMessage : 'No markup activity was returned for this period.'} showMarkup />
+                </section>}
+
+                {section === 'tabs' && <section className='tp-admin__tabs-layout'>
+                    <div className='tp-admin__panel tp-admin__tabs-panel'>
+                        <div className='tp-admin__panel-heading'><div><h2>Site navigation</h2><p>Switches save immediately. They show or hide built-in TradePulse tabs for every visitor.</p></div></div>
+                        <div className='tp-admin__tab-list'>
+                            {TAB_IDS.map(tabId => <label className='tp-admin__tab-row' key={tabId}>
+                                <span><strong>{TAB_LABELS[tabId] || tabId}</strong><small>{tabId}</small></span>
+                                <input type='checkbox' checked={enabledTabs.includes(tabId)} disabled={settingsStatus !== 'ready'} onChange={() => toggleTab(tabId)} aria-label={`Show ${TAB_LABELS[tabId] || tabId}`} />
+                            </label>)}
+                        </div>
+                        <div className='tp-admin__save-row'><span>{settingsStatus === 'saving' ? 'Saving navigation…' : settingsMessage}</span></div>
+                    </div>
+                    <aside className='tp-admin__help-panel'><strong>Adding a new tab</strong><p>This control manages existing TradePulse features only. Build and deploy a new feature in the main site before exposing it here.</p><strong>Changes take effect</strong><p>This browser updates immediately after save. Other open sessions apply the saved navigation after they refresh.</p></aside>
+                </section>}
+
+                <footer className='tp-admin__footer'><span>{settingsMessage}</span><span>{reportUpdatedAt ? `Report refreshed ${reportUpdatedAt.toLocaleTimeString()}` : 'Reports use Deriv application markup data'}</span></footer>
+            </main>
+        </div>
+    );
+};
+
+const AppTable: React.FC<{ apps: AppBreakdown[]; loading: boolean; emptyMessage: string; showMarkup?: boolean }> = ({ apps, loading, emptyMessage, showMarkup = false }) => (
+    <div className='tp-admin__table-wrap'>
+        <table><thead><tr><th>Application ID</th><th>Distinct traders</th><th>Contracts</th>{showMarkup && <th>Markup (USD)</th>}</tr></thead>
+            <tbody>{apps.map(app => <tr key={app.app_id}>
+                <td className='tp-admin__mono'>{app.app_id}</td><td>{Number(app.client_count || 0).toLocaleString()}</td><td>{Number(app.contract_count || 0).toLocaleString()}</td>
+                {showMarkup && <td className='tp-admin__amount'>{money(Number(app.app_markup_usd || 0))}</td>}
+            </tr>)}</tbody>
+        </table>
+        {!apps.length && <div className='tp-admin__empty'>{loading ? 'Loading Deriv markup data…' : emptyMessage}</div>}
+    </div>
+);
+
+export default AdminCenter;

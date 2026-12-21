@@ -60,6 +60,8 @@ const router = createBrowserRouter(
         >
             {/* All child routes will be passed as children to Layout */}
             <Route index element={<AppRoot />} />
+            {/* Owner-only tools run inside the same TradePulse app and deployment. */}
+            <Route path='admin' element={<AppRoot />} />
             {/* App Builder embeds the template at /preview — render the same app shell */}
             <Route path='preview' element={<AppRoot />} />
             {/* OAuth callback handler — Deriv redirects here after authentication */}
