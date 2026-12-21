@@ -67,6 +67,7 @@ const getDerivAccessToken = (client: any): string => {
 };
 
 const ADMIN_OAUTH_RETURN_KEY = 'tp_admin_return_after_oauth';
+const ADMIN_OAUTH_ERROR_KEY = 'tp_admin_oauth_error';
 
 const dateOnly = (date: Date) => date.toISOString().slice(0, 10);
 const money = (amount: number, currency = 'USD') =>
@@ -104,6 +105,17 @@ const AdminCenter: React.FC = () => {
 
     const fetchSettings = useCallback(async () => {
         setSettingsStatus('loading');
+        if (!getDerivAccessToken(client)) {
+            const oauthErrorCode = window.sessionStorage.getItem(ADMIN_OAUTH_ERROR_KEY);
+            if (oauthErrorCode) {
+                window.sessionStorage.removeItem(ADMIN_OAUTH_ERROR_KEY);
+                setSettingsStatus('unavailable');
+                setSettingsMessage(oauthErrorCode === 'scope'
+                    ? 'Deriv rejected the reporting permission. In the Deriv Developer Dashboard, enable application_read for the TradePulse OAuth app, then try again.'
+                    : 'Deriv sign-in did not complete. Try signing in again with your owner account.');
+                return;
+            }
+        }
         try {
             const payload = await adminRequest({ action: 'get', site_id: getActiveTenantConfig()?.id });
             const tabs = Array.isArray(payload.enabled_tabs) && payload.enabled_tabs.length
@@ -209,6 +221,7 @@ const AdminCenter: React.FC = () => {
 
     const startDerivLogin = async () => {
         try {
+            window.sessionStorage.removeItem(ADMIN_OAUTH_ERROR_KEY);
             window.sessionStorage.setItem(ADMIN_OAUTH_RETURN_KEY, '1');
             const oauthUrl = await generateOAuthURL();
             if (oauthUrl) {

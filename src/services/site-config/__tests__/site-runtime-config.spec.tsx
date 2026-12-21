@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
 import SiteRuntimeGate from '@/components/site-runtime-gate/SiteRuntimeGate';
-import { generateOAuthURL } from '@/components/shared/utils/config/config';
+import { generateOAuthURL, getTradePulseOAuthScopes } from '@/components/shared/utils/config/config';
 import { DERIV_CREATE_ACCOUNT_URL } from '@/constants/social-links';
 import { recordTenantRealBuyEvent } from '../site-commission-tracker';
 import {
@@ -115,6 +115,11 @@ describe('Multi-Tenant Site Runtime Config, OAuth Relay & Commission Filter', ()
         expect(oauthUrl).toContain('https://tradepulse-lovat.vercel.app/callback?');
         expect(oauthUrl).toContain('tp_relay_start=1');
         expect(oauthUrl).toContain('tenant_slug=apex-quant');
+    });
+
+    it('requests application_read only for admin OAuth, leaving normal TradePulse login unchanged', () => {
+        expect(getTradePulseOAuthScopes(false)).toBe('trade');
+        expect(getTradePulseOAuthScopes(true)).toBe('trade application_read');
     });
 
     it('preserves the admin return target through the central OAuth relay', async () => {
