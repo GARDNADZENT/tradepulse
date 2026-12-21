@@ -49,6 +49,42 @@ const TAB_LABELS: Record<string, string> = {
     'id-market-scanner': 'Market Scanner',
 };
 
+const TAB_DESCRIPTIONS: Record<string, string> = {
+    'id-dbot-dashboard': 'Your overview, balance, and recent activity.',
+    'id-bot-builder': 'Create and edit visual trading bots.',
+    'id-ai-developer': 'Build AI-assisted trading tools and scripts.',
+    'id-trading-bots': 'Browse ready-to-run public strategies.',
+    'id-dtrader': 'Trade manually with the Deriv interface.',
+    'id-ai-bots': 'Manage your AI-powered bot workspace.',
+    'id-auto-trades': 'Configure automated trading presets.',
+    'id-tick-pulse': 'Watch live market ticks and momentum.',
+    'id-trading-view': 'Explore charts and market analysis.',
+    'id-copy-trading': 'Connect to supported copy-trading tools.',
+    'id-calculator': 'Estimate trade costs and outcomes.',
+    'id-analysis-tool': 'Review trading data and market signals.',
+    'id-digits-analysis': 'Explore digit frequency and patterns.',
+    'id-tradepulse': 'Open your TradePulse account tools.',
+    'id-market-scanner': 'Scan supported markets for setups.',
+};
+
+const TAB_BADGES: Record<string, string> = {
+    'id-dbot-dashboard': 'DB',
+    'id-bot-builder': 'BB',
+    'id-ai-developer': 'AI',
+    'id-trading-bots': 'FB',
+    'id-dtrader': 'DT',
+    'id-ai-bots': 'AB',
+    'id-auto-trades': 'AT',
+    'id-tick-pulse': 'TP',
+    'id-trading-view': 'TV',
+    'id-copy-trading': 'CT',
+    'id-calculator': '∑',
+    'id-analysis-tool': 'AN',
+    'id-digits-analysis': 'DG',
+    'id-tradepulse': 'TP',
+    'id-market-scanner': 'MS',
+};
+
 export const getDerivAccessToken = (client: any): string => {
     const firstNonEmptyString = (...values: unknown[]): string =>
         values.find((value): value is string => typeof value === 'string' && Boolean(value.trim()))?.trim() || '';
@@ -104,6 +140,7 @@ const AdminCenter: React.FC = () => {
     const [enabledTabs, setEnabledTabs] = useState<string[]>(getEffectiveEnabledTabs);
     const [settingsStatus, setSettingsStatus] = useState<'loading' | 'ready' | 'saving' | 'error' | 'unavailable'>('loading');
     const [settingsMessage, setSettingsMessage] = useState('Verifying your Deriv account…');
+    const [settingsSaveError, setSettingsSaveError] = useState('');
     const [reportStatus, setReportStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
     const [reportMessage, setReportMessage] = useState('');
     const [reportUpdatedAt, setReportUpdatedAt] = useState<Date | null>(null);
@@ -146,6 +183,7 @@ const AdminCenter: React.FC = () => {
             if (tenantConfig) setActiveTenantConfig({ ...tenantConfig, enabled_tabs: tabs });
             else setGlobalEnabledTabs(tabs);
             setSettingsStatus('ready');
+            setSettingsSaveError('');
             setSettingsMessage(`Owner access verified for ${payload.loginid || loginid}.`);
         } catch (error) {
             const message = error instanceof Error ? error.message : 'Admin access could not be verified.';
@@ -195,11 +233,11 @@ const AdminCenter: React.FC = () => {
 
     const saveTabs = async (tabsToSave: string[] = enabledTabs) => {
         if (!tabsToSave.length) {
-            setSettingsStatus('error');
-            setSettingsMessage('Keep at least one site tab enabled.');
+            setSettingsSaveError('Keep at least one site tab enabled.');
             return;
         }
         setSettingsStatus('saving');
+        setSettingsSaveError('');
         try {
             const payload = await adminRequest({ action: 'save', enabled_tabs: tabsToSave, site_id: getActiveTenantConfig()?.id });
             const tabs = Array.isArray(payload.enabled_tabs) ? payload.enabled_tabs as string[] : tabsToSave;
@@ -208,11 +246,15 @@ const AdminCenter: React.FC = () => {
             if (tenantConfig) setActiveTenantConfig({ ...tenantConfig, enabled_tabs: tabs });
             else setGlobalEnabledTabs(tabs);
             setSettingsStatus('ready');
-            setSettingsMessage('Navigation saved. This session updated; other open sessions update after refresh.');
+            setSettingsSaveError('');
+            setSettingsMessage('Navigation saved. This session updated; other sessions apply it after refresh.');
         } catch (error) {
-            // The owner has already been verified; keep the dashboard visible and allow a retry.
+            // Keep the owner area available, restore the last confirmed state,
+            // and show the storage failure instead of pretending the toggle saved.
+            setEnabledTabs(getEffectiveEnabledTabs());
             setSettingsStatus('ready');
-            setSettingsMessage(error instanceof Error ? error.message : 'Tab changes could not be saved.');
+            setSettingsSaveError(error instanceof Error ? error.message : 'Navigation could not be saved.');
+            setSettingsMessage('The last navigation change was not saved.');
         }
     };
 
@@ -221,8 +263,7 @@ const AdminCenter: React.FC = () => {
             ? enabledTabs.filter(id => id !== tabId)
             : [...enabledTabs, tabId];
         if (!nextTabs.length) {
-            setSettingsStatus('error');
-            setSettingsMessage('Keep at least one site tab enabled.');
+            setSettingsSaveError('Keep at least one site tab enabled.');
             return;
         }
         setEnabledTabs(nextTabs);
@@ -237,6 +278,7 @@ const AdminCenter: React.FC = () => {
     ];
 
     const audienceRows = appBreakdown.length ? appBreakdown : [];
+    const activeSite = getActiveTenantConfig();
     const heading = section === 'overview' ? 'Admin overview' : nav.find(item => item.id === section)?.label;
 
     const startDerivLogin = async () => {
@@ -341,16 +383,34 @@ const AdminCenter: React.FC = () => {
 
                 {section === 'tabs' && <section className='tp-admin__tabs-layout'>
                     <div className='tp-admin__panel tp-admin__tabs-panel'>
-                        <div className='tp-admin__panel-heading'><div><h2>Site navigation</h2><p>Switches save immediately. They show or hide built-in TradePulse tabs for every visitor.</p></div></div>
+                        <div className='tp-admin__panel-heading tp-admin__tabs-heading'>
+                            <div><h2>Site navigation</h2><p>Choose which built-in features visitors can see. Changes save automatically.</p></div>
+                            <div className='tp-admin__site-target' aria-label='Settings target'>
+                                <span aria-hidden='true'>◎</span>
+                                <span><strong>{activeSite?.brand_name || 'Primary TradePulse site'}</strong><small>{activeSite?.slug || 'Global navigation settings'}</small></span>
+                            </div>
+                        </div>
+                        <div className='tp-admin__tab-summary'>
+                            <span>{enabledTabs.length} of {TAB_IDS.length} features visible</span>
+                            <span>{settingsStatus === 'saving' ? 'Saving changes…' : settingsSaveError ? 'Save failed' : 'Autosave on'}</span>
+                        </div>
                         <div className='tp-admin__tab-list'>
-                            {TAB_IDS.map(tabId => <label className='tp-admin__tab-row' key={tabId}>
-                                <span><strong>{TAB_LABELS[tabId] || tabId}</strong><small>{tabId}</small></span>
+                            {TAB_IDS.map(tabId => <label className={`tp-admin__tab-row ${enabledTabs.includes(tabId) ? 'is-enabled' : ''}`} key={tabId}>
+                                <span className='tp-admin__tab-badge' aria-hidden='true'>{TAB_BADGES[tabId] || 'TP'}</span>
+                                <span className='tp-admin__tab-copy'>
+                                    <strong>{TAB_LABELS[tabId] || tabId}</strong>
+                                    <small>{TAB_DESCRIPTIONS[tabId] || 'TradePulse feature and tools.'}</small>
+                                </span>
                                 <input type='checkbox' checked={enabledTabs.includes(tabId)} disabled={settingsStatus !== 'ready'} onChange={() => toggleTab(tabId)} aria-label={`Show ${TAB_LABELS[tabId] || tabId}`} />
                             </label>)}
                         </div>
-                        <div className='tp-admin__save-row'><span>{settingsStatus === 'saving' ? 'Saving navigation…' : settingsMessage}</span></div>
+                        <div className='tp-admin__save-row'>
+                            {settingsSaveError
+                                ? <span className='tp-admin__save-error' role='alert'>{settingsSaveError}</span>
+                                : <span>{settingsStatus === 'saving' ? 'Saving navigation…' : `${enabledTabs.length} features are enabled. Changes apply to this site after save.`}</span>}
+                        </div>
                     </div>
-                    <aside className='tp-admin__help-panel'><strong>Adding a new tab</strong><p>This control manages existing TradePulse features only. Build and deploy a new feature in the main site before exposing it here.</p><strong>Changes take effect</strong><p>This browser updates immediately after save. Other open sessions apply the saved navigation after they refresh.</p></aside>
+                    <aside className='tp-admin__help-panel'><strong>What these switches do</strong><p>Turn a feature off to hide its navigation entry from visitors. The setting is stored for the selected site and applies when the site reloads.</p><strong>Adding a new feature</strong><p>This control manages existing TradePulse features only. New features must be built and deployed before they can appear here.</p></aside>
                 </section>}
 
                 <footer className='tp-admin__footer'><span>{settingsMessage}</span><span>{reportUpdatedAt ? `Report refreshed ${reportUpdatedAt.toLocaleTimeString()}` : 'Reports use Deriv application markup data'}</span></footer>

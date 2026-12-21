@@ -89,10 +89,17 @@ const verifyDerivOwner = async token => {
 };
 
 const supabaseConfig = () => {
-    const url = String(process.env.AI_LIMIT_SUPABASE_URL || '').replace(/\/$/, '');
-    const key = String(process.env.AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY || '');
-    if (!url || !key) throw new Error('Admin settings storage is not configured in the existing deployment.');
-    return { url, key };
+    // Admin controls must write to the same Supabase project that the public
+    // site runtime reads. Prefer the app's canonical SUPABASE_URL + secret key;
+    // retain the AI-limit pair as a legacy fallback for existing deployments.
+    const appUrl = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
+    const appKey = String(process.env.SUPABASE_SECRET_KEY || '');
+    if (appUrl && appKey) return { url: appUrl, key: appKey };
+
+    const legacyUrl = String(process.env.AI_LIMIT_SUPABASE_URL || '').replace(/\/$/, '');
+    const legacyKey = String(process.env.AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY || '');
+    if (legacyUrl && legacyKey) return { url: legacyUrl, key: legacyKey };
+    throw new Error('Admin settings storage is not configured. Set the matching Supabase URL and server secret key.');
 };
 
 const resolveSettingsTarget = siteId => {
@@ -132,7 +139,11 @@ const saveTabs = async (tabs, siteId) => {
     });
     if (!response.ok) throw new Error('Could not save tab settings to Supabase. Check the migration and platform row.');
     const rows = await response.json();
-    if (!Array.isArray(rows) || rows.length === 0) throw new Error('No platform settings row was updated.');
+    if (!Array.isArray(rows) || rows.length === 0) {
+        throw new Error(siteId
+            ? 'No settings were saved: this site ID was not found in the configured Supabase project.'
+            : 'No platform settings row was updated.');
+    }
     return normalizeTabs(rows[0].enabled_tabs) || [...ALLOWED_TABS];
 };
 

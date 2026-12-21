@@ -45,7 +45,7 @@ describe('admin-site-settings Deriv owner verification', () => {
     const originalFetch = global.fetch;
 
     beforeAll(() => {
-        ['TRADERSPULSE_ADMIN_LOGINID', 'NEXT_PUBLIC_DERIV_APP_ID', 'NEXT_PUBLIC_DERIV_ENV', 'AI_LIMIT_SUPABASE_URL', 'AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY']
+        ['TRADERSPULSE_ADMIN_LOGINID', 'NEXT_PUBLIC_DERIV_APP_ID', 'NEXT_PUBLIC_DERIV_ENV', 'AI_LIMIT_SUPABASE_URL', 'AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_URL', 'SUPABASE_SECRET_KEY']
             .forEach(key => { originalEnv[key] = process.env[key]; });
     });
 
@@ -55,6 +55,8 @@ describe('admin-site-settings Deriv owner verification', () => {
         process.env.NEXT_PUBLIC_DERIV_ENV = 'production';
         process.env.AI_LIMIT_SUPABASE_URL = 'https://supabase.example';
         process.env.AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY = 'test-service-key';
+        delete process.env.SUPABASE_URL;
+        delete process.env.SUPABASE_SECRET_KEY;
     });
 
     afterEach(() => {
@@ -95,6 +97,23 @@ describe('admin-site-settings Deriv owner verification', () => {
 
         expect(response.statusCode).toBe(403);
         expect(response.body.error).toMatch(/Application insights.*application_read/i);
+    });
+
+    it('writes site-tab changes to the same Supabase project used by the public site runtime', async () => {
+        process.env.SUPABASE_URL = 'https://runtime-project.supabase.co';
+        process.env.SUPABASE_SECRET_KEY = 'runtime-project-secret';
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce(jsonResponse(200, { data: [{ account_id: 'CR1234567' }] }))
+            .mockResolvedValueOnce(jsonResponse(200, [{ enabled_tabs: ['id-dbot-dashboard'] }]));
+        const siteId = 'c7a71caa-7bc2-4b01-a2fe-9c50e168410a';
+        const request = makeRequest({ action: 'save', site_id: siteId, enabled_tabs: ['id-dbot-dashboard'] });
+
+        const response = makeResponse();
+        await handler(request, response);
+
+        expect(response.statusCode).toBe(200);
+        expect(global.fetch.mock.calls[1][0]).toBe(`https://runtime-project.supabase.co/rest/v1/managed_sites?id=eq.${siteId}`);
+        expect(global.fetch.mock.calls[1][1].headers.apikey).toBe('runtime-project-secret');
     });
 
     it('rejects a valid Deriv session that does not own the allowlisted account', async () => {
