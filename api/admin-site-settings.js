@@ -19,6 +19,11 @@ const ALLOWED_TABS = new Set([
 const send = (res, status, payload) =>
     res.status(status).setHeader('Cache-Control', 'no-store').json(payload);
 
+const timeoutSignal = milliseconds =>
+    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(milliseconds)
+        : undefined;
+
 const isSameOrigin = req => {
     const host = req.headers.host;
     try {
@@ -36,48 +41,51 @@ const normalizeTabs = tabs => {
 };
 
 const verifyDerivOwner = async token => {
-    if (typeof WebSocket !== 'function') throw new Error('Deriv identity verification is unavailable on this runtime.');
     const allowedLoginId = String(process.env.TRADERSPULSE_ADMIN_LOGINID || '').trim().toUpperCase();
     if (!allowedLoginId) throw new Error('Admin account is not configured. Set TRADERSPULSE_ADMIN_LOGINID in the existing deployment.');
 
+    // Use Deriv's HTTPS accounts endpoint from serverless functions. Opening a
+    // WebSocket from the Vercel function can fail at the platform network edge,
+    // even though the browser OAuth session and Deriv APIs are healthy.
+    const environment = String(process.env.NEXT_PUBLIC_DERIV_ENV || 'production').trim().toLowerCase();
+    const baseUrl = environment === 'staging'
+        ? 'https://staging-api.derivws.com/trading/v1/'
+        : 'https://api.derivws.com/trading/v1/';
     const rawAppId = String(process.env.NEXT_PUBLIC_DERIV_APP_ID || '1089').trim();
     const appId = /^\d+$/.test(rawAppId) ? rawAppId : '1089';
-    const socket = new WebSocket(`wss://ws.derivws.com/websockets/v3?app_id=${encodeURIComponent(appId)}`);
+    const endpoint = `${baseUrl}options/accounts`;
+    const makeRequest = includeAppId => fetch(endpoint, {
+        headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/json',
+            ...(includeAppId ? { 'Deriv-App-ID': appId } : {}),
+        },
+        signal: timeoutSignal(10000),
+    });
 
-    try {
-        const authorize = await new Promise((resolve, reject) => {
-            const timer = setTimeout(() => reject(new Error('Deriv authorization timed out.')), 10000);
-            const finish = (callback, value) => {
-                clearTimeout(timer);
-                callback(value);
-            };
-            socket.addEventListener('open', () => {
-                socket.send(JSON.stringify({ authorize: token }));
-            }, { once: true });
-            socket.addEventListener('message', event => {
-                let message;
-                try {
-                    message = JSON.parse(String(event.data));
-                } catch {
-                    return;
-                }
-                if (message.error) {
-                    finish(reject, new Error('Deriv did not authorize this session. Sign in again with your Deriv account.'));
-                    return;
-                }
-                if (message.msg_type === 'authorize') finish(resolve, message.authorize);
-            });
-            socket.addEventListener('error', () => finish(reject, new Error('Could not connect to Deriv for admin verification.')), { once: true });
-        });
-
-        const verifiedLoginId = String(authorize?.loginid || '').trim().toUpperCase();
-        if (!verifiedLoginId || verifiedLoginId !== allowedLoginId) {
-            throw new Error('This Deriv account is not authorized to administer TradersPulse.');
-        }
-        return verifiedLoginId;
-    } finally {
-        try { socket.close(); } catch { /* ignore close errors */ }
+    let response = await makeRequest(true);
+    // OAuth tokens may already be bound to their app. Retry without the header
+    // if the Deriv account endpoint rejects the supplied app-id header.
+    if (!response.ok) {
+        const retryResponse = await makeRequest(false);
+        if (retryResponse.ok) response = retryResponse;
     }
+    if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+            throw new Error('Deriv did not authorize this session. Sign in again with your Deriv account.');
+        }
+        throw new Error(`Could not verify the Deriv account (HTTP ${response.status}).`);
+    }
+
+    const payload = await response.json();
+    const accounts = Array.isArray(payload?.data) ? payload.data : [];
+    const hasOwnerAccount = accounts.some(account =>
+        String(account?.account_id || '').trim().toUpperCase() === allowedLoginId
+    );
+    if (!hasOwnerAccount) {
+        throw new Error('This Deriv account is not authorized to administer TradersPulse.');
+    }
+    return allowedLoginId;
 };
 
 const supabaseConfig = () => {
@@ -100,7 +108,7 @@ const readTabs = async siteId => {
     const target = resolveSettingsTarget(siteId);
     const response = await fetch(`${url}/rest/v1/${target}&select=enabled_tabs`, {
         headers: { apikey: key, Authorization: `Bearer ${key}` },
-        signal: AbortSignal.timeout(8000),
+        signal: timeoutSignal(8000),
     });
     if (!response.ok) throw new Error('Could not read the site settings. Confirm the admin migration is installed.');
     const rows = await response.json();
@@ -120,7 +128,7 @@ const saveTabs = async (tabs, siteId) => {
             Prefer: 'return=representation',
         },
         body: JSON.stringify({ enabled_tabs: tabs }),
-        signal: AbortSignal.timeout(8000),
+        signal: timeoutSignal(8000),
     });
     if (!response.ok) throw new Error('Could not save tab settings to Supabase. Check the migration and platform row.');
     const rows = await response.json();
@@ -166,7 +174,7 @@ module.exports = async function handler(req, res) {
                     Authorization: `Bearer ${token}`,
                     'Deriv-App-ID': appId,
                 },
-                signal: AbortSignal.timeout(15000),
+                signal: timeoutSignal(15000),
             });
             const report = await reportResponse.json();
             if (!reportResponse.ok) {
