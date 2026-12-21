@@ -42,6 +42,9 @@ export const WS_SERVERS = {
 
 const ADMIN_OAUTH_RETURN_KEY = 'tp_admin_return_after_oauth';
 
+export const getTradePulseOAuthScopes = (isAdminOAuthFlow: boolean): string =>
+    isAdminOAuthFlow ? 'trade application_read' : 'trade';
+
 const sanitizeEnvValue = (value?: string): string => {
     if (!value) return '';
     const trimmed = value.trim();
@@ -241,11 +244,15 @@ export const generateOAuthURL = async (prompt?: string): Promise<string> => {
         const redirectUri = hasCustomTenantAppId ? window.location.origin : registeredRedirectUri;
         const clientId = getAppId();
         if (!clientId) return '';
+        const isAdminOAuthFlow = typeof window !== 'undefined'
+            && window.sessionStorage.getItem(ADMIN_OAUTH_RETURN_KEY) === '1';
 
+        // Keep ordinary TradePulse sign-ins on the trade scope. Request the
+        // reporting scope only for the explicit owner-admin sign-in flow.
         const config: AuthConfig = {
             clientId,
             redirectUri,
-            scopes: hasCustomTenantAppId ? 'trade' : 'trade application_read',
+            scopes: getTradePulseOAuthScopes(isAdminOAuthFlow),
         };
 
         // Static referral link (tenant override -> deploy env -> default TradersPulse affiliate URL)

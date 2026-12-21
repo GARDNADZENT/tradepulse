@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { generateOAuthURL, getAppId } from '@/components/shared';
+import { generateOAuthURL, getAppId, getTradePulseOAuthScopes } from '@/components/shared';
 import {
     cleanupUrl,
     clearAuthInfo,
@@ -19,6 +19,7 @@ import { isDemoAccount } from '@/utils/account-helpers';
 
 const RELAY_RETURN_STORAGE_KEY = 'tp_oauth_relay_return_to';
 const ADMIN_OAUTH_RETURN_KEY = 'tp_admin_return_after_oauth';
+const ADMIN_OAUTH_ERROR_KEY = 'tp_admin_oauth_error';
 
 const encodeRelayPayload = (value: unknown): string => {
     const json = JSON.stringify(value);
@@ -132,6 +133,10 @@ const OAuthCallback = () => {
                 } catch (err) {
                     console.error('[OAuthRelay] Failed to hydrate relayed session:', err);
                 } finally {
+                    const relayError = searchParams.get(ADMIN_OAUTH_ERROR_KEY);
+                    if (relayError === 'scope' || relayError === 'login') {
+                        sessionStorage.setItem(ADMIN_OAUTH_ERROR_KEY, relayError);
+                    }
                     navigate(returnToAdmin ? '/admin' : '/', { replace: true });
                 }
                 return;
@@ -145,18 +150,19 @@ const OAuthCallback = () => {
                 rawRedirect && rawRedirect.trim() !== '🔒' ? rawRedirect.trim() : window.location.origin;
             const clientId = getAppId();
             const returnToAdmin = sessionStorage.getItem(ADMIN_OAUTH_RETURN_KEY) === '1';
+            const relayReturnOrigin = sessionStorage.getItem(RELAY_RETURN_STORAGE_KEY);
             let redirectedToRelay = false;
+            let adminOAuthErrorCode = '';
 
             try {
                 const authInfo = await handleOAuthCallback(window.location.href, {
                     clientId,
                     redirectUri,
-                    scopes: 'trade application_read',
+                    scopes: getTradePulseOAuthScopes(returnToAdmin),
                 });
 
                 // If initiated by a verified tenant site via Central OAuth Relay,
                 // hand the exchanged session back to that tenant origin immediately.
-                const relayReturnOrigin = sessionStorage.getItem(RELAY_RETURN_STORAGE_KEY);
                 if (relayReturnOrigin) {
                     sessionStorage.removeItem(RELAY_RETURN_STORAGE_KEY);
                     sessionStorage.removeItem(ADMIN_OAUTH_RETURN_KEY);
@@ -174,11 +180,24 @@ const OAuthCallback = () => {
             } catch (error) {
                 console.error('OAuth callback error:', error);
                 sessionStorage.removeItem(RELAY_RETURN_STORAGE_KEY);
+                if (returnToAdmin) {
+                    const message = error instanceof Error ? error.message : String(error || '');
+                    adminOAuthErrorCode = /invalid[_ -]?scope|scope/i.test(message) ? 'scope' : 'login';
+                    sessionStorage.setItem(ADMIN_OAUTH_ERROR_KEY, adminOAuthErrorCode);
+                }
             } finally {
                 cleanupUrl(redirectUri);
                 if (!redirectedToRelay) {
                     sessionStorage.removeItem(ADMIN_OAUTH_RETURN_KEY);
-                    navigate(returnToAdmin ? '/admin' : '/', { replace: true });
+                    if (returnToAdmin && relayReturnOrigin && adminOAuthErrorCode) {
+                        sessionStorage.removeItem(RELAY_RETURN_STORAGE_KEY);
+                        const failedRelayReturn = new URL('/admin', relayReturnOrigin);
+                        failedRelayReturn.searchParams.set(ADMIN_OAUTH_ERROR_KEY, adminOAuthErrorCode);
+                        redirectedToRelay = true;
+                        window.location.replace(failedRelayReturn.toString());
+                    } else {
+                        navigate(returnToAdmin ? '/admin' : '/', { replace: true });
+                    }
                 }
             }
         };
