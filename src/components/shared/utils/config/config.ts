@@ -40,6 +40,8 @@ export const WS_SERVERS = {
 // Helper Functions
 // =============================================================================
 
+const ADMIN_OAUTH_RETURN_KEY = 'tp_admin_return_after_oauth';
+
 const sanitizeEnvValue = (value?: string): string => {
     if (!value) return '';
     const trimmed = value.trim();
@@ -223,6 +225,9 @@ export const generateOAuthURL = async (prompt?: string): Promise<string> => {
                     const relayUrl = new URL('/callback', hubOrigin);
                     relayUrl.searchParams.set('tp_relay_start', '1');
                     relayUrl.searchParams.set('return_to', window.location.origin);
+                    if (window.sessionStorage.getItem(ADMIN_OAUTH_RETURN_KEY) === '1') {
+                        relayUrl.searchParams.set('tp_admin_return', '1');
+                    }
                     if (activeTenant?.slug) {
                         relayUrl.searchParams.set('tenant_slug', activeTenant.slug);
                     }
