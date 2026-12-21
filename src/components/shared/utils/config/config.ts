@@ -240,7 +240,7 @@ export const generateOAuthURL = async (prompt?: string): Promise<string> => {
         const config: AuthConfig = {
             clientId,
             redirectUri,
-            scopes: 'trade',
+            scopes: hasCustomTenantAppId ? 'trade' : 'trade application_read',
         };
 
         // Static referral link (tenant override -> deploy env -> default TradersPulse affiliate URL)

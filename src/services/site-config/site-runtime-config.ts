@@ -62,12 +62,20 @@ const DEV_LOCAL_HOSTS = new Set([
 ]);
 
 type Listener = (config: TenantSiteConfig | null) => void;
+type EnabledTabsListener = (tabs: string[]) => void;
 
 let activeTenantConfig: TenantSiteConfig | null = null;
+let globalEnabledTabs: string[] | null = null;
 const listeners = new Set<Listener>();
+const enabledTabsListeners = new Set<EnabledTabsListener>();
 
 const notifyListeners = () => {
     listeners.forEach(fn => fn(activeTenantConfig));
+};
+
+const notifyEnabledTabsListeners = () => {
+    const tabs = getEffectiveEnabledTabs();
+    enabledTabsListeners.forEach(fn => fn(tabs));
 };
 
 export function isMasterUntenantedHost(hostname: string): boolean {
@@ -89,6 +97,21 @@ export function subscribeActiveTenantConfig(listener: Listener): () => void {
     return () => {
         listeners.delete(listener);
     };
+}
+
+export function getEffectiveEnabledTabs(): string[] {
+    return normalizeTenantEnabledTabs(activeTenantConfig?.enabled_tabs ?? globalEnabledTabs);
+}
+
+export function subscribeEnabledTabs(listener: EnabledTabsListener): () => void {
+    enabledTabsListeners.add(listener);
+    return () => enabledTabsListeners.delete(listener);
+}
+
+export function setGlobalEnabledTabs(tabs: unknown): void {
+    globalEnabledTabs = normalizeTenantEnabledTabs(tabs);
+    applyTenantDomEffects(activeTenantConfig);
+    notifyEnabledTabsListeners();
 }
 
 export function getTenantBrandName(): string {
@@ -138,29 +161,25 @@ export function getTenantSocialLinks(): TSocialAccountConfig[] {
 export function applyTenantDomEffects(config: TenantSiteConfig | null): void {
     if (typeof document === 'undefined') return;
 
+    if (config) {
+        if (config.primary_color) {
+            applyPrimaryColor(config.primary_color);
+        }
+        if (config.secondary_color) {
+            document.documentElement.style.setProperty('--tp-tenant-bg', config.secondary_color);
+        }
+
+        const resolvedName = config.brand_name?.trim() || 'TradersPulse';
+        setPreviewAppName(resolvedName);
+        document.title = resolvedName;
+
+        const resolvedLogo = config.logo_url?.trim() || getTradersPulseLogoSrc();
+        setPreviewLogo(resolvedLogo);
+        setFaviconHref(resolvedLogo);
+    }
+
     const existingStyle = document.getElementById('tp-tenant-tabs-css');
-
-    if (!config) {
-        if (existingStyle) existingStyle.remove();
-        return;
-    }
-
-    if (config.primary_color) {
-        applyPrimaryColor(config.primary_color);
-    }
-    if (config.secondary_color) {
-        document.documentElement.style.setProperty('--tp-tenant-bg', config.secondary_color);
-    }
-
-    const resolvedName = config.brand_name?.trim() || 'TradersPulse';
-    setPreviewAppName(resolvedName);
-    document.title = resolvedName;
-
-    const resolvedLogo = config.logo_url?.trim() || getTradersPulseLogoSrc();
-    setPreviewLogo(resolvedLogo);
-    setFaviconHref(resolvedLogo);
-
-    const normalizedTabs = normalizeTenantEnabledTabs(config.enabled_tabs);
+    const normalizedTabs = getEffectiveEnabledTabs();
     const enabledSet = new Set(normalizedTabs);
     const hiddenTabIds = TAB_IDS.filter(id => !enabledSet.has(id));
 
@@ -171,9 +190,7 @@ export function applyTenantDomEffects(config: TenantSiteConfig | null): void {
         styleEl.id = 'tp-tenant-tabs-css';
         const selectors = hiddenTabIds.map(id => `#${id}`).join(', ');
         styleEl.textContent = `${selectors} { display: none !important; }`;
-        if (!existingStyle) {
-            document.head.appendChild(styleEl);
-        }
+        if (!existingStyle) document.head.appendChild(styleEl);
     }
 }
 
@@ -186,6 +203,7 @@ export function setActiveTenantConfig(config: TenantSiteConfig | null): void {
         : null;
     applyTenantDomEffects(activeTenantConfig);
     notifyListeners();
+    notifyEnabledTabsListeners();
 }
 
 const resolveRequestedTenantKey = (): { slug: string | null; hostname: string } => {
@@ -218,6 +236,17 @@ async function fetchSupabaseTenantSite(
 
     const isMasterHost = isMasterUntenantedHost(hostname);
     if (!slug && isMasterHost) {
+        try {
+            const client: any = supabase;
+            const { data } = await client
+                .from('studio_platform_settings')
+                .select('enabled_tabs')
+                .eq('id', 1)
+                .maybeSingle();
+            setGlobalEnabledTabs(data?.enabled_tabs);
+        } catch {
+            setGlobalEnabledTabs(null);
+        }
         return null;
     }
 
