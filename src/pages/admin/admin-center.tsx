@@ -303,6 +303,14 @@ const AdminCenter: React.FC = () => {
                     <div className='tp-admin__notice' role='status'>
                         <strong>{reportStatus === 'error' ? 'Commission report unavailable' : 'Admin setup / access'}</strong>
                         <span>{reportStatus === 'error' ? reportMessage : settingsMessage}</span>
+                        {reportStatus === 'error' && /application_read|insufficient scopes/i.test(reportMessage) && (
+                            <div className='tp-admin__notice-actions'>
+                                <span>After enabling Application insights for the TradePulse OAuth app, reconnect to grant the new permission.</span>
+                                <button type='button' className='tp-admin__text-button' onClick={startDerivLogin}>
+                                    Reconnect Deriv for report access
+                                </button>
+                            </div>
+                        )}
                     </div>
                 )}
 
