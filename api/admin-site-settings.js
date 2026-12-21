@@ -110,6 +110,24 @@ const resolveSettingsTarget = siteId => {
     return `managed_sites?id=eq.${encodeURIComponent(siteId)}`;
 };
 
+const listManagedSites = async () => {
+    const { url, key } = supabaseConfig();
+    const response = await fetch(`${url}/rest/v1/managed_sites?select=id,slug,brand_name,custom_domain,status&status=eq.active&order=slug.asc`, {
+        headers: { apikey: key, Authorization: `Bearer ${key}` },
+        signal: timeoutSignal(8000),
+    });
+    if (!response.ok) throw new Error('Could not load managed sites from the configured Supabase project.');
+    const rows = await response.json();
+    if (!Array.isArray(rows)) throw new Error('Managed site list returned an invalid response.');
+    return rows.map(site => ({
+        id: String(site.id || ''),
+        slug: String(site.slug || ''),
+        brand_name: String(site.brand_name || site.slug || 'Managed site'),
+        custom_domain: site.custom_domain ? String(site.custom_domain) : '',
+        status: String(site.status || 'active'),
+    }));
+};
+
 const readTabs = async siteId => {
     const { url, key } = supabaseConfig();
     const target = resolveSettingsTarget(siteId);
@@ -159,12 +177,13 @@ module.exports = async function handler(req, res) {
 
     const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
     const action = req.body?.action;
-    if (!token || token.length > 4096 || !['get', 'save', 'report'].includes(action)) {
+    if (!token || token.length > 4096 || !['get', 'save', 'report', 'list_sites'].includes(action)) {
         return send(res, 400, { error: 'A Deriv-authenticated admin request is required.' });
     }
 
     try {
         const loginid = await verifyDerivOwner(token);
+        if (action === 'list_sites') return send(res, 200, { loginid, sites: await listManagedSites() });
         if (action === 'report') {
             const dateFrom = String(req.body?.date_from || '');
             const dateTo = String(req.body?.date_to || '');
