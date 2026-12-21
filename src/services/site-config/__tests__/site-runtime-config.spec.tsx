@@ -108,13 +108,16 @@ describe('Multi-Tenant Site Runtime Config, OAuth Relay & Commission Filter', ()
         expect(document.getElementById('tp-tenant-tabs-css')?.textContent).toContain('#id-dtrader');
     });
 
-    it('routes OAuth login through Central OAuth Callback Relay when tenant origin differs from Callback Hub', async () => {
+    it('routes ordinary OAuth through the callback relay and clears a stale admin-flow marker', async () => {
         setActiveTenantConfig(MOCK_SITE);
+        sessionStorage.setItem('tp_admin_return_after_oauth', '1');
         // jsdom default origin is http://localhost, which differs from https://tradepulse-lovat.vercel.app
         const oauthUrl = await generateOAuthURL();
         expect(oauthUrl).toContain('https://tradepulse-lovat.vercel.app/callback?');
         expect(oauthUrl).toContain('tp_relay_start=1');
         expect(oauthUrl).toContain('tenant_slug=apex-quant');
+        expect(oauthUrl).not.toContain('tp_admin_return=1');
+        expect(sessionStorage.getItem('tp_admin_return_after_oauth')).toBeNull();
     });
 
     it('requests application_read only for admin OAuth, leaving normal TradePulse login unchanged', () => {
@@ -124,9 +127,7 @@ describe('Multi-Tenant Site Runtime Config, OAuth Relay & Commission Filter', ()
 
     it('preserves the admin return target through the central OAuth relay', async () => {
         setActiveTenantConfig(MOCK_SITE);
-        sessionStorage.setItem('tp_admin_return_after_oauth', '1');
-
-        const oauthUrl = await generateOAuthURL();
+        const oauthUrl = await generateOAuthURL(undefined, true);
         expect(new URL(oauthUrl).searchParams.get('tp_admin_return')).toBe('1');
     });
 

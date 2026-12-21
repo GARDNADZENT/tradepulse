@@ -103,7 +103,7 @@ const OAuthCallback = () => {
                 if (searchParams.get('tp_admin_return') === '1') {
                     sessionStorage.setItem(ADMIN_OAUTH_RETURN_KEY, '1');
                 }
-                const authUrl = await generateOAuthURL();
+                const authUrl = await generateOAuthURL(undefined, searchParams.get('tp_admin_return') === '1');
                 if (authUrl) {
                     window.location.replace(authUrl);
                     return;
