@@ -6,7 +6,13 @@ const jsonResponse = (status, body) => ({
     json: async () => body,
 });
 
-const makeRequest = () => ({
+const textResponse = (status, text) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => text,
+});
+
+const makeRequest = (body = { action: 'get' }) => ({
     method: 'POST',
     headers: {
         host: 'tradepulse-lovat.vercel.app',
@@ -14,7 +20,7 @@ const makeRequest = () => ({
         'content-type': 'application/json',
         authorization: 'Bearer test-deriv-token',
     },
-    body: { action: 'get' },
+    body,
 });
 
 const makeResponse = () => ({
@@ -76,6 +82,19 @@ describe('admin-site-settings Deriv owner verification', () => {
         expect(global.fetch.mock.calls[0][0]).toBe('https://api.derivws.com/trading/v1/options/accounts');
         expect(global.fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer test-deriv-token');
         expect(global.fetch.mock.calls[0][1].headers['Deriv-App-ID']).toBe('12345');
+    });
+
+    it('returns clear guidance when Deriv replies with plain-text insufficient-scope errors', async () => {
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce(jsonResponse(200, { data: [{ account_id: 'CR1234567' }] }))
+            .mockResolvedValueOnce(textResponse(403, 'Insufficient scopes'));
+        const request = makeRequest({ action: 'report', date_from: '2026-06-01', date_to: '2026-06-01' });
+
+        const response = makeResponse();
+        await handler(request, response);
+
+        expect(response.statusCode).toBe(403);
+        expect(response.body.error).toMatch(/Application insights.*application_read/i);
     });
 
     it('rejects a valid Deriv session that does not own the allowlisted account', async () => {
