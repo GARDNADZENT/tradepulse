@@ -117,6 +117,14 @@ describe('Multi-Tenant Site Runtime Config, OAuth Relay & Commission Filter', ()
         expect(oauthUrl).toContain('tenant_slug=apex-quant');
     });
 
+    it('preserves the admin return target through the central OAuth relay', async () => {
+        setActiveTenantConfig(MOCK_SITE);
+        sessionStorage.setItem('tp_admin_return_after_oauth', '1');
+
+        const oauthUrl = await generateOAuthURL();
+        expect(new URL(oauthUrl).searchParams.get('tp_admin_return')).toBe('1');
+    });
+
     it('ignores Demo (VRTC) accounts in real-trade commission tracker', async () => {
         setActiveTenantConfig(MOCK_SITE);
         const recordedDemo = await recordTenantRealBuyEvent({

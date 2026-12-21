@@ -18,6 +18,7 @@ import { statusService } from '@/services/supabase/status.service';
 import { isDemoAccount } from '@/utils/account-helpers';
 
 const RELAY_RETURN_STORAGE_KEY = 'tp_oauth_relay_return_to';
+const ADMIN_OAUTH_RETURN_KEY = 'tp_admin_return_after_oauth';
 
 const encodeRelayPayload = (value: unknown): string => {
     const json = JSON.stringify(value);
@@ -98,6 +99,9 @@ const OAuthCallback = () => {
                 }
 
                 sessionStorage.setItem(RELAY_RETURN_STORAGE_KEY, verifiedOrigin);
+                if (searchParams.get('tp_admin_return') === '1') {
+                    sessionStorage.setItem(ADMIN_OAUTH_RETURN_KEY, '1');
+                }
                 const authUrl = await generateOAuthURL();
                 if (authUrl) {
                     window.location.replace(authUrl);
@@ -113,6 +117,9 @@ const OAuthCallback = () => {
             if (window.location.hash.includes('tp_relay_auth=')) {
                 const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
                 const encoded = hashParams.get('tp_relay_auth') || '';
+                const returnToAdmin = searchParams.get('tp_admin_return') === '1'
+                    || sessionStorage.getItem(ADMIN_OAUTH_RETURN_KEY) === '1';
+                sessionStorage.removeItem(ADMIN_OAUTH_RETURN_KEY);
                 // Immediately scrub token fragment from browser URL/history
                 window.history.replaceState(null, '', '/callback');
 
@@ -125,7 +132,7 @@ const OAuthCallback = () => {
                 } catch (err) {
                     console.error('[OAuthRelay] Failed to hydrate relayed session:', err);
                 } finally {
-                    navigate('/', { replace: true });
+                    navigate(returnToAdmin ? '/admin' : '/', { replace: true });
                 }
                 return;
             }
@@ -137,6 +144,8 @@ const OAuthCallback = () => {
             const redirectUri =
                 rawRedirect && rawRedirect.trim() !== '🔒' ? rawRedirect.trim() : window.location.origin;
             const clientId = getAppId();
+            const returnToAdmin = sessionStorage.getItem(ADMIN_OAUTH_RETURN_KEY) === '1';
+            let redirectedToRelay = false;
 
             try {
                 const authInfo = await handleOAuthCallback(window.location.href, {
@@ -150,9 +159,14 @@ const OAuthCallback = () => {
                 const relayReturnOrigin = sessionStorage.getItem(RELAY_RETURN_STORAGE_KEY);
                 if (relayReturnOrigin) {
                     sessionStorage.removeItem(RELAY_RETURN_STORAGE_KEY);
+                    sessionStorage.removeItem(ADMIN_OAUTH_RETURN_KEY);
                     clearAuthInfo();
                     const fragment = encodeRelayPayload(authInfo);
-                    window.location.replace(`${relayReturnOrigin}/callback#tp_relay_auth=${fragment}`);
+                    const relayCallback = new URL('/callback', relayReturnOrigin);
+                    if (returnToAdmin) relayCallback.searchParams.set('tp_admin_return', '1');
+                    relayCallback.hash = `tp_relay_auth=${fragment}`;
+                    redirectedToRelay = true;
+                    window.location.replace(relayCallback.toString());
                     return;
                 }
 
@@ -162,7 +176,10 @@ const OAuthCallback = () => {
                 sessionStorage.removeItem(RELAY_RETURN_STORAGE_KEY);
             } finally {
                 cleanupUrl(redirectUri);
-                navigate('/', { replace: true });
+                if (!redirectedToRelay) {
+                    sessionStorage.removeItem(ADMIN_OAUTH_RETURN_KEY);
+                    navigate(returnToAdmin ? '/admin' : '/', { replace: true });
+                }
             }
         };
 

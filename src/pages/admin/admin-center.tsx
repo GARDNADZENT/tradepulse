@@ -66,6 +66,8 @@ const getDerivAccessToken = (client: any): string => {
     return '';
 };
 
+const ADMIN_OAUTH_RETURN_KEY = 'tp_admin_return_after_oauth';
+
 const dateOnly = (date: Date) => date.toISOString().slice(0, 10);
 const money = (amount: number, currency = 'USD') =>
     new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
@@ -75,7 +77,6 @@ const AdminCenter: React.FC = () => {
     const client = store?.client;
     const loginid = String(client?.loginid || '');
     const isDemo = Boolean(client?.is_virtual || loginid.startsWith('VRTC'));
-    const hasCredentials = Boolean(getDerivAccessToken(client));
     const [section, setSection] = useState<'overview' | 'audience' | 'commissions' | 'tabs'>('overview');
     const [rangeDays, setRangeDays] = useState(30);
     const [report, setReport] = useState<MarkupReport | null>(null);
@@ -177,7 +178,8 @@ const AdminCenter: React.FC = () => {
             setSettingsStatus('ready');
             setSettingsMessage('Navigation saved. This session updated; other open sessions update after refresh.');
         } catch (error) {
-            setSettingsStatus('error');
+            // The owner has already been verified; keep the dashboard visible and allow a retry.
+            setSettingsStatus('ready');
             setSettingsMessage(error instanceof Error ? error.message : 'Tab changes could not be saved.');
         }
     };
@@ -204,6 +206,28 @@ const AdminCenter: React.FC = () => {
 
     const audienceRows = appBreakdown.length ? appBreakdown : [];
     const heading = section === 'overview' ? 'Admin overview' : nav.find(item => item.id === section)?.label;
+
+    const startDerivLogin = async () => {
+        try {
+            window.sessionStorage.setItem(ADMIN_OAUTH_RETURN_KEY, '1');
+            const oauthUrl = await generateOAuthURL();
+            if (oauthUrl) {
+                window.location.assign(oauthUrl);
+                return;
+            }
+        } catch {
+            // Fall through to the guarded message below if OAuth cannot start.
+        }
+        window.sessionStorage.removeItem(ADMIN_OAUTH_RETURN_KEY);
+        setSettingsMessage('Could not start Deriv sign-in. Please try again.');
+    };
+
+    if (settingsStatus === 'loading') {
+        return <AdminAccessGate loading message='Checking your Deriv account and owner access…' onLogin={startDerivLogin} onRetry={fetchSettings} />;
+    }
+    if (settingsStatus === 'error' || settingsStatus === 'unavailable') {
+        return <AdminAccessGate message={settingsMessage} onLogin={startDerivLogin} onRetry={fetchSettings} />;
+    }
 
     return (
         <div className='tp-admin'>
@@ -232,10 +256,6 @@ const AdminCenter: React.FC = () => {
                     <div className='tp-admin__account'>
                         <span className={`tp-admin__status ${settingsStatus === 'ready' ? 'tp-admin__status--connected' : ''}`}><i />{settingsStatus === 'ready' ? 'OWNER VERIFIED' : 'DERIV ACCOUNT'}</span>
                         <span className='tp-admin__loginid'>{loginid || 'Not signed in'}</span>
-                        {!hasCredentials && <button type='button' className='tp-admin__login-button' onClick={async () => {
-                            const oauthUrl = await generateOAuthURL();
-                            if (oauthUrl) window.location.assign(oauthUrl);
-                        }}>Sign in with Deriv</button>}
                     </div>
                 </header>
 
@@ -294,6 +314,30 @@ const AdminCenter: React.FC = () => {
 
                 <footer className='tp-admin__footer'><span>{settingsMessage}</span><span>{reportUpdatedAt ? `Report refreshed ${reportUpdatedAt.toLocaleTimeString()}` : 'Reports use Deriv application markup data'}</span></footer>
             </main>
+        </div>
+    );
+};
+
+const AdminAccessGate: React.FC<{
+    loading?: boolean;
+    message: string;
+    onLogin: () => void;
+    onRetry: () => void;
+}> = ({ loading = false, message, onLogin, onRetry }) => {
+    const visibleMessage = /not authorized/i.test(message)
+        ? 'This Deriv account is not authorized for site-owner controls.'
+        : message;
+
+    return (
+        <div className='tp-admin__gate'>
+            <section className='tp-admin__gate-card' aria-live='polite'>
+                <span className='tp-admin__gate-kicker'>TRADERS PULSE · OWNER AREA</span>
+                <h1>{loading ? 'Verifying access' : 'Owner access required'}</h1>
+                <p>{loading ? message : visibleMessage}</p>
+                {!loading && <button type='button' className='tp-admin__primary-button' onClick={onLogin}>Sign in with Deriv</button>}
+                <button type='button' className='tp-admin__gate-retry' onClick={onRetry} disabled={loading}>Check access again</button>
+                <a href='/'>Return to TradePulse</a>
+            </section>
         </div>
     );
 };

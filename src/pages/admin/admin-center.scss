@@ -14,6 +14,69 @@
     background: radial-gradient(ellipse at 78% 0%, rgba(20, 91, 156, 0.2), transparent 38%), var(--admin-bg);
     font-family: inherit;
 
+    &__gate {
+        display: grid;
+        min-height: calc(100vh - 7rem);
+        place-items: center;
+        padding: 2rem;
+        background: radial-gradient(ellipse at 50% 20%, rgba(20, 91, 156, 0.22), transparent 55%), var(--admin-bg);
+    }
+
+    &__gate-card {
+        display: grid;
+        justify-items: center;
+        gap: 0.8rem;
+        width: min(100%, 470px);
+        padding: clamp(1.5rem, 5vw, 2.5rem);
+        border: 1px solid var(--admin-border);
+        border-radius: 18px;
+        background: linear-gradient(145deg, rgba(19, 34, 54, 0.98), rgba(13, 25, 41, 0.98));
+        box-shadow: 0 20px 70px rgba(0, 0, 0, 0.28);
+        text-align: center;
+
+        h1 {
+            margin: 0;
+            color: #f4f8ff;
+            font-size: 1.65rem;
+        }
+
+        p {
+            margin: 0 0 0.4rem;
+            color: var(--admin-muted);
+            font-size: 0.88rem;
+            line-height: 1.55;
+        }
+
+        > a {
+            margin-top: 0.35rem;
+            color: #91a8c2;
+            font-size: 0.78rem;
+            text-decoration: none;
+        }
+    }
+
+    &__gate-kicker {
+        color: #55c9e2;
+        font-size: 0.67rem;
+        font-weight: 800;
+        letter-spacing: 0.16em;
+    }
+
+    &__gate-retry {
+        padding: 0.4rem 0.6rem;
+        border: 0;
+        background: transparent;
+        color: #9eb3ca;
+        cursor: pointer;
+        font: inherit;
+        font-size: 0.75rem;
+
+        &:disabled {
+            cursor: wait;
+            opacity: 0.6;
+        }
+    }
+
     &__sidebar {
         position: sticky;
         top: 0;
