@@ -176,13 +176,20 @@ module.exports = async function handler(req, res) {
                 },
                 signal: timeoutSignal(15000),
             });
-            const report = await reportResponse.json();
-            if (!reportResponse.ok) {
-                const apiMessage = report?.errors?.[0]?.message;
-                const guidance = reportResponse.status === 403
-                    ? 'Deriv denied markup-report access. Sign in again with application_read scope and confirm it is enabled for the registered OAuth app.'
+            const reportText = await reportResponse.text();
+            let report;
+            try {
+                report = reportText ? JSON.parse(reportText) : {};
+            } catch {
+                report = { message: reportText };
+            }
+            const scopeDenied = reportResponse.status === 403 || /insufficient scopes/i.test(reportText);
+            if (!reportResponse.ok || scopeDenied) {
+                const apiMessage = report?.errors?.[0]?.message || report?.message;
+                const guidance = scopeDenied
+                    ? 'Deriv denied markup-report access. Sign in again to grant Application insights (application_read) to the TradePulse OAuth app.'
                     : apiMessage || 'Deriv markup report request failed.';
-                return send(res, reportResponse.status === 403 ? 403 : 502, { error: guidance });
+                return send(res, scopeDenied ? 403 : 502, { error: guidance });
             }
             return send(res, 200, { loginid, data: report?.data || null, meta: report?.meta || null });
         }

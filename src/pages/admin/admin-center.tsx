@@ -53,6 +53,16 @@ export const getDerivAccessToken = (client: any): string => {
     const firstNonEmptyString = (...values: unknown[]): string =>
         values.find((value): value is string => typeof value === 'string' && Boolean(value.trim()))?.trim() || '';
 
+    // Prefer the OAuth access token, which carries the explicitly granted
+    // application_read scope needed by Deriv's commission-report endpoint.
+    try {
+        const authInfo = getAuthInfo() as { access_token?: string } | null;
+        const oauthToken = firstNonEmptyString(authInfo?.access_token);
+        if (oauthToken) return oauthToken;
+    } catch {
+        // Fall through to client and legacy token stores.
+    }
+
     try {
         const fromClient = client?.getToken?.();
         const clientToken = typeof fromClient === 'string'
@@ -60,15 +70,7 @@ export const getDerivAccessToken = (client: any): string => {
             : firstNonEmptyString(fromClient?.token, fromClient?.access_token);
         if (clientToken.trim()) return clientToken.trim();
     } catch {
-        // A not-yet-hydrated client store must not hide an OAuth token below.
-    }
-
-    try {
-        const authInfo = getAuthInfo() as { access_token?: string } | null;
-        const oauthToken = firstNonEmptyString(authInfo?.access_token);
-        if (oauthToken) return oauthToken;
-    } catch {
-        // Fall through to the legacy token stores.
+        // A not-yet-hydrated client store must not hide an available token below.
     }
 
     try {
