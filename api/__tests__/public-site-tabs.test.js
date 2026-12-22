@@ -1,0 +1,103 @@
+const handler = require('../public-site-tabs');
+
+const jsonResponse = (status, body) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+});
+
+const makeRequest = (method = 'GET', host = 'tradepulse-lovat.vercel.app') => ({
+    method,
+    headers: { host },
+});
+
+const makeResponse = () => ({
+    statusCode: 200,
+    headers: {},
+    status(statusCode) {
+        this.statusCode = statusCode;
+        return this;
+    },
+    setHeader(key, value) {
+        this.headers[key] = value;
+        return this;
+    },
+    json(body) {
+        this.body = body;
+        return this;
+    },
+});
+
+describe('public managed-site tab settings', () => {
+    const originalEnv = {};
+    const originalFetch = global.fetch;
+
+    beforeAll(() => {
+        ['AI_LIMIT_SUPABASE_URL', 'AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY'].forEach(key => {
+            originalEnv[key] = process.env[key];
+        });
+    });
+
+    beforeEach(() => {
+        process.env.AI_LIMIT_SUPABASE_URL = 'https://tenant-db.example';
+        process.env.AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY = 'server-only-key';
+    });
+
+    afterEach(() => {
+        global.fetch = originalFetch;
+    });
+
+    afterAll(() => {
+        Object.keys(originalEnv).forEach(key => {
+            if (originalEnv[key] === undefined) delete process.env[key];
+            else process.env[key] = originalEnv[key];
+        });
+    });
+
+    it('returns only the active site tab allowlist from the Site Control database', async () => {
+        global.fetch = jest.fn().mockResolvedValueOnce(jsonResponse(200, [{
+            enabled_tabs: ['id-dbot-dashboard', 'id-calculator'],
+        }]));
+        const response = makeResponse();
+
+        await handler(makeRequest(), response);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.body).toEqual({ enabled_tabs: ['id-dbot-dashboard', 'id-calculator'] });
+        expect(global.fetch.mock.calls[0][0]).toContain('https://tenant-db.example/rest/v1/managed_sites?');
+        expect(global.fetch.mock.calls[0][0]).toContain('vercel_domain=eq.tradepulse-lovat.vercel.app');
+        expect(global.fetch.mock.calls[0][1].headers.apikey).toBe('server-only-key');
+        expect(response.headers['Cache-Control']).toBe('no-store');
+    });
+
+    it('falls back to the exact Vercel project slug when vercel_domain has no row', async () => {
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce(jsonResponse(200, []))
+            .mockResolvedValueOnce(jsonResponse(200, [{ enabled_tabs: ['id-dbot-dashboard'] }]));
+        const response = makeResponse();
+
+        await handler(makeRequest(), response);
+
+        expect(response.statusCode).toBe(200);
+        expect(global.fetch.mock.calls[1][0]).toContain('slug=eq.tradepulse-lovat');
+    });
+
+    it('does not expose settings for inactive or unknown managed-site hosts', async () => {
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce(jsonResponse(200, []))
+            .mockResolvedValueOnce(jsonResponse(200, []));
+        const response = makeResponse();
+
+        await handler(makeRequest('GET', 'unknown-project.vercel.app'), response);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.body.enabled_tabs).toBeUndefined();
+    });
+
+    it('rejects methods other than GET', async () => {
+        const response = makeResponse();
+        await handler(makeRequest('POST'), response);
+        expect(response.statusCode).toBe(405);
+        expect(response.headers.Allow).toBe('GET');
+    });
+});
