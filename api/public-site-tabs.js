@@ -1,6 +1,12 @@
 const send = (res, status, payload) =>
     res.status(status).setHeader('Cache-Control', 'no-store').json(payload);
 
+const throwHttpError = status => {
+    const error = new Error(`Supabase HTTP ${status}`);
+    error.diagnosticCode = `HTTP_${status}`;
+    throw error;
+};
+
 const isHtmlView = req => {
     if (req.query?.view === '1') return true;
     try {
@@ -27,18 +33,20 @@ const renderTabsView = (res, tabs) => {
         .send(`<!doctype html><html><head><title>Managed site navigation</title></head><body><h1>Enabled site tabs</h1><ul>${items}</ul></body></html>`);
 };
 
-const getSupabaseConfig = () => {
-    // Match the Owner Area's connection precedence. Never expose either value
-    // to the browser; this endpoint only returns the public tab allowlist.
+const getSupabaseConfigs = () => {
+    // The Owner Area can use either server-only pair. Try the AI-limit pair
+    // first, then the app pair if it is distinct; never expose either value.
+    const configs = [];
     const adminUrl = String(process.env.AI_LIMIT_SUPABASE_URL || '').replace(/\/$/, '');
     const adminKey = String(process.env.AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY || '');
-    if (adminUrl && adminKey) return { url: adminUrl, key: adminKey };
+    if (adminUrl && adminKey) configs.push({ source: 'AI_LIMIT', url: adminUrl, key: adminKey });
 
-    // Owner settings support the app's server-only pair when the AI-limit pair
-    // is not configured. Public reads must use the same database in that case.
     const appUrl = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
     const appKey = String(process.env.SUPABASE_SECRET_KEY || '');
-    if (appUrl && appKey) return { url: appUrl, key: appKey };
+    if (appUrl && appKey && !configs.some(config => config.url === appUrl && config.key === appKey)) {
+        configs.push({ source: 'SUPABASE', url: appUrl, key: appKey });
+    }
+    if (configs.length) return configs;
     throw new Error('Managed-site settings storage is not configured.');
 };
 
@@ -65,7 +73,7 @@ const lookupSite = async (url, key, column, value) => {
             ? AbortSignal.timeout(8000)
             : undefined,
     });
-    if (!response.ok) throw new Error('Could not load public site navigation settings.');
+    if (!response.ok) throwHttpError(response.status);
     const rows = await response.json();
     return Array.isArray(rows) ? rows[0] || null : null;
 };
@@ -86,12 +94,31 @@ const lookupGeneratedVercelAlias = async (url, key, host) => {
             ? AbortSignal.timeout(8000)
             : undefined,
     });
-    if (!response.ok) throw new Error('Could not load public site navigation settings.');
+    if (!response.ok) throwHttpError(response.status);
     const rows = await response.json();
     if (!Array.isArray(rows)) return null;
     return rows
         .filter(site => typeof site?.slug === 'string' && host.startsWith(`${site.slug.toLowerCase()}-`))
         .sort((left, right) => right.slug.length - left.slug.length)[0] || null;
+};
+
+const lookupManagedSite = async (config, host) => {
+    if (host.endsWith('.vercel.app')) {
+        const site = await lookupSite(config.url, config.key, 'vercel_domain', host);
+        if (site) return { site, matchedBy: 'vercel_domain' };
+
+        const slug = host.slice(0, -'.vercel.app'.length);
+        if (!slug.includes('.')) {
+            const slugSite = await lookupSite(config.url, config.key, 'slug', slug);
+            if (slugSite) return { site: slugSite, matchedBy: 'slug' };
+        }
+
+        const aliasSite = await lookupGeneratedVercelAlias(config.url, config.key, slug);
+        return aliasSite ? { site: aliasSite, matchedBy: 'vercel_alias' } : null;
+    }
+
+    const site = await lookupSite(config.url, config.key, 'custom_domain', host);
+    return site ? { site, matchedBy: 'custom_domain' } : null;
 };
 
 module.exports = async function handler(req, res) {
@@ -105,27 +132,44 @@ module.exports = async function handler(req, res) {
         return send(res, 404, { error: 'No managed site for this host.' });
     }
 
+    const diagnosticView = isHtmlView(req);
+    let configs;
     try {
-        const { url, key } = getSupabaseConfig();
-        let site = null;
-        if (host.endsWith('.vercel.app')) {
-            site = await lookupSite(url, key, 'vercel_domain', host);
-            if (!site) {
-                const slug = host.slice(0, -'.vercel.app'.length);
-                if (!slug.includes('.')) site = await lookupSite(url, key, 'slug', slug);
-            }
-            if (!site) site = await lookupGeneratedVercelAlias(url, key, host.slice(0, -'.vercel.app'.length));
-        } else {
-            site = await lookupSite(url, key, 'custom_domain', host);
-        }
-
-        if (!site || !Array.isArray(site.enabled_tabs)) {
-            return send(res, 404, { error: 'Managed site navigation settings were not found.' });
-        }
-        const enabledTabs = site.enabled_tabs.filter(tab => typeof tab === 'string');
-        if (isHtmlView(req)) return renderTabsView(res, enabledTabs);
-        return send(res, 200, { enabled_tabs: enabledTabs });
-    } catch (error) {
-        return send(res, 503, { error: String(error?.message || 'Could not load site navigation settings.') });
+        configs = getSupabaseConfigs();
+    } catch {
+        return send(res, 503, {
+            error: 'Managed-site settings storage is not configured.',
+            ...(diagnosticView ? { diagnostics: ['NO_CONFIGURED_DATABASE_PAIR'] } : {}),
+        });
     }
+
+    const diagnostics = [];
+    for (const config of configs) {
+        try {
+            const result = await lookupManagedSite(config, host);
+            const tabs = result?.site?.enabled_tabs;
+            if (!Array.isArray(tabs) || tabs.length === 0) {
+                diagnostics.push(`${config.source}:NO_ACTIVE_SITE_SETTINGS`);
+                continue;
+            }
+            const enabledTabs = tabs.filter(tab => typeof tab === 'string');
+            if (diagnosticView) return renderTabsView(res, enabledTabs);
+            return send(res, 200, { enabled_tabs: enabledTabs });
+        } catch (error) {
+            const code = error?.diagnosticCode || (error?.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_ERROR');
+            diagnostics.push(`${config.source}:${code}`);
+        }
+    }
+
+    const hadRequestErrors = diagnostics.some(item => !item.endsWith(':NO_ACTIVE_SITE_SETTINGS'));
+    if (hadRequestErrors) {
+        return send(res, 503, {
+            error: 'Could not load public site navigation settings.',
+            ...(diagnosticView ? { diagnostics } : {}),
+        });
+    }
+    return send(res, 404, {
+        error: 'Managed site navigation settings were not found.',
+        ...(diagnosticView ? { diagnostics } : {}),
+    });
 };
