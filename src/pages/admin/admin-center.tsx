@@ -48,11 +48,19 @@ export const findManagedSiteForHostname = (sites: ManagedSiteOption[], hostname:
     const hostSlug = currentHost.endsWith('.vercel.app')
         ? currentHost.replace(/\.vercel\.app$/, '')
         : '';
-    return sites.find(site =>
+    const exactMatch = sites.find(site =>
         site.custom_domain.toLowerCase() === currentHost
         || site.vercel_domain.toLowerCase() === currentHost
         || Boolean(hostSlug && site.slug.toLowerCase() === hostSlug)
     );
+    if (exactMatch || !hostSlug) return exactMatch;
+
+    // Stable and deployment-specific Vercel aliases append a generated suffix
+    // to the project slug. Prefer the longest registered slug to avoid a
+    // shorter site name matching another site's prefix.
+    return sites
+        .filter(site => hostSlug.startsWith(`${site.slug.toLowerCase()}-`))
+        .sort((left, right) => right.slug.length - left.slug.length)[0];
 };
 
 const TAB_LABELS: Record<string, string> = {
@@ -209,13 +217,17 @@ const AdminCenter: React.FC = () => {
             const sites = Array.isArray(sitePayload.sites) ? sitePayload.sites as ManagedSiteOption[] : [];
             setManagedSites(sites);
             const hostSite = findManagedSiteForHostname(sites, window.location.hostname);
-            const activeSiteId = getActiveTenantConfig()?.id || hostSite?.id;
+            const activeTenantId = getActiveTenantConfig()?.id;
+            const resolvedSiteId = [activeTenantId, hostSite?.id].find(id => id && sites.some(site => site.id === id));
             const selectedExists = selectedSiteId === GLOBAL_SETTINGS_TARGET || sites.some(site => site.id === selectedSiteId);
             // Runtime tenant hydration is asynchronous. Unless the owner explicitly
             // picked a target, prefer the site matching this hostname over the
             // global defaults—even when the admin screen mounted before hydration.
-            const targetId = !targetManuallySelectedRef.current && activeSiteId && sites.some(site => site.id === activeSiteId)
-                ? activeSiteId
+            // When there is only one active managed site, use it as the safe
+            // default even on a Vercel alias that cannot be matched to its slug.
+            const defaultSiteId = resolvedSiteId || (sites.length === 1 ? sites[0].id : undefined);
+            const targetId = !targetManuallySelectedRef.current && defaultSiteId
+                ? defaultSiteId
                 : selectedExists
                     ? selectedSiteId
                     : GLOBAL_SETTINGS_TARGET;

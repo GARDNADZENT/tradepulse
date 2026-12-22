@@ -38,7 +38,7 @@ describe('public managed-site tab settings', () => {
     const originalFetch = global.fetch;
 
     beforeAll(() => {
-        ['AI_LIMIT_SUPABASE_URL', 'AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY'].forEach(key => {
+        ['AI_LIMIT_SUPABASE_URL', 'AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_URL', 'SUPABASE_SECRET_KEY'].forEach(key => {
             originalEnv[key] = process.env[key];
         });
     });
@@ -46,6 +46,8 @@ describe('public managed-site tab settings', () => {
     beforeEach(() => {
         process.env.AI_LIMIT_SUPABASE_URL = 'https://tenant-db.example';
         process.env.AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY = 'server-only-key';
+        delete process.env.SUPABASE_URL;
+        delete process.env.SUPABASE_SECRET_KEY;
     });
 
     afterEach(() => {
@@ -75,6 +77,24 @@ describe('public managed-site tab settings', () => {
         expect(response.headers['Cache-Control']).toBe('no-store');
     });
 
+    it('uses the same fallback Supabase pair as the owner settings API when the AI-limit pair is absent', async () => {
+        delete process.env.AI_LIMIT_SUPABASE_URL;
+        delete process.env.AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY;
+        process.env.SUPABASE_URL = 'https://owner-settings-db.example/';
+        process.env.SUPABASE_SECRET_KEY = 'owner-server-key';
+        global.fetch = jest.fn().mockResolvedValueOnce(jsonResponse(200, [{
+            enabled_tabs: ['id-bot-builder'],
+        }]));
+        const response = makeResponse();
+
+        await handler(makeRequest(), response);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.body).toEqual({ enabled_tabs: ['id-bot-builder'] });
+        expect(global.fetch.mock.calls[0][0]).toContain('https://owner-settings-db.example/rest/v1/managed_sites?');
+        expect(global.fetch.mock.calls[0][1].headers.apikey).toBe('owner-server-key');
+    });
+
     it('offers a safe HTML diagnostics view of the authoritative enabled-tab response', async () => {
         global.fetch = jest.fn().mockResolvedValueOnce(jsonResponse(200, [{
             enabled_tabs: ['id-dbot-dashboard', 'id-calculator'],
@@ -101,8 +121,26 @@ describe('public managed-site tab settings', () => {
         expect(global.fetch.mock.calls[1][0]).toContain('slug=eq.tradepulse-lovat');
     });
 
+    it('resolves a generated Vercel production alias to the registered active site slug', async () => {
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce(jsonResponse(200, []))
+            .mockResolvedValueOnce(jsonResponse(200, []))
+            .mockResolvedValueOnce(jsonResponse(200, [
+                { slug: 'tradepulse', enabled_tabs: ['id-ai-bots'] },
+                { slug: 'tradepulse-lovat', enabled_tabs: ['id-bot-builder', 'id-calculator'] },
+            ]));
+        const response = makeResponse();
+
+        await handler(makeRequest('GET', 'tradepulse-lovat-kmkkgfunk-gardnadzents-projects.vercel.app'), response);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.body).toEqual({ enabled_tabs: ['id-bot-builder', 'id-calculator'] });
+        expect(global.fetch.mock.calls[2][0]).toContain('select=slug%2Cenabled_tabs');
+    });
+
     it('does not expose settings for inactive or unknown managed-site hosts', async () => {
         global.fetch = jest.fn()
+            .mockResolvedValueOnce(jsonResponse(200, []))
             .mockResolvedValueOnce(jsonResponse(200, []))
             .mockResolvedValueOnce(jsonResponse(200, []));
         const response = makeResponse();

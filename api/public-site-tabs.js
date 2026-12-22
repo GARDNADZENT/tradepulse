@@ -28,12 +28,18 @@ const renderTabsView = (res, tabs) => {
 };
 
 const getSupabaseConfig = () => {
-    // Match the Owner Area's authoritative Supabase pair. Never expose either
-    // value to the browser; this endpoint only returns the public tab allowlist.
-    const url = String(process.env.AI_LIMIT_SUPABASE_URL || '').replace(/\/$/, '');
-    const key = String(process.env.AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY || '');
-    if (!url || !key) throw new Error('Managed-site settings storage is not configured.');
-    return { url, key };
+    // Match the Owner Area's connection precedence. Never expose either value
+    // to the browser; this endpoint only returns the public tab allowlist.
+    const adminUrl = String(process.env.AI_LIMIT_SUPABASE_URL || '').replace(/\/$/, '');
+    const adminKey = String(process.env.AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY || '');
+    if (adminUrl && adminKey) return { url: adminUrl, key: adminKey };
+
+    // Owner settings support the app's server-only pair when the AI-limit pair
+    // is not configured. Public reads must use the same database in that case.
+    const appUrl = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
+    const appKey = String(process.env.SUPABASE_SECRET_KEY || '');
+    if (appUrl && appKey) return { url: appUrl, key: appKey };
+    throw new Error('Managed-site settings storage is not configured.');
 };
 
 const getRequestHost = req => {
@@ -64,6 +70,30 @@ const lookupSite = async (url, key, column, value) => {
     return Array.isArray(rows) ? rows[0] || null : null;
 };
 
+const lookupGeneratedVercelAlias = async (url, key, host) => {
+    // Vercel's stable project/deployment aliases include a generated suffix
+    // after the project slug (for example, <slug>-<hash>-owner.vercel.app).
+    // The hostname itself is never trusted as a database slug; compare it only
+    // against active site slugs returned by the server-side Supabase query.
+    const query = new URLSearchParams({
+        select: 'slug,enabled_tabs',
+        status: 'eq.active',
+        limit: '100',
+    });
+    const response = await fetch(`${url}/rest/v1/managed_sites?${query}`, {
+        headers: { apikey: key, Authorization: `Bearer ${key}` },
+        signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+            ? AbortSignal.timeout(8000)
+            : undefined,
+    });
+    if (!response.ok) throw new Error('Could not load public site navigation settings.');
+    const rows = await response.json();
+    if (!Array.isArray(rows)) return null;
+    return rows
+        .filter(site => typeof site?.slug === 'string' && host.startsWith(`${site.slug.toLowerCase()}-`))
+        .sort((left, right) => right.slug.length - left.slug.length)[0] || null;
+};
+
 module.exports = async function handler(req, res) {
     if (req.method !== 'GET') {
         res.setHeader('Allow', 'GET');
@@ -84,6 +114,7 @@ module.exports = async function handler(req, res) {
                 const slug = host.slice(0, -'.vercel.app'.length);
                 if (!slug.includes('.')) site = await lookupSite(url, key, 'slug', slug);
             }
+            if (!site) site = await lookupGeneratedVercelAlias(url, key, host.slice(0, -'.vercel.app'.length));
         } else {
             site = await lookupSite(url, key, 'custom_domain', host);
         }
