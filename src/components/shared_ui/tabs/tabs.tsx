@@ -24,7 +24,7 @@ type TTabsProps = {
     fit_content?: boolean;
     has_active_line?: boolean;
     has_bottom_line?: boolean;
-    hidden_tab_ids?: string[];
+    enabled_tab_ids?: string[];
     header_fit_content?: boolean;
     history: History;
     icon_color?: string;
@@ -50,7 +50,7 @@ const Tabs = ({
     fit_content = false,
     has_active_line = true,
     has_bottom_line = true,
-    hidden_tab_ids = [],
+    enabled_tab_ids,
     header_fit_content = false,
     history,
     icon_color = '',
@@ -215,7 +215,7 @@ const Tabs = ({
                                     is_active={is_tab_highlighted}
                                     key={id || index}
                                     is_label_hidden={children.length === 1 && single_tab_has_no_label}
-                                    is_hidden={hidden_tab_ids.includes(id)}
+                                    is_hidden={Boolean(enabled_tab_ids && id && !enabled_tab_ids.includes(id))}
                                     label={label}
                                     id={id}
                                     is_scrollable={is_scrollable}
