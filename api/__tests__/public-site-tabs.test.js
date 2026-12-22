@@ -95,6 +95,37 @@ describe('public managed-site tab settings', () => {
         expect(global.fetch.mock.calls[0][1].headers.apikey).toBe('owner-server-key');
     });
 
+    it('tries the owner settings database pair when the first configured pair is rejected', async () => {
+        process.env.SUPABASE_URL = 'https://owner-settings-db.example';
+        process.env.SUPABASE_SECRET_KEY = 'owner-server-key';
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce(jsonResponse(401, { message: 'do not leak this response' }))
+            .mockResolvedValueOnce(jsonResponse(200, [{ enabled_tabs: ['id-bot-builder'] }]));
+        const response = makeResponse();
+
+        await handler(makeRequest(), response);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.body).toEqual({ enabled_tabs: ['id-bot-builder'] });
+        expect(global.fetch.mock.calls[0][0]).toContain('https://tenant-db.example/');
+        expect(global.fetch.mock.calls[1][0]).toContain('https://owner-settings-db.example/');
+        expect(global.fetch.mock.calls[1][1].headers.apikey).toBe('owner-server-key');
+    });
+
+    it('shows safe HTTP status diagnostics without leaking the Supabase response body', async () => {
+        global.fetch = jest.fn().mockResolvedValueOnce(jsonResponse(401, { message: 'secret details' }));
+        const response = makeResponse();
+
+        await handler(makeRequest('GET', 'tradepulse-lovat.vercel.app', { view: '1' }), response);
+
+        expect(response.statusCode).toBe(503);
+        expect(response.body).toEqual({
+            error: 'Could not load public site navigation settings.',
+            diagnostics: ['AI_LIMIT:HTTP_401'],
+        });
+        expect(JSON.stringify(response.body)).not.toContain('secret details');
+    });
+
     it('offers a safe HTML diagnostics view of the authoritative enabled-tab response', async () => {
         global.fetch = jest.fn().mockResolvedValueOnce(jsonResponse(200, [{
             enabled_tabs: ['id-dbot-dashboard', 'id-calculator'],
