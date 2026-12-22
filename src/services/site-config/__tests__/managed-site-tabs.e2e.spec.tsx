@@ -85,7 +85,9 @@ describe('managed-site navigation end-to-end', () => {
             expect(String(input)).toContain(
                 'https://tenant-db.example/rest/v1/managed_sites?'
             );
-            expect(String(input)).toContain('vercel_domain=eq.tradepulse-lovat.vercel.app');
+            expect(new URL(String(input)).searchParams.get('vercel_domain')).toBe(
+                'eq."tradepulse-lovat.vercel.app"'
+            );
             expect(init?.headers).toEqual({
                 apikey: 'test-server-key',
                 Authorization: 'Bearer test-server-key',
