@@ -13,6 +13,18 @@ describe('findManagedSiteForHostname', () => {
     it('selects the managed site matching the current custom domain', () => {
         expect(findManagedSiteForHostname(sites, 'www.app.example.com')?.id).toBe('site-b');
     });
+
+    it('matches Vercel deployment aliases to their registered project slug', () => {
+        expect(findManagedSiteForHostname(sites, 'tradepulse-lovat-kmkkgfunk-gardnadzents-projects.vercel.app')?.id).toBe('site-a');
+    });
+
+    it('prefers the longest managed-site slug when generated aliases share a prefix', () => {
+        const overlappingSites = [
+            ...sites,
+            { id: 'site-c', slug: 'tradepulse', brand_name: 'Short', vercel_domain: '', custom_domain: '', status: 'active' },
+        ];
+        expect(findManagedSiteForHostname(overlappingSites, 'tradepulse-lovat-kmkkgfunk.vercel.app')?.id).toBe('site-a');
+    });
 });
 
 describe('getDerivAccessToken', () => {
