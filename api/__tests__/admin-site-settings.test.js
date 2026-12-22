@@ -106,6 +106,7 @@ describe('admin-site-settings Deriv owner verification', () => {
                 id: 'c7a71caa-7bc2-4b01-a2fe-9c50e168410a',
                 slug: 'tradepulse-lovat',
                 brand_name: 'TradePulse Lovat',
+                vercel_domain: 'tradepulse-lovat.vercel.app',
                 custom_domain: null,
                 status: 'active',
             }]));
@@ -117,10 +118,11 @@ describe('admin-site-settings Deriv owner verification', () => {
             id: 'c7a71caa-7bc2-4b01-a2fe-9c50e168410a',
             slug: 'tradepulse-lovat',
             brand_name: 'TradePulse Lovat',
+            vercel_domain: 'tradepulse-lovat.vercel.app',
             custom_domain: '',
             status: 'active',
         }]);
-        expect(global.fetch.mock.calls[1][0]).toContain('/rest/v1/managed_sites?select=id,slug,brand_name,custom_domain,status');
+        expect(global.fetch.mock.calls[1][0]).toContain('/rest/v1/managed_sites?select=id,slug,brand_name,vercel_domain,custom_domain,status');
     });
 
     it('writes site-tab changes to the same Supabase project used by the public site runtime', async () => {

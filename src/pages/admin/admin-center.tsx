@@ -36,11 +36,24 @@ type ManagedSiteOption = {
     id: string;
     slug: string;
     brand_name: string;
+    vercel_domain: string;
     custom_domain: string;
     status: string;
 };
 
 const GLOBAL_SETTINGS_TARGET = 'global';
+
+export const findManagedSiteForHostname = (sites: ManagedSiteOption[], hostname: string): ManagedSiteOption | undefined => {
+    const currentHost = hostname.toLowerCase().replace(/^www\./, '');
+    const hostSlug = currentHost.endsWith('.vercel.app')
+        ? currentHost.replace(/\.vercel\.app$/, '')
+        : '';
+    return sites.find(site =>
+        site.custom_domain.toLowerCase() === currentHost
+        || site.vercel_domain.toLowerCase() === currentHost
+        || Boolean(hostSlug && site.slug.toLowerCase() === hostSlug)
+    );
+};
 
 const TAB_LABELS: Record<string, string> = {
     'id-dbot-dashboard': 'Dashboard',
@@ -195,12 +208,16 @@ const AdminCenter: React.FC = () => {
             const sitePayload = await adminRequest({ action: 'list_sites' });
             const sites = Array.isArray(sitePayload.sites) ? sitePayload.sites as ManagedSiteOption[] : [];
             setManagedSites(sites);
-            const activeSiteId = getActiveTenantConfig()?.id;
+            const hostSite = findManagedSiteForHostname(sites, window.location.hostname);
+            const activeSiteId = getActiveTenantConfig()?.id || hostSite?.id;
             const selectedExists = selectedSiteId === GLOBAL_SETTINGS_TARGET || sites.some(site => site.id === selectedSiteId);
-            const targetId = selectedExists
-                ? selectedSiteId
-                : activeSiteId && sites.some(site => site.id === activeSiteId)
-                    ? activeSiteId
+            // Runtime tenant hydration is asynchronous. Unless the owner explicitly
+            // picked a target, prefer the site matching this hostname over the
+            // global defaults—even when the admin screen mounted before hydration.
+            const targetId = !targetManuallySelectedRef.current && activeSiteId && sites.some(site => site.id === activeSiteId)
+                ? activeSiteId
+                : selectedExists
+                    ? selectedSiteId
                     : GLOBAL_SETTINGS_TARGET;
             if (targetId !== selectedSiteId) setSelectedSiteId(targetId);
 
@@ -437,7 +454,7 @@ const AdminCenter: React.FC = () => {
                                         <option value={GLOBAL_SETTINGS_TARGET}>Primary platform · global defaults</option>
                                         {managedSites.map(site => (
                                             <option key={site.id} value={site.id}>
-                                                {site.brand_name} · {site.custom_domain || `${site.slug}.vercel.app`}
+                                                {site.brand_name} · {site.custom_domain || site.vercel_domain || `${site.slug}.vercel.app`}
                                             </option>
                                         ))}
                                     </select>
