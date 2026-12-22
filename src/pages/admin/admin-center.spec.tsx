@@ -1,4 +1,19 @@
-import { getDerivAccessToken } from './admin-center';
+import { findManagedSiteForHostname, getDerivAccessToken } from './admin-center';
+
+describe('findManagedSiteForHostname', () => {
+    const sites = [
+        { id: 'site-a', slug: 'tradepulse-lovat', brand_name: 'TradePulse', vercel_domain: 'tradepulse-lovat.vercel.app', custom_domain: '', status: 'active' },
+        { id: 'site-b', slug: 'custom-site', brand_name: 'Custom Site', vercel_domain: '', custom_domain: 'app.example.com', status: 'active' },
+    ];
+
+    it('selects the managed site matching the current Vercel host', () => {
+        expect(findManagedSiteForHostname(sites, 'tradepulse-lovat.vercel.app')?.id).toBe('site-a');
+    });
+
+    it('selects the managed site matching the current custom domain', () => {
+        expect(findManagedSiteForHostname(sites, 'www.app.example.com')?.id).toBe('site-b');
+    });
+});
 
 describe('getDerivAccessToken', () => {
     afterEach(() => {

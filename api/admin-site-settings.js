@@ -112,7 +112,7 @@ const resolveSettingsTarget = siteId => {
 
 const listManagedSites = async () => {
     const { url, key } = supabaseConfig();
-    const response = await fetch(`${url}/rest/v1/managed_sites?select=id,slug,brand_name,custom_domain,status&status=eq.active&order=slug.asc`, {
+    const response = await fetch(`${url}/rest/v1/managed_sites?select=id,slug,brand_name,vercel_domain,custom_domain,status&status=eq.active&order=slug.asc`, {
         headers: { apikey: key, Authorization: `Bearer ${key}` },
         signal: timeoutSignal(8000),
     });
@@ -123,6 +123,7 @@ const listManagedSites = async () => {
         id: String(site.id || ''),
         slug: String(site.slug || ''),
         brand_name: String(site.brand_name || site.slug || 'Managed site'),
+        vercel_domain: site.vercel_domain ? String(site.vercel_domain) : '',
         custom_domain: site.custom_domain ? String(site.custom_domain) : '',
         status: String(site.status || 'active'),
     }));
