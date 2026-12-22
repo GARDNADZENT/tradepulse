@@ -72,7 +72,8 @@ describe('public managed-site tab settings', () => {
         expect(response.statusCode).toBe(200);
         expect(response.body).toEqual({ enabled_tabs: ['id-dbot-dashboard', 'id-calculator'] });
         expect(global.fetch.mock.calls[0][0]).toContain('https://tenant-db.example/rest/v1/managed_sites?');
-        expect(global.fetch.mock.calls[0][0]).toContain('vercel_domain=eq.tradepulse-lovat.vercel.app');
+        expect(new URL(global.fetch.mock.calls[0][0]).searchParams.get('vercel_domain'))
+            .toBe('eq."tradepulse-lovat.vercel.app"');
         expect(global.fetch.mock.calls[0][1].headers.apikey).toBe('server-only-key');
         expect(response.headers['Cache-Control']).toBe('no-store');
     });
@@ -140,6 +141,19 @@ describe('public managed-site tab settings', () => {
         expect(response.body).toContain('id-calculator');
     });
 
+    it('quotes dotted custom-domain values using PostgREST filter syntax', async () => {
+        global.fetch = jest.fn().mockResolvedValueOnce(jsonResponse(200, [{
+            enabled_tabs: ['id-calculator'],
+        }]));
+        const response = makeResponse();
+
+        await handler(makeRequest('GET', 'app.example.com'), response);
+
+        expect(response.statusCode).toBe(200);
+        expect(new URL(global.fetch.mock.calls[0][0]).searchParams.get('custom_domain'))
+            .toBe('eq."app.example.com"');
+    });
+
     it('falls back to the exact Vercel project slug when vercel_domain has no row', async () => {
         global.fetch = jest.fn()
             .mockResolvedValueOnce(jsonResponse(200, []))
@@ -149,7 +163,8 @@ describe('public managed-site tab settings', () => {
         await handler(makeRequest(), response);
 
         expect(response.statusCode).toBe(200);
-        expect(global.fetch.mock.calls[1][0]).toContain('slug=eq.tradepulse-lovat');
+        expect(new URL(global.fetch.mock.calls[1][0]).searchParams.get('slug'))
+            .toBe('eq."tradepulse-lovat"');
     });
 
     it('resolves a generated Vercel production alias to the registered active site slug', async () => {

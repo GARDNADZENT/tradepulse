@@ -60,11 +60,19 @@ const getRequestHost = req => {
     }
 };
 
+const postgrestEquals = value => {
+    // PostgREST treats periods and other punctuation as filter syntax unless
+    // the scalar is quoted. Domains contain periods, so an unquoted hostname
+    // produces HTTP 400 instead of returning the matching site.
+    const escaped = String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    return `eq."${escaped}"`;
+};
+
 const lookupSite = async (url, key, column, value) => {
     const query = new URLSearchParams({
         select: 'enabled_tabs',
         status: 'eq.active',
-        [column]: `eq.${value}`,
+        [column]: postgrestEquals(value),
         limit: '1',
     });
     const response = await fetch(`${url}/rest/v1/managed_sites?${query}`, {
