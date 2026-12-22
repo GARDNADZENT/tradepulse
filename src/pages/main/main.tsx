@@ -399,7 +399,7 @@ const AppWrapper = observer(() => {
                             active_index={active_tab}
                             className='main__tabs'
                             header_fit_content
-                            hidden_tab_ids={TAB_IDS.filter(id => !enabledTabs.includes(id))}
+                            enabled_tab_ids={enabledTabs}
                             onTabItemClick={handleTabChange}
                             top
                         >

@@ -427,6 +427,22 @@ export async function verifyAuthorizedRelayReturnOrigin(returnTo: string): Promi
     }
 }
 
+export async function loadManagedSiteTabs(hostname: string): Promise<boolean> {
+    if (isMasterUntenantedHost(hostname)) return false;
+    try {
+        const response = await fetch('/api/public-site-tabs', {
+            headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) return false;
+        const data = await response.json();
+        if (!Array.isArray(data?.enabled_tabs)) return false;
+        setTenantRuntimeEnabledTabs(data.enabled_tabs);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 export async function initializeTenantRuntime(): Promise<void> {
     if (typeof window === 'undefined') return;
 
@@ -456,17 +472,5 @@ export async function initializeTenantRuntime(): Promise<void> {
     // database, which may differ from the browser app's Supabase project. Read
     // the safe tab allowlist from our same-origin API so production navigation
     // always consumes the exact row Site Control saves.
-    if (!isMasterUntenantedHost(hostname)) {
-        try {
-            const response = await fetch('/api/public-site-tabs', {
-                headers: { Accept: 'application/json' },
-            });
-            if (response.ok) {
-                const data = await response.json();
-                setTenantRuntimeEnabledTabs(data?.enabled_tabs);
-            }
-        } catch {
-            // Preserve the existing runtime config if the optional endpoint is unavailable.
-        }
-    }
+    await loadManagedSiteTabs(hostname);
 }
