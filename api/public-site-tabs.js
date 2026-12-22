@@ -1,10 +1,26 @@
 const send = (res, status, payload) =>
     res.status(status).setHeader('Cache-Control', 'no-store').json(payload);
 
-const throwHttpError = status => {
+const throwHttpError = (status, body) => {
     const error = new Error(`Supabase HTTP ${status}`);
-    error.diagnosticCode = `HTTP_${status}`;
+    error.httpStatus = status;
+    const safePostgrestCode = /^[A-Z0-9]{5}$/.test(String(body?.code || ''))
+        || /^PGRST\d{3}$/.test(String(body?.code || ''))
+        ? String(body.code)
+        : '';
+    error.diagnosticCode = `HTTP_${status}${safePostgrestCode ? `:${safePostgrestCode}` : ''}`;
     throw error;
+};
+
+const assertSuccessfulResponse = async response => {
+    if (response.ok) return;
+    let body;
+    try {
+        body = await response.json();
+    } catch {
+        // Some gateway errors are not JSON; report only their status.
+    }
+    throwHttpError(response.status, body);
 };
 
 const isHtmlView = req => {
@@ -81,7 +97,7 @@ const lookupSite = async (url, key, column, value) => {
             ? AbortSignal.timeout(8000)
             : undefined,
     });
-    if (!response.ok) throwHttpError(response.status);
+    await assertSuccessfulResponse(response);
     const rows = await response.json();
     return Array.isArray(rows) ? rows[0] || null : null;
 };
@@ -102,7 +118,7 @@ const lookupGeneratedVercelAlias = async (url, key, host) => {
             ? AbortSignal.timeout(8000)
             : undefined,
     });
-    if (!response.ok) throwHttpError(response.status);
+    await assertSuccessfulResponse(response);
     const rows = await response.json();
     if (!Array.isArray(rows)) return null;
     return rows
@@ -112,7 +128,14 @@ const lookupGeneratedVercelAlias = async (url, key, host) => {
 
 const lookupManagedSite = async (config, host) => {
     if (host.endsWith('.vercel.app')) {
-        const site = await lookupSite(config.url, config.key, 'vercel_domain', host);
+        let site = null;
+        try {
+            site = await lookupSite(config.url, config.key, 'vercel_domain', host);
+        } catch (error) {
+            // Some active schemas predate vercel_domain. A failed optional
+            // domain lookup must not block the canonical slug lookup.
+            if (![400, 404].includes(error?.httpStatus)) throw error;
+        }
         if (site) return { site, matchedBy: 'vercel_domain' };
 
         const slug = host.slice(0, -'.vercel.app'.length);

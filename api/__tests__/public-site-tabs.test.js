@@ -127,6 +127,37 @@ describe('public managed-site tab settings', () => {
         expect(JSON.stringify(response.body)).not.toContain('secret details');
     });
 
+    it('includes a safe PostgREST error code in diagnostics without leaking its message', async () => {
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce(jsonResponse(400, {
+                code: 'PGRST100',
+                message: 'do not leak database error text',
+            }))
+            .mockResolvedValueOnce(jsonResponse(400, {
+                code: 'PGRST100',
+                message: 'do not leak database error text',
+            }));
+        const response = makeResponse();
+
+        await handler(makeRequest('GET', 'tradepulse-lovat.vercel.app', { view: '1' }), response);
+
+        expect(response.body.diagnostics).toEqual(['AI_LIMIT:HTTP_400:PGRST100']);
+        expect(JSON.stringify(response.body)).not.toContain('do not leak database error text');
+    });
+
+    it('falls back to canonical slug when an old schema rejects the optional vercel_domain column', async () => {
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce(jsonResponse(400, { code: 'PGRST204' }))
+            .mockResolvedValueOnce(jsonResponse(200, [{ enabled_tabs: ['id-calculator'] }]));
+        const response = makeResponse();
+
+        await handler(makeRequest(), response);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.body).toEqual({ enabled_tabs: ['id-calculator'] });
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
     it('offers a safe HTML diagnostics view of the authoritative enabled-tab response', async () => {
         global.fetch = jest.fn().mockResolvedValueOnce(jsonResponse(200, [{
             enabled_tabs: ['id-dbot-dashboard', 'id-calculator'],
