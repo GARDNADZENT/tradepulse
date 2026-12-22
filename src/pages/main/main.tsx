@@ -118,7 +118,8 @@ const AppWrapper = observer(() => {
     useEffect(() => subscribeEnabledTabs(setEnabledTabs), []);
     useEffect(() => {
         if (TAB_IDS[active_tab] && !enabledTabs.includes(TAB_IDS[active_tab])) {
-            setActiveTab(DASHBOARD);
+            const firstEnabledTab = TAB_IDS.findIndex(tabId => enabledTabs.includes(tabId));
+            setActiveTab(firstEnabledTab >= 0 ? firstEnabledTab : DASHBOARD);
         }
     }, [enabledTabs, active_tab, setActiveTab, DASHBOARD]);
 
@@ -398,6 +399,7 @@ const AppWrapper = observer(() => {
                             active_index={active_tab}
                             className='main__tabs'
                             header_fit_content
+                            hidden_tab_ids={TAB_IDS.filter(id => !enabledTabs.includes(id))}
                             onTabItemClick={handleTabChange}
                             top
                         >

@@ -6,9 +6,10 @@ const jsonResponse = (status, body) => ({
     json: async () => body,
 });
 
-const makeRequest = (method = 'GET', host = 'tradepulse-lovat.vercel.app') => ({
+const makeRequest = (method = 'GET', host = 'tradepulse-lovat.vercel.app', query = {}) => ({
     method,
     headers: { host },
+    query,
 });
 
 const makeResponse = () => ({
@@ -23,6 +24,10 @@ const makeResponse = () => ({
         return this;
     },
     json(body) {
+        this.body = body;
+        return this;
+    },
+    send(body) {
         this.body = body;
         return this;
     },
@@ -68,6 +73,20 @@ describe('public managed-site tab settings', () => {
         expect(global.fetch.mock.calls[0][0]).toContain('vercel_domain=eq.tradepulse-lovat.vercel.app');
         expect(global.fetch.mock.calls[0][1].headers.apikey).toBe('server-only-key');
         expect(response.headers['Cache-Control']).toBe('no-store');
+    });
+
+    it('offers a safe HTML diagnostics view of the authoritative enabled-tab response', async () => {
+        global.fetch = jest.fn().mockResolvedValueOnce(jsonResponse(200, [{
+            enabled_tabs: ['id-dbot-dashboard', 'id-calculator'],
+        }]));
+        const response = makeResponse();
+
+        await handler(makeRequest('GET', 'tradepulse-lovat.vercel.app', { view: '1' }), response);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.headers['Content-Type']).toContain('text/html');
+        expect(response.body).toContain('id-dbot-dashboard');
+        expect(response.body).toContain('id-calculator');
     });
 
     it('falls back to the exact Vercel project slug when vercel_domain has no row', async () => {
