@@ -15,6 +15,7 @@ import {
     isMasterUntenantedHost,
     setActiveTenantConfig,
     setGlobalEnabledTabs,
+    setTenantRuntimeEnabledTabs,
     subscribeEnabledTabs,
     TenantSiteConfig,
 } from '../site-runtime-config';
@@ -100,6 +101,16 @@ describe('Multi-Tenant Site Runtime Config, OAuth Relay & Commission Filter', ()
         expect(getEffectiveEnabledTabs()).toEqual(['id-dbot-dashboard', 'id-ai-bots']);
         expect(listener).toHaveBeenCalledWith(['id-dbot-dashboard', 'id-ai-bots']);
         unsubscribe();
+    });
+
+    it('overrides stale browser tenant data with tabs returned by the server-side managed-site source', () => {
+        setActiveTenantConfig({ ...MOCK_SITE, enabled_tabs: ['id-dbot-dashboard', 'id-bot-builder'] });
+        setTenantRuntimeEnabledTabs(['id-dbot-dashboard', 'id-calculator']);
+
+        expect(getEffectiveEnabledTabs()).toEqual(['id-dbot-dashboard', 'id-calculator']);
+        expect(getActiveTenantConfig()?.enabled_tabs).toEqual(['id-dbot-dashboard', 'id-calculator']);
+        expect(document.getElementById('tp-tenant-tabs-css')?.textContent).toContain('#id-ai-developer');
+        expect(document.getElementById('tp-tenant-tabs-css')?.textContent).not.toContain('#id-calculator');
     });
 
     it('respects disabling TickPulse and DTrader on the flagship site', () => {

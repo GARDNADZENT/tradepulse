@@ -114,6 +114,18 @@ export function setGlobalEnabledTabs(tabs: unknown): void {
     notifyEnabledTabsListeners();
 }
 
+/** Apply the server-resolved navigation for the actual managed-site host. */
+export function setTenantRuntimeEnabledTabs(tabs: unknown): void {
+    const enabledTabs = normalizeTenantEnabledTabs(tabs);
+    globalEnabledTabs = enabledTabs;
+    if (activeTenantConfig) {
+        activeTenantConfig = { ...activeTenantConfig, enabled_tabs: enabledTabs };
+    }
+    applyTenantDomEffects(activeTenantConfig);
+    notifyEnabledTabsListeners();
+    notifyListeners();
+}
+
 export function getTenantBrandName(): string {
     return activeTenantConfig?.brand_name?.trim() || 'TradersPulse';
 }
@@ -438,5 +450,23 @@ export async function initializeTenantRuntime(): Promise<void> {
     const remoteMatch = await fetchSupabaseTenantSite(slug, hostname);
     if (remoteMatch) {
         setActiveTenantConfig(remoteMatch);
+    }
+
+    // Public tenant settings are stored with the server-side Site Control
+    // database, which may differ from the browser app's Supabase project. Read
+    // the safe tab allowlist from our same-origin API so production navigation
+    // always consumes the exact row Site Control saves.
+    if (!isMasterUntenantedHost(hostname)) {
+        try {
+            const response = await fetch('/api/public-site-tabs', {
+                headers: { Accept: 'application/json' },
+            });
+            if (response.ok) {
+                const data = await response.json();
+                setTenantRuntimeEnabledTabs(data?.enabled_tabs);
+            }
+        } catch {
+            // Preserve the existing runtime config if the optional endpoint is unavailable.
+        }
     }
 }
