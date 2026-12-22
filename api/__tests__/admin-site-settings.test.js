@@ -125,7 +125,26 @@ describe('admin-site-settings Deriv owner verification', () => {
         expect(global.fetch.mock.calls[1][0]).toContain('/rest/v1/managed_sites?select=id,slug,brand_name,vercel_domain,custom_domain,status');
     });
 
-    it('writes site-tab changes to the same Supabase project used by the public site runtime', async () => {
+    it('retries the site list against older schemas without vercel_domain', async () => {
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce(jsonResponse(200, { data: [{ account_id: 'CR1234567' }] }))
+            .mockResolvedValueOnce(jsonResponse(400, { message: 'column vercel_domain does not exist' }))
+            .mockResolvedValueOnce(jsonResponse(200, [{
+                id: 'c7a71caa-7bc2-4b01-a2fe-9c50e168410a',
+                slug: 'tradepulse-lovat',
+                brand_name: 'TradePulse Lovat',
+                custom_domain: null,
+                status: 'active',
+            }]));
+        const response = makeResponse();
+        await handler(makeRequest({ action: 'list_sites' }), response);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.body.sites[0].vercel_domain).toBe('');
+        expect(global.fetch.mock.calls[2][0]).toContain('select=id,slug,brand_name,custom_domain,status');
+    });
+
+    it('writes site-tab changes with the documented admin Supabase URL and server key', async () => {
         process.env.SUPABASE_URL = 'https://runtime-project.supabase.co';
         process.env.SUPABASE_SECRET_KEY = 'runtime-project-secret';
         global.fetch = jest.fn()
@@ -138,8 +157,8 @@ describe('admin-site-settings Deriv owner verification', () => {
         await handler(request, response);
 
         expect(response.statusCode).toBe(200);
-        expect(global.fetch.mock.calls[1][0]).toBe(`https://runtime-project.supabase.co/rest/v1/managed_sites?id=eq.${siteId}`);
-        expect(global.fetch.mock.calls[1][1].headers.apikey).toBe('runtime-project-secret');
+        expect(global.fetch.mock.calls[1][0]).toBe(`https://supabase.example/rest/v1/managed_sites?id=eq.${siteId}`);
+        expect(global.fetch.mock.calls[1][1].headers.apikey).toBe('test-service-key');
     });
 
     it('rejects a valid Deriv session that does not own the allowlisted account', async () => {

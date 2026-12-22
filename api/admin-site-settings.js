@@ -89,17 +89,17 @@ const verifyDerivOwner = async token => {
 };
 
 const supabaseConfig = () => {
-    // Admin controls must write to the same Supabase project that the public
-    // site runtime reads. Prefer the app's canonical SUPABASE_URL + secret key;
-    // retain the AI-limit pair as a legacy fallback for existing deployments.
+    // Owner settings were deployed with the server-only AI_LIMIT pair; keep
+    // that matched project/key pair authoritative. Do not mix it with the
+    // browser Supabase URL, which may point at a separate application database.
+    const adminUrl = String(process.env.AI_LIMIT_SUPABASE_URL || '').replace(/\/$/, '');
+    const adminKey = String(process.env.AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY || '');
+    if (adminUrl && adminKey) return { url: adminUrl, key: adminKey };
+
     const appUrl = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
     const appKey = String(process.env.SUPABASE_SECRET_KEY || '');
     if (appUrl && appKey) return { url: appUrl, key: appKey };
-
-    const legacyUrl = String(process.env.AI_LIMIT_SUPABASE_URL || '').replace(/\/$/, '');
-    const legacyKey = String(process.env.AI_LIMIT_SUPABASE_SERVICE_ROLE_KEY || '');
-    if (legacyUrl && legacyKey) return { url: legacyUrl, key: legacyKey };
-    throw new Error('Admin settings storage is not configured. Set the matching Supabase URL and server secret key.');
+    throw new Error('Admin settings storage is not configured. Set a matching Supabase URL and server secret key.');
 };
 
 const resolveSettingsTarget = siteId => {
@@ -112,11 +112,17 @@ const resolveSettingsTarget = siteId => {
 
 const listManagedSites = async () => {
     const { url, key } = supabaseConfig();
-    const response = await fetch(`${url}/rest/v1/managed_sites?select=id,slug,brand_name,vercel_domain,custom_domain,status&status=eq.active&order=slug.asc`, {
+    const fetchSites = columns => fetch(`${url}/rest/v1/managed_sites?select=${columns}&status=eq.active&order=slug.asc`, {
         headers: { apikey: key, Authorization: `Bearer ${key}` },
         signal: timeoutSignal(8000),
     });
-    if (!response.ok) throw new Error('Could not load managed sites from the configured Supabase project.');
+    let response = await fetchSites('id,slug,brand_name,vercel_domain,custom_domain,status');
+    // Older tenant schemas may not have vercel_domain; slug matching still
+    // resolves the default *.vercel.app hostname for those sites.
+    if (!response.ok && [400, 404].includes(response.status)) {
+        response = await fetchSites('id,slug,brand_name,custom_domain,status');
+    }
+    if (!response.ok) throw new Error(`Could not load managed sites from the configured Supabase project (HTTP ${response.status}).`);
     const rows = await response.json();
     if (!Array.isArray(rows)) throw new Error('Managed site list returned an invalid response.');
     return rows.map(site => ({
