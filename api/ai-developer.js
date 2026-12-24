@@ -34,6 +34,59 @@ const validMessages = messages => Array.isArray(messages) && messages.length > 0
         m.content.trim().length > 0 && m.content.length <= 4000 && !sensitive(m.content)) &&
     JSON.stringify(messages).length <= 24000;
 
+// Models sometimes wrap an otherwise valid structured answer in a Markdown fence
+// or a short preamble. Extract only a complete JSON object carrying the expected
+// reply field; never try to repair JSON by guessing individual property values.
+const parseAnswerText = text => {
+    const source = text.trim();
+    const candidates = [source];
+    for (const match of source.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) candidates.push(match[1].trim());
+
+    for (const candidate of candidates) {
+        try {
+            const value = JSON.parse(candidate);
+            if (value && typeof value === 'object' && !Array.isArray(value) && typeof value.reply === 'string') return value;
+        } catch { /* try a fenced or embedded object below */ }
+    }
+
+    for (let start = 0; start < source.length; start++) {
+        if (source[start] !== '{') continue;
+        let depth = 0;
+        let inString = false;
+        let escaped = false;
+        for (let end = start; end < source.length; end++) {
+            const char = source[end];
+            if (inString) {
+                if (escaped) escaped = false;
+                else if (char === '\\') escaped = true;
+                else if (char === '"') inString = false;
+                continue;
+            }
+            if (char === '"') inString = true;
+            else if (char === '{') depth++;
+            else if (char === '}' && --depth === 0) {
+                try {
+                    const value = JSON.parse(source.slice(start, end + 1));
+                    if (value && typeof value === 'object' && !Array.isArray(value) && typeof value.reply === 'string') return value;
+                } catch { /* malformed candidate; a later complete object may still exist */ }
+                break;
+            }
+        }
+    }
+    return null;
+};
+
+// If both the answer and the one repair attempt are plain conversational text,
+// preserve a safe clarifying question instead of replacing it with a JSON error.
+// Never promote prose that looks like code or a completed/unsupported claim into a draft.
+const plainFollowUp = text => {
+    if (typeof text !== 'string') return null;
+    const reply = text.trim().replace(/^assistant\s*:\s*/i, '');
+    if (reply.length < 12 || reply.length > 1200 || !reply.includes('?')) return null;
+    if (/[{}<>`]/.test(reply) || /\b(?:unsupported|not supported|unable to (?:build|create|implement)|cannot (?:build|create|implement)|can't (?:build|create|implement)|invalid strategy|bot is ready|strategy is ready)\b/i.test(reply)) return null;
+    return reply;
+};
+
 module.exports = async function handler(req, res) {
     if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return send(res, 405, { error: 'Method not allowed.' }); }
     const host = req.headers.host;
@@ -144,7 +197,10 @@ module.exports = async function handler(req, res) {
         const data = await response.json();
         const text = data?.choices?.[0]?.message?.content;
         if (typeof text !== 'string' || text.length > 10000) return { ok: false, reason: 'malformed' };
-        try { return { ok: true, answer: JSON.parse(text) }; } catch { return { ok: false, reason: 'malformed' }; }
+        const answer = parseAnswerText(text);
+        return answer
+            ? { ok: true, answer }
+            : { ok: false, reason: 'malformed', text };
     };
 
     try {
@@ -214,6 +270,10 @@ module.exports = async function handler(req, res) {
             const restored = withLegsFromText(answer.spec, answer.reply);
             if (restored) return send(res, 200, { reply: answer.reply, spec: restored });
         }
+        const plainClarification =
+            (repaired.reason === 'malformed' && plainFollowUp(repaired.text)) ||
+            (first.reason === 'malformed' && plainFollowUp(first.text));
+        if (plainClarification) return send(res, 200, { reply: plainClarification, spec: null });
         // A readable reply is shown so the user can clarify, but never alongside a spec
         // that failed validation (that is how a legless basket used to reach the UI).
         const reply = first.ok && typeof first.answer?.reply === 'string' && first.answer.reply.trim()

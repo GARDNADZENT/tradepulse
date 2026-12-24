@@ -81,6 +81,26 @@ describe('AI server endpoint', () => {
         expect(r.json).toHaveBeenCalledWith({ reply: 'Review it', spec });
         expect(fetch).toHaveBeenCalledTimes(3);
     });
+    it('accepts a complete JSON answer inside a Markdown fence and preamble', async () => {
+        const answer = { reply: 'Review the draft.', spec };
+        const formatted = `Here is the structured answer:\n\`\`\`json\n${JSON.stringify(answer)}\n\`\`\``;
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: formatted } }] }) });
+        const r = res(); await handler(req(), r);
+        expect(r.status).toHaveBeenCalledWith(200);
+        expect(r.json).toHaveBeenCalledWith(answer);
+        expect(fetch).toHaveBeenCalledTimes(2);
+    });
+    it('preserves a plain-language clarification when JSON formatting and the repair both fail', async () => {
+        const firstQuestion = 'The result-based market switch and five-trade stop are supported. What duration, stake progression, take-profit and stop-loss should I use?';
+        const repairQuestion = 'What duration in ticks, stake progression, take-profit and stop-loss do you want?';
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: firstQuestion } }] }) })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: repairQuestion } }] }) });
+        const r = res(); await handler(req(), r);
+        expect(r.status).toHaveBeenCalledWith(200);
+        expect(r.json).toHaveBeenCalledWith({ reply: repairQuestion, spec: null });
+    });
     it('does not retry when the provider itself is unavailable', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
             .mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({ error: 'private provider detail' }) });
