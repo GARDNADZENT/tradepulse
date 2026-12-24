@@ -242,7 +242,7 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
           Boolean(hedge && PREDICTION_CONTRACTS.includes(hedge.secondContractType));
     const baseStake = Math.max(0.35, Number(spec.baseStake) || 1);
     const martingale = Math.max(1, Number(spec.martingaleMultiplier) || 2);
-    const takeProfit = Math.max(0.5, Number(spec.takeProfit) || 10);
+    const takeProfit = Math.max(0.5, Number(spec.takeProfit) || 5);
     const stopLoss = Math.max(1, Number(spec.stopLoss) || 25);
     const duration = Math.max(1, Math.min(10, Math.round(Number(spec.durationTicks) || 1)));
     const barrier = Math.max(0, Math.min(9, Math.round(Number(spec.barrier ?? 4))));

@@ -135,6 +135,18 @@ describe('AI server endpoint', () => {
             expect(fetch).toHaveBeenCalledTimes(2);
         }
     });
+    it('applies one-tick and 5/25 account-currency defaults when the model omits those fields', async () => {
+        const partialSpec: any = { ...spec };
+        delete partialSpec.durationTicks;
+        delete partialSpec.takeProfit;
+        delete partialSpec.stopLoss;
+        const expectedSpec = { ...partialSpec, durationTicks: 1, takeProfit: 5, stopLoss: 25 };
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Draft uses the standard duration and limits.', spec: partialSpec }) } }] }) });
+        const r = res(); await handler(req(), r);
+        expect(r.status).toHaveBeenCalledWith(200);
+        expect(r.json).toHaveBeenCalledWith({ reply: 'Draft uses the standard duration and limits.', spec: expectedSpec });
+    });
     it('calls Arena, not the previous provider, and sends an OpenAI-shaped body', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
             .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Which market?', spec: null }) } }] }) });
@@ -201,6 +213,9 @@ describe('AI server endpoint', () => {
         expect(systemPrompt).toContain('set entryFilter to INSTANT');
         expect(systemPrompt).toContain('do not ask solely for a name');
         expect(systemPrompt).toContain('ask only for missing required details');
+        expect(systemPrompt).toContain('Contract duration defaults to 1 tick');
+        expect(systemPrompt).toContain('Take-profit defaults to 5 and stop-loss to 25');
+        expect(systemPrompt).toContain('without asking for confirmation');
     });
 
     it('documents the paired hedge, its spread warning and the confirmation gate', async () => {

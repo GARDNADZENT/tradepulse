@@ -1,31 +1,110 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { compileAIBotToXml, loadXmlIntoBotBuilder } from '@/utils/ai-bot-xml-builder';
 import { describeEntryRule } from './ai-rule-description';
-import { AIStrategy, sensitive, specProblem, validateAnswer } from './ai-strategy-validation';
+import { AIStrategy, sensitive, specProblem, validateAnswer, validateSpec } from './ai-strategy-validation';
 
 type Message = { role: 'user' | 'assistant'; content: string; display?: string };
-const initialMessage = 'Tell me what you want your bot to do. I can route the next market after each real win or loss and stop after a chosen number of contracts. I’ll ask only for required details that are still missing before preparing a strategy.';
+type SavedChat = { id: string; title: string; messages: Message[]; spec: AIStrategy | null; updatedAt: number };
+const HISTORY_KEY = 'tradepulse.ai-developer.chats.v1';
+const MAX_HISTORY_CHATS = 40;
+const MAX_MESSAGES_PER_CHAT = 32;
+
+const readChatHistory = (): SavedChat[] => {
+    if (typeof window === 'undefined') return [];
+    try {
+        const stored = JSON.parse(window.localStorage.getItem(HISTORY_KEY) || '[]');
+        if (!Array.isArray(stored)) return [];
+        return stored
+            .filter((chat): chat is SavedChat =>
+                chat && typeof chat.id === 'string' && typeof chat.title === 'string' && Array.isArray(chat.messages) &&
+                chat.messages.every((message: any) => message && ['user', 'assistant'].includes(message.role) &&
+                    typeof message.content === 'string' && (message.display === undefined || typeof message.display === 'string')) &&
+                (chat.spec === null || validateSpec(chat.spec)) && Number.isFinite(chat.updatedAt)
+            )
+            .slice(0, MAX_HISTORY_CHATS);
+    } catch {
+        return [];
+    }
+};
+
+const titleFor = (text: string) => {
+    const title = text.replace(/\s+/g, ' ').trim();
+    return title.length > 56 ? `${title.slice(0, 53)}…` : title || 'New chat';
+};
+const newChatId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
 
 export default function AIAssistant({ dashboard, load_modal, run_panel }: { dashboard: any; load_modal: any; run_panel: any }) {
-    const [messages, setMessages] = useState<Message[]>([]);
+    const [chats, setChats] = useState<SavedChat[]>(readChatHistory);
+    const [activeChatId, setActiveChatId] = useState<string | null>(() => readChatHistory()[0]?.id || null);
     const [input, setInput] = useState('');
-    const [spec, setSpec] = useState<AIStrategy | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [showXml, setShowXml] = useState(false);
     const [loadingBot, setLoadingBot] = useState(false);
     const abortRef = useRef<AbortController | null>(null);
+    const activeChat = chats.find(chat => chat.id === activeChatId) || null;
+    const messages = activeChat?.messages || [];
+    const spec = activeChat?.spec || null;
+
+    useEffect(() => {
+        try { window.localStorage.setItem(HISTORY_KEY, JSON.stringify(chats.slice(0, MAX_HISTORY_CHATS))); } catch { /* storage may be disabled or full */ }
+    }, [chats]);
     useEffect(() => () => abortRef.current?.abort(), []);
+
+    const saveChat = (id: string, title: string, updatedMessages: Message[], updatedSpec: AIStrategy | null) => {
+        setChats(previous => {
+            const existing = previous.find(chat => chat.id === id);
+            const updated: SavedChat = {
+                id,
+                title: existing?.title || title,
+                messages: updatedMessages.slice(-MAX_MESSAGES_PER_CHAT),
+                spec: updatedSpec,
+                updatedAt: Date.now(),
+            };
+            return [updated, ...previous.filter(chat => chat.id !== id)].slice(0, MAX_HISTORY_CHATS);
+        });
+    };
+    const updateChat = (id: string, patch: Partial<Pick<SavedChat, 'messages' | 'spec'>>) => {
+        setChats(previous => {
+            const existing = previous.find(chat => chat.id === id);
+            if (!existing) return previous;
+            const updated = { ...existing, ...patch, updatedAt: Date.now() };
+            return [updated, ...previous.filter(chat => chat.id !== id)].slice(0, MAX_HISTORY_CHATS);
+        });
+    };
+    const stopCurrentRequest = () => {
+        abortRef.current?.abort();
+        abortRef.current = null;
+        setBusy(false);
+    };
+    const startNewChat = () => {
+        stopCurrentRequest();
+        setActiveChatId(null);
+        setInput('');
+        setShowXml(false);
+        setError('');
+    };
+    const openChat = (id: string) => {
+        stopCurrentRequest();
+        setActiveChatId(id);
+        setInput('');
+        setShowXml(false);
+        setError('');
+    };
 
     const sendMessage = async (event?: React.FormEvent) => {
         event?.preventDefault();
         const text = input.trim();
         if (!text || busy) return;
         if (sensitive(text)) { setError('Please never send API keys or login tokens in chat. Revoke any exposed key.'); return; }
-        const next: Message[] = [...messages, { role: 'user', content: text }];
-        setMessages(next);
+
+        const id = activeChatId || newChatId();
+        const existing = chats.find(chat => chat.id === id);
+        const title = existing?.title || titleFor(text);
+        const next: Message[] = [...(existing?.messages || messages), { role: 'user', content: text }];
+        if (!activeChatId) setActiveChatId(id);
+        saveChat(id, title, next, null);
         setInput('');
-        setSpec(null); // A draft never survives an unanswered revision or failed request.
         setShowXml(false);
         setError('');
         setBusy(true);
@@ -39,28 +118,26 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
             });
             let data: any;
             try { data = await response.json(); } catch { throw new Error('AI Developer is unavailable. Please try again later.'); }
-            // If the AI produced a readable reply but no valid draft, keep it in the
-            // conversation so the user can clarify instead of hitting a dead end.
             const showReply = () => {
                 if (typeof data?.reply === 'string' && data.reply.trim()) {
-                    setMessages(prev => [...prev, { role: 'assistant', content: data.reply, display: data.reply }]);
+                    updateChat(id, { messages: [...next, { role: 'assistant', content: data.reply, display: data.reply }], spec: null });
                 }
             };
             if (!response.ok) {
                 showReply();
-                // Lead with the concrete reason when the server sends one. The generic
-                // sentence alone gave no way to tell a lost basket from a bad market.
-                const title = typeof data?.error === 'string' ? data.error : 'AI Developer is unavailable.';
+                const titleText = typeof data?.error === 'string' ? data.error : 'AI Developer is unavailable.';
                 const reason = typeof data?.reason === 'string' && data.reason.trim() ? data.reason.trim() : '';
-                throw new Error(reason ? `${title} Reason: ${reason}` : title);
+                throw new Error(reason ? `${titleText} Reason: ${reason}` : titleText);
             }
             if (!validateAnswer(data)) {
                 showReply();
                 const detail = specProblem(data?.spec);
                 throw new Error(`The AI returned an invalid strategy${detail ? `: ${detail}` : ''}. Please clarify and try again.`);
             }
-            setMessages(prev => [...prev, { role: 'assistant', content: JSON.stringify(data), display: data.reply }]);
-            setSpec(data.spec);
+            updateChat(id, {
+                messages: [...next, { role: 'assistant', content: JSON.stringify(data), display: data.reply }],
+                spec: data.spec,
+            });
         } catch (err) {
             if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'AI Developer is unavailable.');
         } finally {
@@ -84,7 +161,6 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
             setError('Could not load the bot. Please try again.');
         } finally { setLoadingBot(false); }
     };
-    // Enter sends, Shift+Enter adds a line break, and IME composition is left alone.
     const onComposerKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
         if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
         event.preventDefault();
@@ -100,16 +176,14 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
         anchor.click();
         URL.revokeObjectURL(url);
     };
+
     const prediction = spec && ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(spec.contractType);
     const rules = spec?.rules || [];
-    const hasRules = rules.length > 0;
     const hedge = spec?.hedge;
     const basket = spec?.basket;
     const basketLabel = (Array.isArray(basket) ? basket : [])
         .map(leg => `${leg.contractType === 'DIGITMATCH' ? 'Matches' : 'Differs'} ${leg.barrier}`)
         .join(' + ');
-    // Each leg carries the full base stake: Deriv rejects per-leg orders below its
-    // 0.35 minimum, so 0.35 over five legs cannot be split into 0.07 each.
     const perLegStake = basket && basket.length > 0 ? Number(spec!.baseStake.toFixed(2)) : 0;
     const basketTotal = basket && basket.length > 0 ? Number((spec!.baseStake * basket.length).toFixed(2)) : 0;
     const hedgeLegLabel = (contractType?: string, barrier?: number) =>
@@ -118,55 +192,67 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
                   ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType) ? ` ${barrier ?? 0}` : ''
               }`
             : '';
+
     return (
-        <section className='ai-chat' aria-label='AI Strategy Assistant'>
+        <section className='ai-chat' aria-label='AI Developer chat'>
+            <aside className='ai-chat__history' aria-label='Chat history'>
+                <div className='ai-chat__history-header'><h2>Chats</h2><button type='button' onClick={startNewChat} disabled={busy}>New</button></div>
+                <nav className='ai-chat__history-list' aria-label='Saved chats'>
+                    {chats.map(chat => <button
+                        type='button'
+                        key={chat.id}
+                        className={chat.id === activeChatId ? 'ai-chat__history-item ai-chat__history-item--active' : 'ai-chat__history-item'}
+                        aria-current={chat.id === activeChatId ? 'page' : undefined}
+                        onClick={() => openChat(chat.id)}
+                        disabled={busy}
+                        title={chat.title}
+                    >
+                        <span>{chat.title}</span>
+                        <time dateTime={new Date(chat.updatedAt).toISOString()}>{new Date(chat.updatedAt).toLocaleDateString()}</time>
+                    </button>)}
+                </nav>
+            </aside>
             <div className='ai-chat__conversation'>
-                <div className='ai-chat__heading'><div><span className='ai-chat__eyebrow'>ARENA AI</span><h2>AI Strategy Assistant</h2><p>Describe a bot and refine it together.</p></div><button type='button' disabled={busy} onClick={() => { setMessages([]); setSpec(null); setShowXml(false); setError(''); setInput(''); }}>New chat</button></div>
+                <div className='ai-chat__heading'><h1>AI Developer</h1><button type='button' onClick={startNewChat} disabled={busy}>New chat</button></div>
                 <div className='ai-chat__messages' aria-live='polite'>
-                    <div className='ai-chat__message ai-chat__message--assistant'><strong>Assistant</strong><p>{initialMessage}</p></div>
-                    {messages.map((message, index) => <div key={index} className={`ai-chat__message ai-chat__message--${message.role}`}><strong>{message.role === 'user' ? 'You' : 'Assistant'}</strong><p>{message.display || message.content}</p></div>)}
-                    {busy && <div className='ai-chat__thinking'>Thinking…</div>}
+                    {messages.map((message, index) => <div key={`${activeChatId}-${index}`} className={`ai-chat__message ai-chat__message--${message.role}`}>
+                        <strong>{message.role === 'user' ? 'You' : 'Assistant'}</strong><p>{message.display || message.content}</p>
+                    </div>)}
+                    {busy && <div className='ai-chat__thinking' role='status'>Thinking…</div>}
+                    {spec && xmlValid && <div className='ai-chat__draft'>
+                        <details className='ai-chat__draft-details'>
+                            <summary>Draft details · {spec.name}</summary>
+                            <dl>
+                                <div><dt>Market</dt><dd>{spec.symbol}</dd></div>
+                                {spec.marketRotation && <div><dt>Rotation</dt><dd>Every {spec.marketRotation.everyTrades} trade(s): {spec.marketRotation.markets.join(' → ')}</dd></div>}
+                                {spec.marketOutcomeRouting && <div><dt>Next market</dt><dd>Win → {spec.marketOutcomeRouting.onWin}; loss → {spec.marketOutcomeRouting.onLoss}</dd></div>}
+                                {spec.maxTrades && <div><dt>Trade limit</dt><dd>{spec.maxTrades} contracts</dd></div>}
+                                <div><dt>Contract</dt><dd>{spec.contractType}{prediction ? ` ${spec.barrier}` : ''} · {spec.durationTicks} tick(s)</dd></div>
+                                <div><dt>Entry</dt><dd>{spec.entryFilter === 'INSTANT' ? 'Every cycle' : `Latest digit ${spec.entryDigit}`}</dd></div>
+                                <div><dt>Stake / multiplier</dt><dd>{spec.baseStake} / ×{spec.martingaleMultiplier}</dd></div>
+                                {hedge && <div><dt>Hedge</dt><dd>{hedgeLegLabel(spec.contractType, spec.barrier)} + {hedgeLegLabel(hedge.secondContractType, hedge.secondBarrier)}</dd></div>}
+                                {basket && basket.length > 0 && <div><dt>Basket</dt><dd>{`${basketLabel} — ${perLegStake} per leg (${basketTotal} total per cycle)`}</dd></div>}
+                                {rules.length > 0 && <div className='ai-chat__detail-rules'><dt>Rules</dt><dd><ol>{rules.map((rule, index) => <li key={index}>{describeEntryRule(rule)}</li>)}</ol></dd></div>}
+                                <div><dt>Virtual Hook</dt><dd>{spec.virtualHook ? `On · ${spec.virtualHook.virtualLosses} losses / ${spec.virtualHook.virtualWins} wins` : 'Off'}</dd></div>
+                                <div><dt>TP / SL</dt><dd>{spec.takeProfit} / {spec.stopLoss} (account currency)</dd></div>
+                            </dl>
+                        </details>
+                        <div className='ai-chat__actions'>
+                            <button type='button' onClick={() => setShowXml(value => !value)}>{showXml ? 'Hide XML' : 'Preview XML'}</button>
+                            <button type='button' onClick={downloadXml}>Download XML</button>
+                            <button type='button' className='ai-chat__primary' disabled={busy || loadingBot} onClick={() => void load(false)}>{loadingBot ? 'Loading…' : 'Load into Bot Builder'}</button>
+                            <button type='button' className='ai-chat__run' disabled={busy || loadingBot} onClick={() => void load(true)}>Load & Run</button>
+                        </div>
+                        {showXml && <div className='ai-chat__xml'><pre>{xml}</pre></div>}
+                    </div>}
                 </div>
                 {error && <div className='ai-chat__error' role='alert'>{error}</div>}
                 <form className='ai-chat__form' onSubmit={sendMessage}>
-                    <label className='ai-chat__sr-only' htmlFor='ai-chat-input'>Your strategy message</label>
-                    <textarea id='ai-chat-input' value={input} maxLength={4000} onChange={event => setInput(event.target.value)} onKeyDown={onComposerKeyDown} placeholder='Describe your bot or answer the assistant… (Enter to send, Shift+Enter for a new line)' rows={2} />
+                    <label className='ai-chat__sr-only' htmlFor='ai-chat-input'>Message</label>
+                    <textarea id='ai-chat-input' value={input} maxLength={4000} onChange={event => setInput(event.target.value)} onKeyDown={onComposerKeyDown} placeholder='Message…' rows={2} />
                     <button type='submit' disabled={busy || !input.trim()}>{busy ? 'Thinking…' : 'Send'}</button>
                 </form>
-                <p className='ai-chat__privacy'>Messages are sent to Arena AI and the model it selects. Don’t share passwords, API keys or account tokens.</p>
             </div>
-            <aside className='ai-chat__review'>
-                <div className='ai-chat__review-top'><h2>Strategy review</h2><span className={spec ? 'ai-chat__badge ai-chat__badge--ready' : 'ai-chat__badge'}>{spec ? 'Draft ready' : 'Needs details'}</span></div>
-                {spec ? <>
-                    <p className='ai-chat__review-note'>Check every detail. The AI can make mistakes.</p>
-                    <dl>
-                        <div><dt>Name</dt><dd>{spec.name}</dd></div>
-                        <div><dt>Market</dt><dd>{spec.symbol}</dd></div>
-                        {spec.marketRotation && <div><dt>Market rotation</dt><dd>Switches every {spec.marketRotation.everyTrades} trade(s): {spec.marketRotation.markets.join(' → ')}</dd></div>}
-                        {spec.marketOutcomeRouting && <div><dt>Next market by outcome</dt><dd>After a win: {spec.marketOutcomeRouting.onWin}; after a loss: {spec.marketOutcomeRouting.onLoss}</dd></div>}
-                        {spec.maxTrades && <div><dt>Trade limit</dt><dd>Stop after {spec.maxTrades} purchased contracts</dd></div>}
-                        <div><dt>Contract</dt><dd>{spec.contractType}{prediction ? ` · ${spec.barrier}` : ''} · {spec.durationTicks} tick(s)</dd></div>
-                        <div><dt>Entry</dt><dd>{hasRules ? 'Rules are checked in order every tick; if none match, wait for the next tick' : spec.entryFilter === 'INSTANT' ? 'Every cycle (instant)' : `Latest digit equals ${spec.entryDigit} (not guaranteed fresh)`}</dd></div>
-                        <div><dt>Stake / multiplier</dt><dd>{spec.baseStake} / ×{spec.martingaleMultiplier}</dd></div>
-                        <div><dt>After a loss</dt><dd>{hasRules ? '' : prediction ? `Prediction ${spec.recoveryBarrier}; ` : ''}multiply stake ×{spec.martingaleMultiplier}; reset on win</dd></div>
-                        {hedge && <div><dt>Hedge</dt><dd>{`Both legs bought together: ${hedgeLegLabel(spec.contractType, spec.barrier)} + ${hedgeLegLabel(hedge.secondContractType, hedge.secondBarrier)} — ${spec.baseStake} on each leg; the cycle counts the combined result`}</dd></div>}
-                        {basket && basket.length > 0 && <div><dt>Basket ({basket.length} legs)</dt><dd>{`${basketLabel} — all bought on one tick, ${perLegStake} per leg (${basketTotal} total risked per cycle); the cycle counts the combined result`}</dd></div>}
-                        <div><dt>Virtual hook</dt><dd>{spec.virtualHook ? `Start virtual; ${spec.virtualHook.virtualLosses} consecutive losses or ${spec.virtualHook.virtualWins} consecutive wins → real; real loss → virtual; real stake preserved` : 'Off'}</dd></div>
-                        {hasRules && <div className='ai-chat__rules'><dt>Rules (first match wins)</dt><dd><ol>{rules.map((rule, index) => <li key={index}>{describeEntryRule(rule)}</li>)}</ol></dd></div>}
-                        <div><dt>TP / SL</dt><dd>{spec.takeProfit} / {spec.stopLoss} (account currency)</dd></div>
-                    </dl>
-                </> : <p className='ai-chat__empty'>Once the details are complete, your draft strategy will appear here. Entries can be a single contract or ordered rules: digit streaks, over/under runs, parity or over/under shares, rising/falling tick runs, and AND/OR groups. The virtual-hook rule supports one-tick digit contracts. Paired virtual hedges are not supported.</p>}
-                <div className='ai-chat__actions'>
-                    <button type='button' disabled={!xmlValid || busy} onClick={() => setShowXml(v => !v)}>{showXml ? 'Hide XML' : 'Preview XML'}</button>
-                    <button type='button' disabled={!xmlValid || busy} onClick={downloadXml}>Download .XML</button>
-                    <button type='button' className='ai-chat__primary' disabled={!xmlValid || busy || loadingBot} onClick={() => void load(false)}>{loadingBot ? 'Loading…' : 'Load into Bot Builder'}</button>
-                    <button type='button' className='ai-chat__run' disabled={!xmlValid || busy || loadingBot} onClick={() => void load(true)}>▶ Load & Run Now</button>
-                </div>
-                {basket && basket.length > 0 && <p className='ai-chat__warning ai-chat__warning--danger'>A basket is not a hedge: each leg is a separate bet, so every digit outside the {basket.length} you picked loses all legs at once, and martingale multiplies every leg together. It spreads the stake over several digits; it does not lower the risk.</p>}
-                {hedge && <p className='ai-chat__warning ai-chat__warning--danger'>Paired legs win and lose together on the same tick: one leg wins and the other loses, so after the payout spread each cycle normally nets a small loss, and an unchanged price can lose both legs. Martingale then doubles both stakes. This is not a risk-free hedge.</p>}
-                <p className='ai-chat__warning'>Review and test on a demo account. AI does not guarantee profit. Virtual trades are simulations and may differ from real execution. Martingale can rapidly increase losses; TP/SL are checked after settlement and may be exceeded.</p>
-            </aside>
-            {showXml && xmlValid && <div className='ai-chat__xml'><strong>Generated Blockly XML</strong><pre>{xml}</pre></div>}
         </section>
     );
 }

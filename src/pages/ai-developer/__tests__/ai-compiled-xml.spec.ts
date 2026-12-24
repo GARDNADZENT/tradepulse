@@ -1,7 +1,41 @@
 import { compileAIBotToXml } from '@/utils/ai-bot-xml-builder';
 import { validateSpec } from '../ai-strategy-validation';
+import { marketOutcomeRoutingCode, maxTradesCode } from '@/external/bot-skeleton/scratch/blocks/Binary/Tick Analysis/ai_market_config_generators';
 
 describe('AI compiled Blockly XML', () => {
+    it('emits parseable JavaScript for the outcome route and trade-limit config blocks', () => {
+        const routeCode = marketOutcomeRoutingCode('1HZ100V', '1HZ25V');
+        const limitCode = maxTradesCode(5);
+        expect(routeCode).toContain('Bot.setMarketOutcomeRouting');
+        expect(limitCode).toContain('Bot.setMaximumTrades(5);');
+        expect(routeCode.endsWith('\n')).toBe(true);
+        expect(routeCode.endsWith('\\n')).toBe(false);
+        expect(limitCode.endsWith('\n')).toBe(true);
+        expect(limitCode.endsWith('\\n')).toBe(false);
+
+        const calls: any[] = [];
+        const Bot = {
+            setMarketOutcomeRouting: (settings: unknown) => calls.push(['route', settings]),
+            setMaximumTrades: (count: number) => calls.push(['limit', count]),
+        };
+        expect(() => new Function('Bot', `${routeCode}${limitCode}`)(Bot)).not.toThrow();
+        expect(calls).toEqual([
+            ['route', { enabled: true, onWin: '1HZ100V', onLoss: '1HZ25V' }],
+            ['limit', 5],
+        ]);
+    });
+    it('compiles the 1-tick, 5 TP and 25 SL defaults when those options are omitted', () => {
+        const defaults = {
+            name: 'Default Risk Values', symbol: '1HZ25V', contractType: 'DIGITUNDER' as const, barrier: 7,
+            baseStake: 1, martingaleMultiplier: 1, takeProfit: 0, stopLoss: 0, durationTicks: undefined,
+            entryFilter: 'INSTANT' as const, entryDigit: 0,
+        };
+        const doc = new DOMParser().parseFromString(compileAIBotToXml(defaults), 'application/xml');
+        expect(doc.querySelector('parsererror')).toBeNull();
+        expect(doc.querySelector('#n_tp > field')?.textContent).toBe('5');
+        expect(doc.querySelector('#n_sl > field')?.textContent).toBe('25');
+        expect(doc.querySelector('#shad_dur > field')?.textContent).toBe('1');
+    });
     it('emits the reviewed contract, entry, risk and settlement blocks without auto-execution or virtual hook', () => {
         const spec = { name: 'Review Bot', symbol: '1HZ10V', contractType: 'DIGITUNDER', barrier: 4, recoveryBarrier: 3, durationTicks: 2, baseStake: 1.25, martingaleMultiplier: 2, takeProfit: 10, stopLoss: 20, entryFilter: 'EXACT_DIGIT', entryDigit: 5, virtualHook: null };
         if (!validateSpec(spec)) throw new Error('Test spec failed validation');

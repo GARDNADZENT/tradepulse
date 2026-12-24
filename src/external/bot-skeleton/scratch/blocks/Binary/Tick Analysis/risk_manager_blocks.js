@@ -1,5 +1,6 @@
 import { localize } from '@deriv-com/translations';
 import { modifyContextMenu } from '../../../utils';
+import { marketOutcomeRoutingCode, maxTradesCode } from './ai_market_config_generators';
 
 const getGenerator = () => window.Blockly.JavaScript.javascriptGenerator;
 
@@ -1106,13 +1107,8 @@ window.Blockly.Blocks.ai_market_outcome_routing = {
     },
     customContextMenu(menu) { modifyContextMenu(menu); },
 };
-getGenerator().forBlock.ai_market_outcome_routing = block => {
-    const supported = new Set(['1HZ10V', '1HZ25V', '1HZ50V', '1HZ75V', '1HZ100V', 'R_10', 'R_25', 'R_50', 'R_75', 'R_100', 'JD10', 'JD50', 'JD100']);
-    const onWin = String(block.getFieldValue('ON_WIN') || '').trim().toUpperCase();
-    const onLoss = String(block.getFieldValue('ON_LOSS') || '').trim().toUpperCase();
-    if (!supported.has(onWin) || !supported.has(onLoss) || onWin === onLoss) return '';
-    return `Bot.setMarketOutcomeRouting({enabled: true, onWin: ${JSON.stringify(onWin)}, onLoss: ${JSON.stringify(onLoss)}});\\n`;
-};
+getGenerator().forBlock.ai_market_outcome_routing = block =>
+    marketOutcomeRoutingCode(block.getFieldValue('ON_WIN'), block.getFieldValue('ON_LOSS'));
 
 window.Blockly.Blocks.ai_max_trades = {
     init() {
@@ -1130,10 +1126,7 @@ window.Blockly.Blocks.ai_max_trades = {
     },
     customContextMenu(menu) { modifyContextMenu(menu); },
 };
-getGenerator().forBlock.ai_max_trades = block => {
-    const count = Math.max(1, Math.min(1000, Math.round(Number(block.getFieldValue('MAX_TRADES')) || 1)));
-    return `Bot.setMaximumTrades(${count});\\n`;
-};
+getGenerator().forBlock.ai_max_trades = block => maxTradesCode(block.getFieldValue('MAX_TRADES'));
 
 // Separate opt-in mode: virtual loss OR win target; preserve real martingale state.
 window.Blockly.Blocks.ai_virtual_either_config = {

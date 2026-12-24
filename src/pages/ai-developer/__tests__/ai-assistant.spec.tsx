@@ -9,10 +9,10 @@ jest.mock('@/utils/ai-bot-xml-builder', () => ({
     loadXmlIntoBotBuilder: jest.fn().mockResolvedValue(undefined),
 }));
 const spec = { name: 'Test Bot', symbol: '1HZ100V', contractType: 'DIGITOVER', barrier: 5, recoveryBarrier: 5, durationTicks: 1, baseStake: 1, martingaleMultiplier: 1, takeProfit: 10, stopLoss: 20, entryFilter: 'EXACT_DIGIT', entryDigit: 4, virtualHook: null };
-const send = (message: string) => { fireEvent.change(screen.getByLabelText('Your strategy message'), { target: { value: message } }); fireEvent.click(screen.getByRole('button', { name: 'Send' })); };
+const send = (message: string) => { fireEvent.change(screen.getByLabelText('Message'), { target: { value: message } }); fireEvent.click(screen.getByRole('button', { name: 'Send' })); };
 
 describe('AI strategy assistant', () => {
-    beforeEach(() => { jest.clearAllMocks(); global.fetch = jest.fn(); });
+    beforeEach(() => { jest.clearAllMocks(); localStorage.clear(); global.fetch = jest.fn(); });
     it('validates an exact supported spec and rejects unsafe/unsupported variations', () => {
         expect(validateSpec(spec)).toBe(true);
         for (const patch of [{ contractType: 'HEDGE' }, { entryFilter: 'STREAK' }, { symbol: 'BAD' }, { barrier: 9 }, { baseStake: NaN }, { extra: '<xml />' }, { name: '<script>' }]) expect(validateSpec({ ...spec, ...patch })).toBe(false);
@@ -91,12 +91,12 @@ describe('AI strategy assistant', () => {
         expect(validateSpec({ ...hedgeSpec, hedge: { secondContractType: 'DIGITUNDER', secondBarrier: 7 }, contractType: 'DIGITOVER', barrier: 2, recoveryBarrier: 2, durationTicks: 1 })).toBe(true);
         expect(validateSpec({ ...hedgeSpec, virtualHook: null, durationTicks: 5 })).toBe(true);
     });
-    it('reviews the hedge with both legs and warns that it normally nets a loss', async () => {
+    it('keeps hedge settings in collapsible draft details within the chat', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Review the hedge.', spec: hedgeSpec }) });
         render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
         send('Build the hedge'); await screen.findByText('Review the hedge.');
-        expect(screen.getByText(/Both legs bought together: Rise \+ Fall/)).toBeInTheDocument();
-        expect(screen.getByText(/each cycle normally nets a small loss/)).toBeInTheDocument();
+        fireEvent.click(screen.getByText('Draft details · Rise Fall Hedge'));
+        expect(screen.getByText('Rise + Fall')).toBeInTheDocument();
         expect(compileAIBotToXml).toHaveBeenCalledWith(expect.objectContaining({ hedge: hedgeSpec.hedge }));
     });
     const rotatingSpec = {
@@ -155,27 +155,29 @@ describe('AI strategy assistant', () => {
         ];
         for (const [candidate, message] of reasons) expect(specProblem(candidate)).toContain(message);
     });
-    it('shows conditional markets and the hard trade count in the review panel', async () => {
+    it('shows routing and the trade limit in expandable chat draft details', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Review the Under 7 route.', spec: outcomeRoutedSpec }) });
         render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
         send('Build the Under 7 outcome route'); await screen.findByText('Review the Under 7 route.');
-        expect(screen.getByText('After a win: 1HZ100V; after a loss: 1HZ25V')).toBeInTheDocument();
-        expect(screen.getByText('Stop after 5 purchased contracts')).toBeInTheDocument();
+        fireEvent.click(screen.getByText('Draft details · Under Seven Outcome Route'));
+        expect(screen.getByText('Win → 1HZ100V; loss → 1HZ25V')).toBeInTheDocument();
+        expect(screen.getByText('5 contracts')).toBeInTheDocument();
         expect(compileAIBotToXml).toHaveBeenCalledWith(expect.objectContaining({ marketOutcomeRouting: outcomeRoutedSpec.marketOutcomeRouting, maxTrades: 5 }));
     });
-    it('shows the rotation order and loads the draft and runs it on request', async () => {
+    it('shows rotation in chat draft details and loads and runs the draft on request', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Review the rotation.', spec: rotatingSpec }) });
         render(<AIAssistant dashboard={{}} load_modal={{ loadStrategyToBuilder: jest.fn() }} run_panel={{ onRunButtonClick: jest.fn() }} />);
         send('Build all markets'); await screen.findByText('Review the rotation.');
-        expect(screen.getByText(/Switches every 1 trade\(s\): 1HZ10V → R_10 → 1HZ25V/)).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: /Load & Run Now/ }));
+        fireEvent.click(screen.getByText('Draft details · Over 2 All Markets'));
+        expect(screen.getByText((_, element) => element?.tagName === 'DD' && !!element.textContent?.includes('Every 1 trade(s): 1HZ10V → R_10 → 1HZ25V'))).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Load & Run/ }));
         await waitFor(() => expect(loadXmlIntoBotBuilder).toHaveBeenCalledWith(expect.objectContaining({ runNow: true, name: 'Over 2 All Markets' })));
     });
     it('blocks Load & Run Now while a bot is running', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Ready', spec }) });
         render(<AIAssistant dashboard={{}} load_modal={{ loadStrategyToBuilder: jest.fn() }} run_panel={{ is_running: true }} />);
         send('Create a bot'); await screen.findByText('Ready');
-        fireEvent.click(screen.getByRole('button', { name: /Load & Run Now/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Load & Run/ }));
         expect(screen.getByRole('alert')).toHaveTextContent('Stop the current bot');
         expect(loadXmlIntoBotBuilder).not.toHaveBeenCalled();
     });
@@ -185,19 +187,20 @@ describe('AI strategy assistant', () => {
         render(<AIAssistant dashboard={{}} load_modal={{ loadStrategyToBuilder: jest.fn() }} run_panel={{}} />);
         send('Create a bot');
         await screen.findByText('What stake?');
-        expect(screen.getByRole('button', { name: 'Preview XML' })).toBeDisabled();
+        expect(screen.queryByRole('button', { name: 'Preview XML' })).not.toBeInTheDocument();
         send('Use 1');
         await screen.findByText('Review this draft.');
         expect((fetch as jest.Mock).mock.calls[1][0]).toBe('/api/ai-developer');
         expect(JSON.parse((fetch as jest.Mock).mock.calls[1][1].body).messages).toHaveLength(3);
+        fireEvent.click(screen.getByText('Draft details · Test Bot'));
         expect(screen.getByText('1HZ100V')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Preview XML' }));
-        expect(screen.getByText('Generated Blockly XML')).toBeInTheDocument();
+        expect(screen.getByText('<xml><block type="trade_definition" /></xml>')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Load into Bot Builder' }));
         await waitFor(() => expect(loadXmlIntoBotBuilder).toHaveBeenCalledWith(expect.objectContaining({ runNow: false, name: 'Test Bot' })));
         expect(compileAIBotToXml).toHaveBeenCalledWith(expect.objectContaining({ ...spec, virtualHookEnabled: false }));
     });
-    it('shows the exact virtual rule for review and passes it to the XML compiler', async () => {
+    it('shows hook and multi-rule settings only when draft details are expanded', async () => {
         const virtualSpec = { ...spec, virtualHook: { virtualLosses: 2, virtualWins: 1 } };
         expect(validateSpec(virtualSpec)).toBe(true);
         expect(validateSpec({ ...virtualSpec, virtualHook: { virtualLosses: 2, virtualWins: 0 } })).toBe(false);
@@ -206,25 +209,46 @@ describe('AI strategy assistant', () => {
         const { virtualHook, ...missingHook } = virtualSpec;
         expect(validateSpec(missingHook)).toBe(false);
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Review your virtual hook.', spec: virtualSpec }) });
-        render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
+        const { unmount } = render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
         send('Create a virtual bot'); await screen.findByText('Review your virtual hook.');
-        expect(screen.getByText(/2 consecutive losses or 1 consecutive wins/)).toBeInTheDocument();
+        fireEvent.click(screen.getByText('Draft details · Test Bot'));
+        expect(screen.getByText('On · 2 losses / 1 wins')).toBeInTheDocument();
         expect(compileAIBotToXml).toHaveBeenCalledWith(expect.objectContaining({ assistantVirtualHook: virtualSpec.virtualHook }));
-    });
-    it('lists each multi-rule entry in the review panel', async () => {
-        global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ reply: 'Review the rules.', spec: streakSpec }) });
+
+        unmount();
+        localStorage.clear();
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Review the rules.', spec: streakSpec }) });
         render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
         send('Build an even odd streak bot'); await screen.findByText('Review the rules.');
-        expect(screen.getByText('Rules (first match wins)')).toBeInTheDocument();
+        fireEvent.click(screen.getByText('Draft details · Even Odd Streak'));
+        expect(screen.getByText('Rules')).toBeInTheDocument();
         expect(screen.getByText('Odd after 3 even: last 3 digits all even → buy Odd')).toBeInTheDocument();
         expect(screen.getByText('Even after 3 odd: last 3 digits all odd → buy Even')).toBeInTheDocument();
-        expect(screen.getByText(/2 consecutive losses or 1 consecutive wins/)).toBeInTheDocument();
         expect(compileAIBotToXml).toHaveBeenCalledWith(expect.objectContaining({ rules: streakSpec.rules }));
+    });
+    it('saves chat history locally and restores a selected conversation after reopening the page', async () => {
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'First chat reply.', spec: null }) })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Second chat reply.', spec: null }) });
+        const firstRender = render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
+        send('Build the first bot'); await screen.findByText('First chat reply.');
+        fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+        send('Build the second bot'); await screen.findByText('Second chat reply.');
+        expect(screen.getByRole('button', { name: /Build the first bot/ })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Build the second bot/ })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Build the first bot/ }));
+        expect(screen.getByText('First chat reply.')).toBeInTheDocument();
+        firstRender.unmount();
+        render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
+        fireEvent.click(screen.getByRole('button', { name: /Build the first bot/ }));
+        expect(screen.getByText('First chat reply.')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Build the second bot/ }));
+        expect(screen.getByText('Second chat reply.')).toBeInTheDocument();
     });
     it('sends on Enter, keeps Shift+Enter for a new line and does not send while busy', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Which market?', spec: null }) });
         render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
-        const box = screen.getByLabelText('Your strategy message') as HTMLTextAreaElement;
+        const box = screen.getByLabelText('Message') as HTMLTextAreaElement;
         fireEvent.change(box, { target: { value: 'Build a bot' } });
         fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
         expect(fetch).not.toHaveBeenCalled();
@@ -244,9 +268,9 @@ describe('AI strategy assistant', () => {
         const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Ready', spec }) });
         render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
-        expect(screen.getByRole('button', { name: 'Download .XML' })).toBeDisabled();
+        expect(screen.queryByRole('button', { name: 'Download XML' })).not.toBeInTheDocument();
         send('Create a bot'); await screen.findByText('Ready');
-        fireEvent.click(screen.getByRole('button', { name: 'Download .XML' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Download XML' }));
         expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
         expect(click).toHaveBeenCalledTimes(1);
         expect(revokeObjectURL).toHaveBeenCalledWith('blob:draft');
@@ -266,8 +290,8 @@ describe('AI strategy assistant', () => {
         render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
         send('Create a bot'); await screen.findByText('Ready');
         send('Change it'); await screen.findByRole('alert');
-        expect(screen.getByRole('button', { name: 'Load into Bot Builder' })).toBeDisabled();
-        expect(screen.getByText('Needs details')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Load into Bot Builder' })).not.toBeInTheDocument();
+        expect(screen.queryByText(/Draft details/)).not.toBeInTheDocument();
     });
     it('does not send common API secrets', () => {
         render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
@@ -306,11 +330,11 @@ describe('AI strategy assistant', () => {
         render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
         send('trade 5 digits at once: match 1,2,3,4,5');
 
-        // Deriv rejects per-leg orders below 0.35, so the review must not claim 0.07.
-        const label = await screen.findByText(/Basket \(5 legs\)/);
-        const line = label.closest('div')?.textContent ?? '';
+        // Deriv rejects per-leg orders below 0.35, so the collapsed chat details must not claim 0.07.
+        fireEvent.click(await screen.findByText('Draft details · Match 1 to 5'));
+        const line = screen.getByText(/Matches 1 \+ Matches 2/).closest('div')?.textContent ?? '';
         expect(line).toContain('0.35 per leg');
-        expect(line).toContain('1.75 total risked per cycle');
+        expect(line).toContain('1.75 total per cycle');
         expect(line).not.toContain('0.07');
     });
 });
