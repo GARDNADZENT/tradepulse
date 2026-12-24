@@ -4,7 +4,7 @@ import { describeEntryRule } from './ai-rule-description';
 import { AIStrategy, sensitive, specProblem, validateAnswer } from './ai-strategy-validation';
 
 type Message = { role: 'user' | 'assistant'; content: string; display?: string };
-const initialMessage = 'Tell me what you want your bot to do. I’ll ask for any missing details before preparing a strategy.';
+const initialMessage = 'Tell me what you want your bot to do. I can route the next market after each real win or loss and stop after a chosen number of contracts. I’ll ask only for required details that are still missing before preparing a strategy.';
 
 export default function AIAssistant({ dashboard, load_modal, run_panel }: { dashboard: any; load_modal: any; run_panel: any }) {
     const [messages, setMessages] = useState<Message[]>([]);
@@ -143,6 +143,8 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
                         <div><dt>Name</dt><dd>{spec.name}</dd></div>
                         <div><dt>Market</dt><dd>{spec.symbol}</dd></div>
                         {spec.marketRotation && <div><dt>Market rotation</dt><dd>Switches every {spec.marketRotation.everyTrades} trade(s): {spec.marketRotation.markets.join(' → ')}</dd></div>}
+                        {spec.marketOutcomeRouting && <div><dt>Next market by outcome</dt><dd>After a win: {spec.marketOutcomeRouting.onWin}; after a loss: {spec.marketOutcomeRouting.onLoss}</dd></div>}
+                        {spec.maxTrades && <div><dt>Trade limit</dt><dd>Stop after {spec.maxTrades} purchased contracts</dd></div>}
                         <div><dt>Contract</dt><dd>{spec.contractType}{prediction ? ` · ${spec.barrier}` : ''} · {spec.durationTicks} tick(s)</dd></div>
                         <div><dt>Entry</dt><dd>{hasRules ? 'Rules are checked in order every tick; if none match, wait for the next tick' : spec.entryFilter === 'INSTANT' ? 'Every cycle (instant)' : `Latest digit equals ${spec.entryDigit} (not guaranteed fresh)`}</dd></div>
                         <div><dt>Stake / multiplier</dt><dd>{spec.baseStake} / ×{spec.martingaleMultiplier}</dd></div>

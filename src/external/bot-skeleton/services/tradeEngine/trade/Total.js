@@ -92,21 +92,15 @@ export default Engine =>
 
         /* eslint-enable */
         checkLimits(tradeOption) {
-            if (!tradeOption.limitations) {
-                return;
+            const limitations = tradeOption?.limitations || {};
+            const maxLoss = Number(limitations.maxLoss) || 0;
+            const maxTrades = Number(limitations.maxTrades) || Number(this.ai_max_trades) || 0;
+
+            if (maxTrades > 0 && this.sessionRuns >= maxTrades) {
+                throw createError('CustomLimitsReached', getLocalizedErrorMessage('MaxTradesReached'));
             }
-
-            const {
-                limitations: { maxLoss, maxTrades },
-            } = tradeOption;
-
-            if (maxLoss && maxTrades) {
-                if (this.sessionRuns >= maxTrades) {
-                    throw createError('CustomLimitsReached', getLocalizedErrorMessage('MaxTradesReached'));
-                }
-                if (this.sessionProfit <= -maxLoss) {
-                    throw createError('CustomLimitsReached', getLocalizedErrorMessage('MaxLossReached'));
-                }
+            if (maxLoss > 0 && this.sessionProfit <= -maxLoss) {
+                throw createError('CustomLimitsReached', getLocalizedErrorMessage('MaxLossReached'));
             }
         }
 

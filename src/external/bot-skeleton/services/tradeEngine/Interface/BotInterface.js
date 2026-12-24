@@ -98,6 +98,16 @@ const getBotInterface = tradeEngine => {
                 tradeEngine.setMarketRotation(settings);
             }
         },
+        setMarketOutcomeRouting: settings => {
+            if (tradeEngine && typeof tradeEngine.setMarketOutcomeRouting === 'function') {
+                tradeEngine.setMarketOutcomeRouting(settings);
+            }
+        },
+        setMaximumTrades: count => {
+            if (tradeEngine && typeof tradeEngine.setMaximumTrades === 'function') {
+                tradeEngine.setMaximumTrades(count);
+            }
+        },
         setJournalDigitWindow: count => {
             if (tradeEngine) {
                 tradeEngine.journal_digit_window = Math.max(1, Math.min(10, Number(count) || 1));

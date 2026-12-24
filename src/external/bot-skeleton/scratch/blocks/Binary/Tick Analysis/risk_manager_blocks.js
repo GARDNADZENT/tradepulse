@@ -1085,6 +1085,56 @@ getGenerator().forBlock.ai_market_rotation = block => {
     return `Bot.setMarketRotation({enabled: true, everyTrades: ${every}, markets: ${JSON.stringify(markets)}});\n`;
 };
 
+// Outcome-based market routing for single-contract strategies. The configured
+// first market remains the initial market; subsequent markets follow real results.
+window.Blockly.Blocks.ai_market_outcome_routing = {
+    init() {
+        this.jsonInit({
+            message0: localize('After a win use %1; after a loss use %2'),
+            args0: [
+                { type: 'field_input', name: 'ON_WIN', text: '1HZ100V' },
+                { type: 'field_input', name: 'ON_LOSS', text: '1HZ25V' },
+            ],
+            previousStatement: null,
+            nextStatement: null,
+            colour: window.Blockly.Colours.Special1.colour,
+            colourSecondary: window.Blockly.Colours.Special1.colourSecondary,
+            colourTertiary: window.Blockly.Colours.Special1.colourTertiary,
+            tooltip: localize('Choose the next market from the last real settled single-contract result.'),
+            category: window.Blockly.Categories.Tick_Analysis,
+        });
+    },
+    customContextMenu(menu) { modifyContextMenu(menu); },
+};
+getGenerator().forBlock.ai_market_outcome_routing = block => {
+    const supported = new Set(['1HZ10V', '1HZ25V', '1HZ50V', '1HZ75V', '1HZ100V', 'R_10', 'R_25', 'R_50', 'R_75', 'R_100', 'JD10', 'JD50', 'JD100']);
+    const onWin = String(block.getFieldValue('ON_WIN') || '').trim().toUpperCase();
+    const onLoss = String(block.getFieldValue('ON_LOSS') || '').trim().toUpperCase();
+    if (!supported.has(onWin) || !supported.has(onLoss) || onWin === onLoss) return '';
+    return `Bot.setMarketOutcomeRouting({enabled: true, onWin: ${JSON.stringify(onWin)}, onLoss: ${JSON.stringify(onLoss)}});\\n`;
+};
+
+window.Blockly.Blocks.ai_max_trades = {
+    init() {
+        this.jsonInit({
+            message0: localize('Stop after %1 purchased contracts'),
+            args0: [{ type: 'field_number', name: 'MAX_TRADES', value: 5, min: 1, max: 1000, precision: 1 }],
+            previousStatement: null,
+            nextStatement: null,
+            colour: window.Blockly.Colours.Special1.colour,
+            colourSecondary: window.Blockly.Colours.Special1.colourSecondary,
+            colourTertiary: window.Blockly.Colours.Special1.colourTertiary,
+            tooltip: localize('Prevents another purchase after the configured number of contracts has been bought.'),
+            category: window.Blockly.Categories.Tick_Analysis,
+        });
+    },
+    customContextMenu(menu) { modifyContextMenu(menu); },
+};
+getGenerator().forBlock.ai_max_trades = block => {
+    const count = Math.max(1, Math.min(1000, Math.round(Number(block.getFieldValue('MAX_TRADES')) || 1)));
+    return `Bot.setMaximumTrades(${count});\\n`;
+};
+
 // Separate opt-in mode: virtual loss OR win target; preserve real martingale state.
 window.Blockly.Blocks.ai_virtual_either_config = {
     init() {

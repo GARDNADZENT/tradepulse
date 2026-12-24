@@ -127,6 +127,42 @@ describe('AI strategy assistant', () => {
         ];
         for (const [candidate, message] of reasons) expect(specProblem(candidate)).toContain(message);
     });
+    const outcomeRoutedSpec = {
+        ...spec,
+        name: 'Under Seven Outcome Route',
+        symbol: '1HZ25V',
+        contractType: 'DIGITUNDER',
+        barrier: 7,
+        recoveryBarrier: 7,
+        entryFilter: 'INSTANT',
+        entryDigit: 0,
+        virtualHook: null,
+        marketOutcomeRouting: { onWin: '1HZ100V', onLoss: '1HZ25V' },
+        maxTrades: 5,
+    };
+    it('accepts the requested result-based market route and hard trade limit, rejecting unsupported combinations', () => {
+        expect(validateSpec(outcomeRoutedSpec)).toBe(true);
+        expect(specProblem(outcomeRoutedSpec)).toBeNull();
+        const reasons: Array<[any, string]> = [
+            [{ ...outcomeRoutedSpec, marketOutcomeRouting: { onWin: '1HZ100V', onLoss: 'BAD' } }, 'supported market symbols'],
+            [{ ...outcomeRoutedSpec, marketOutcomeRouting: { onWin: '1HZ100V', onLoss: '1HZ100V' } }, 'must be different markets'],
+            [{ ...outcomeRoutedSpec, virtualHook: { virtualLosses: 2, virtualWins: 1 } }, 'requires virtualHook to be null'],
+            [{ ...outcomeRoutedSpec, entryFilter: 'EXACT_DIGIT' }, 'requires entryFilter INSTANT'],
+            [{ ...outcomeRoutedSpec, marketRotation: { everyTrades: 1, markets: ['1HZ25V', '1HZ100V'] } }, 'cannot be combined with marketRotation'],
+            [{ ...outcomeRoutedSpec, maxTrades: 0 }, 'maxTrades must be an integer'],
+            [{ ...outcomeRoutedSpec, maxTrades: 1001 }, 'maxTrades must be an integer'],
+            [{ ...outcomeRoutedSpec, basket: [{ contractType: 'DIGITMATCH', barrier: 1 }, { contractType: 'DIGITMATCH', barrier: 2 }] }, 'single-contract strategy only'],
+        ];
+        for (const [candidate, message] of reasons) expect(specProblem(candidate)).toContain(message);
+    });
+    it('shows conditional markets and the hard trade count in the review panel', async () => {
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Review the Under 7 route.', spec: outcomeRoutedSpec }) });
+        render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
+        send('Build the Under 7 outcome route'); await screen.findByText('Review the Under 7 route.');
+        expect(screen.getByText('After a win: 1HZ100V; after a loss: 1HZ25V')).toBeInTheDocument();
+        expect(screen.getByText('Stop after 5 purchased contracts')).toBeInTheDocument();
+        expect(compileAIBotToXml).toHaveBeenCalledWith(expect.objectContaining({ marketOutcomeRouting: outcomeRoutedSpec.marketOutcomeRouting, maxTrades: 5 }));
+    });
     it('shows the rotation order and loads the draft and runs it on request', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Review the rotation.', spec: rotatingSpec }) });
         render(<AIAssistant dashboard={{}} load_modal={{ loadStrategyToBuilder: jest.fn() }} run_panel={{ onRunButtonClick: jest.fn() }} />);
