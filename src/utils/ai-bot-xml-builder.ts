@@ -87,6 +87,8 @@ export interface AIBotSpec {
     durationTicks?: number;
     baseStake: number;
     martingaleMultiplier: number;
+    /** Consecutive loss count before the multiplier is applied; defaults to 1. */
+    martingaleAfterLosses?: number;
     takeProfit: number;
     stopLoss: number;
     virtualHookEnabled?: boolean;
@@ -242,7 +244,8 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
           Boolean(hedge && PREDICTION_CONTRACTS.includes(hedge.secondContractType));
     const baseStake = Math.max(0.35, Number(spec.baseStake) || 1);
     const martingale = Math.max(1, Number(spec.martingaleMultiplier) || 2);
-    const takeProfit = Math.max(0.5, Number(spec.takeProfit) || 10);
+    const martingaleAfterLosses = clampInt(spec.martingaleAfterLosses, 1, 10, 1);
+    const takeProfit = Math.max(0.5, Number(spec.takeProfit) || 5);
     const stopLoss = Math.max(1, Number(spec.stopLoss) || 25);
     const duration = Math.max(1, Math.min(10, Math.round(Number(spec.durationTicks) || 1)));
     const barrier = Math.max(0, Math.min(9, Math.round(Number(spec.barrier ?? 4))));
@@ -428,6 +431,7 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
     <variable id="var_base_stake">Base Stake</variable>
     <variable id="var_active_stake">Active Stake</variable>
     <variable id="var_martingale">Martingale Factor</variable>
+    <variable id="var_loss_streak">Consecutive Losses</variable>
     <variable id="var_tp">Take Profit</variable>
     <variable id="var_sl">Stop Loss</variable>
     <variable id="var_pred_before">Entry Prediction</variable>
@@ -477,6 +481,10 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
             <field name="VAR" id="var_active_stake">Active Stake</field>
             <value name="VALUE"><block type="variables_get" id="g_bs"><field name="VAR" id="var_base_stake">Base Stake</field></block></value>
             <next>
+              <block type="variables_set" id="init_loss_streak">
+                <field name="VAR" id="var_loss_streak">Consecutive Losses</field>
+                <value name="VALUE"><block type="math_number" id="n_loss_streak"><field name="NUM">0</field></block></value>
+                <next>
               <block type="variables_set" id="init_mg">
                 <field name="VAR" id="var_martingale">Martingale Factor</field>
                 <value name="VALUE"><block type="math_number" id="n_mg"><field name="NUM">${martingale}</field></block></value>
@@ -516,6 +524,8 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
           </block>
         </next>
       </block>
+    </next>
+  </block>
     </statement>
     <statement name="SUBMARKET">
       <block type="trade_definition_tradeoptions" id="td_options">
@@ -557,9 +567,15 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
             <field name="VAR" id="var_active_stake">Active Stake</field>
             <value name="VALUE"><block type="variables_get" id="w_g_bs"><field name="VAR" id="var_base_stake">Base Stake</field></block></value>
             <next>
+              <block type="variables_set" id="w_rst_loss_count">
+                <field name="VAR" id="var_loss_streak">Consecutive Losses</field>
+                <value name="VALUE"><block type="math_number" id="w_zero_loss"><field name="NUM">0</field></block></value>
+                <next>
               <block type="variables_set" id="w_rst_p">
                 <field name="VAR" id="var_active_pred">Active Prediction</field>
                 <value name="VALUE"><block type="variables_get" id="w_g_pb"><field name="VAR" id="var_pred_before">Entry Prediction</field></block></value>
+              </block>
+                </next>
               </block>
             </next>
           </block>
@@ -569,15 +585,38 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
             <field name="VAR" id="var_active_pred">Active Prediction</field>
             <value name="VALUE"><block type="variables_get" id="l_g_pa"><field name="VAR" id="var_pred_after">Recovery Prediction</field></block></value>
             <next>
-              <block type="variables_set" id="l_set_s">
-                <field name="VAR" id="var_active_stake">Active Stake</field>
+              <block type="variables_set" id="l_inc_loss_count">
+                <field name="VAR" id="var_loss_streak">Consecutive Losses</field>
                 <value name="VALUE">
-                  <block type="math_arithmetic" id="l_mul">
-                    <field name="OP">MULTIPLY</field>
-                    <value name="A"><block type="variables_get" id="l_cs"><field name="VAR" id="var_active_stake">Active Stake</field></block></value>
-                    <value name="B"><block type="variables_get" id="l_mg"><field name="VAR" id="var_martingale">Martingale Factor</field></block></value>
+                  <block type="math_arithmetic" id="l_add_loss">
+                    <field name="OP">ADD</field>
+                    <value name="A"><block type="variables_get" id="l_get_loss"><field name="VAR" id="var_loss_streak">Consecutive Losses</field></block></value>
+                    <value name="B"><block type="math_number" id="l_one"><field name="NUM">1</field></block></value>
                   </block>
                 </value>
+                <next>
+                  <block type="controls_if" id="l_martingale_after_threshold">
+                    <value name="IF0">
+                      <block type="logic_compare" id="l_loss_threshold_check">
+                        <field name="OP">GTE</field>
+                        <value name="A"><block type="variables_get" id="l_loss_count_check"><field name="VAR" id="var_loss_streak">Consecutive Losses</field></block></value>
+                        <value name="B"><block type="math_number" id="l_loss_threshold"><field name="NUM">${martingaleAfterLosses}</field></block></value>
+                      </block>
+                    </value>
+                    <statement name="DO0">
+                      <block type="variables_set" id="l_set_s">
+                        <field name="VAR" id="var_active_stake">Active Stake</field>
+                        <value name="VALUE">
+                          <block type="math_arithmetic" id="l_mul">
+                            <field name="OP">MULTIPLY</field>
+                            <value name="A"><block type="variables_get" id="l_cs"><field name="VAR" id="var_active_stake">Active Stake</field></block></value>
+                            <value name="B"><block type="variables_get" id="l_mg"><field name="VAR" id="var_martingale">Martingale Factor</field></block></value>
+                          </block>
+                        </value>
+                      </block>
+                    </statement>
+                  </block>
+                </next>
               </block>
             </next>
           </block>

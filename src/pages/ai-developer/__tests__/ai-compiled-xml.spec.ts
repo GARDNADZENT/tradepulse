@@ -1,7 +1,41 @@
 import { compileAIBotToXml } from '@/utils/ai-bot-xml-builder';
 import { validateSpec } from '../ai-strategy-validation';
+import { marketOutcomeRoutingCode, maxTradesCode } from '@/external/bot-skeleton/scratch/blocks/Binary/Tick Analysis/ai_market_config_generators';
 
 describe('AI compiled Blockly XML', () => {
+    it('emits parseable JavaScript for the outcome route and trade-limit config blocks', () => {
+        const routeCode = marketOutcomeRoutingCode('1HZ100V', '1HZ25V');
+        const limitCode = maxTradesCode(5);
+        expect(routeCode).toContain('Bot.setMarketOutcomeRouting');
+        expect(limitCode).toContain('Bot.setMaximumTrades(5);');
+        expect(routeCode.endsWith('\n')).toBe(true);
+        expect(routeCode.endsWith('\\n')).toBe(false);
+        expect(limitCode.endsWith('\n')).toBe(true);
+        expect(limitCode.endsWith('\\n')).toBe(false);
+
+        const calls: any[] = [];
+        const Bot = {
+            setMarketOutcomeRouting: (settings: unknown) => calls.push(['route', settings]),
+            setMaximumTrades: (count: number) => calls.push(['limit', count]),
+        };
+        expect(() => new Function('Bot', `${routeCode}${limitCode}`)(Bot)).not.toThrow();
+        expect(calls).toEqual([
+            ['route', { enabled: true, onWin: '1HZ100V', onLoss: '1HZ25V' }],
+            ['limit', 5],
+        ]);
+    });
+    it('compiles the 1-tick, 5 TP and 25 SL defaults when those options are omitted', () => {
+        const defaults = {
+            name: 'Default Risk Values', symbol: '1HZ25V', contractType: 'DIGITUNDER' as const, barrier: 7,
+            baseStake: 1, martingaleMultiplier: 1, takeProfit: 0, stopLoss: 0, durationTicks: undefined,
+            entryFilter: 'INSTANT' as const, entryDigit: 0,
+        };
+        const doc = new DOMParser().parseFromString(compileAIBotToXml(defaults), 'application/xml');
+        expect(doc.querySelector('parsererror')).toBeNull();
+        expect(doc.querySelector('#n_tp > field')?.textContent).toBe('5');
+        expect(doc.querySelector('#n_sl > field')?.textContent).toBe('25');
+        expect(doc.querySelector('#shad_dur > field')?.textContent).toBe('1');
+    });
     it('emits the reviewed contract, entry, risk and settlement blocks without auto-execution or virtual hook', () => {
         const spec = { name: 'Review Bot', symbol: '1HZ10V', contractType: 'DIGITUNDER', barrier: 4, recoveryBarrier: 3, durationTicks: 2, baseStake: 1.25, martingaleMultiplier: 2, takeProfit: 10, stopLoss: 20, entryFilter: 'EXACT_DIGIT', entryDigit: 5, virtualHook: null };
         if (!validateSpec(spec)) throw new Error('Test spec failed validation');
@@ -79,6 +113,30 @@ describe('AI compiled Blockly XML', () => {
         expect(doc.querySelector('#init_ai_vh > field[name="LOSSES"]')?.textContent).toBe('2');
         expect(doc.querySelector('#init_ai_vh > field[name="WINS"]')?.textContent).toBe('1');
         expect(doc.querySelector('#bp_purchase')).toBeNull();
+    });
+    it('compiles delayed martingale loss counting alongside the alternating parity strategy', () => {
+        const spec = {
+            name: 'Delayed Even Odd Streak', symbol: '1HZ100V', contractType: 'DIGITEVEN' as const, barrier: 0, recoveryBarrier: 0,
+            durationTicks: 1, baseStake: 1, martingaleMultiplier: 2, martingaleAfterLosses: 2, takeProfit: 5, stopLoss: 25,
+            entryFilter: 'INSTANT' as const, entryDigit: 0, virtualHook: null,
+            rules: [
+                { name: 'Even after two odd digits', when: { type: 'PARITY_STREAK' as const, parity: 'ODD' as const, count: 2 }, contractType: 'DIGITEVEN' as const },
+                { name: 'Odd after two even digits', when: { type: 'PARITY_STREAK' as const, parity: 'EVEN' as const, count: 2 }, contractType: 'DIGITODD' as const },
+            ],
+        };
+        if (!validateSpec(spec)) throw new Error('Test spec failed validation');
+        const doc = new DOMParser().parseFromString(compileAIBotToXml(spec), 'application/xml');
+        expect(doc.querySelector('parsererror')).toBeNull();
+        expect(doc.querySelector('#td_market field[name="SYMBOL_LIST"]')?.textContent).toBe('1HZ100V');
+        expect(doc.querySelector('#cond_rule_0 field[name="CONDITION"]')?.textContent).toBe('ALL_ODD');
+        expect(doc.querySelector('#cond_rule_1 field[name="CONDITION"]')?.textContent).toBe('ALL_EVEN');
+        expect(doc.querySelector('#bp_rule_buy_0 field[name="PURCHASE_LIST"]')?.textContent).toBe('DIGITEVEN');
+        expect(doc.querySelector('#bp_rule_buy_1 field[name="PURCHASE_LIST"]')?.textContent).toBe('DIGITODD');
+        expect(doc.querySelector('#init_loss_streak')).not.toBeNull();
+        expect(doc.querySelector('#l_loss_threshold field[name="NUM"]')?.textContent).toBe('2');
+        expect(doc.querySelector('#l_martingale_after_threshold')).not.toBeNull();
+        expect(doc.querySelector('#w_rst_loss_count')).not.toBeNull();
+        expect(doc.querySelector('#l_set_s #l_mul')).not.toBeNull();
     });
     it('compiles AND groups and barrier purchases for multi-rule strategies', () => {
         const spec = {

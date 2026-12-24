@@ -18,7 +18,7 @@ describe('AI Developer page', () => {
     it('shows the AI conversation without the manual settings, presets or XML action panel', () => {
         render(<AIDeveloper />);
         expect(screen.getByText('AI chat only')).toBeInTheDocument();
-        expect(screen.getByRole('heading', { name: 'AI Developer', level: 1 })).toBeInTheDocument();
+        expect(document.querySelector('.ai-dev__header')).toBeNull();
         for (const removed of [
             'Manual strategy settings and presets',
             'Parse Keywords',
