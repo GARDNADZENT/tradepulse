@@ -177,6 +177,7 @@ describe('AI strategy assistant', () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Ready', spec }) });
         render(<AIAssistant dashboard={{}} load_modal={{ loadStrategyToBuilder: jest.fn() }} run_panel={{ is_running: true }} />);
         send('Create a bot'); await screen.findByText('Ready');
+        fireEvent.click(screen.getByText('Draft details · Test Bot'));
         fireEvent.click(screen.getByRole('button', { name: /Load & Run/ }));
         expect(screen.getByRole('alert')).toHaveTextContent('Stop the current bot');
         expect(loadXmlIntoBotBuilder).not.toHaveBeenCalled();
@@ -190,6 +191,9 @@ describe('AI strategy assistant', () => {
         expect(screen.queryByRole('button', { name: 'Preview XML' })).not.toBeInTheDocument();
         send('Use 1');
         await screen.findByText('Review this draft.');
+        const draftDetails = screen.getByText('Draft details · Test Bot').closest('details');
+        expect(draftDetails).not.toHaveAttribute('open');
+        expect(draftDetails?.querySelector('.ai-chat__actions')).toBeInTheDocument();
         expect((fetch as jest.Mock).mock.calls[1][0]).toBe('/api/ai-developer');
         expect(JSON.parse((fetch as jest.Mock).mock.calls[1][1].body).messages).toHaveLength(3);
         fireEvent.click(screen.getByText('Draft details · Test Bot'));
@@ -270,6 +274,7 @@ describe('AI strategy assistant', () => {
         render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
         expect(screen.queryByRole('button', { name: 'Download XML' })).not.toBeInTheDocument();
         send('Create a bot'); await screen.findByText('Ready');
+        fireEvent.click(screen.getByText('Draft details · Test Bot'));
         fireEvent.click(screen.getByRole('button', { name: 'Download XML' }));
         expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
         expect(click).toHaveBeenCalledTimes(1);
@@ -281,6 +286,7 @@ describe('AI strategy assistant', () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Ready', spec }) });
         render(<AIAssistant dashboard={{}} load_modal={{ loadStrategyToBuilder: jest.fn() }} run_panel={{ is_running: true }} />);
         send('Create a bot'); await screen.findByText('Ready');
+        fireEvent.click(screen.getByText('Draft details · Test Bot'));
         fireEvent.click(screen.getByRole('button', { name: 'Load into Bot Builder' }));
         expect(screen.getByRole('alert')).toHaveTextContent('Stop the current bot');
         expect(loadXmlIntoBotBuilder).not.toHaveBeenCalled();

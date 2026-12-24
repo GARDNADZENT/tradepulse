@@ -236,14 +236,14 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
                                 <div><dt>Virtual Hook</dt><dd>{spec.virtualHook ? `On · ${spec.virtualHook.virtualLosses} losses / ${spec.virtualHook.virtualWins} wins` : 'Off'}</dd></div>
                                 <div><dt>TP / SL</dt><dd>{spec.takeProfit} / {spec.stopLoss} (account currency)</dd></div>
                             </dl>
+                            <div className='ai-chat__actions'>
+                                <button type='button' onClick={() => setShowXml(value => !value)}>{showXml ? 'Hide XML' : 'Preview XML'}</button>
+                                <button type='button' onClick={downloadXml}>Download XML</button>
+                                <button type='button' className='ai-chat__primary' disabled={busy || loadingBot} onClick={() => void load(false)}>{loadingBot ? 'Loading…' : 'Load into Bot Builder'}</button>
+                                <button type='button' className='ai-chat__run' disabled={busy || loadingBot} onClick={() => void load(true)}>Load & Run</button>
+                            </div>
+                            {showXml && <div className='ai-chat__xml'><pre>{xml}</pre></div>}
                         </details>
-                        <div className='ai-chat__actions'>
-                            <button type='button' onClick={() => setShowXml(value => !value)}>{showXml ? 'Hide XML' : 'Preview XML'}</button>
-                            <button type='button' onClick={downloadXml}>Download XML</button>
-                            <button type='button' className='ai-chat__primary' disabled={busy || loadingBot} onClick={() => void load(false)}>{loadingBot ? 'Loading…' : 'Load into Bot Builder'}</button>
-                            <button type='button' className='ai-chat__run' disabled={busy || loadingBot} onClick={() => void load(true)}>Load & Run</button>
-                        </div>
-                        {showXml && <div className='ai-chat__xml'><pre>{xml}</pre></div>}
                     </div>}
                 </div>
                 {error && <div className='ai-chat__error' role='alert'>{error}</div>}
