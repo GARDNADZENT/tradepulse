@@ -87,6 +87,22 @@ describe('AI server endpoint', () => {
         expect(answer.reply).toContain('reviewable draft');
         expect(fetch).toHaveBeenCalledTimes(1); // quota only; no malformed model JSON can block this supported draft
     });
+    it('retains a follow-up USD stake and disabled Virtual Hook in the automatic draft', async () => {
+        const request = req();
+        request.body.messages = [
+            { role: 'user', content: 'On Volatility 100 (1s), after two consecutive odd digits trade EVEN; after two consecutive even digits trade ODD. Activate martingale after two losses.' },
+            { role: 'assistant', content: 'I created a reviewable draft with default settings.' },
+            { role: 'user', content: 'Stake 1 usd and disabled virtual' },
+        ];
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true });
+        const r = res(); await handler(request, r);
+        expect(r.status).toHaveBeenCalledWith(200);
+        const answer = r.json.mock.calls[0][0];
+        expect(answer.spec).toMatchObject({ baseStake: 1, martingaleAfterLosses: 2, virtualHook: null });
+        expect(answer.reply).toContain('1 USD base stake');
+        expect(answer.reply).toContain('Virtual Hook is disabled');
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
     it('keeps a concise multiplier clarification in the automatic parity draft', async () => {
         const request = req();
         request.body.messages = [

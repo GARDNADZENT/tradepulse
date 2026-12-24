@@ -233,6 +233,7 @@ module.exports = async function handler(req, res) {
         if (!namesVolatility100OneSecond || !namesBothParityTriggers || !namesDelayedMartingale) return null;
         const stakeMatch = userText.match(/\bstake\s*(?:of|is|=|:)?\s*(?:usd\s*|\$)?(\d+(?:\.\d+)?)/i);
         const stake = stakeMatch ? Math.max(0.35, Math.min(10000, Number(stakeMatch[1]))) : 1;
+        const stakeCurrency = /\busd\b|\bus dollars?\b/.test(userText) ? 'USD' : 'account-currency';
         let clarifiedMultiplier;
         messages.forEach((message, index) => {
             if (message.role !== 'user' || !/^\d{1,2}(?:\.\d+)?$/.test(message.content.trim())) return;
@@ -254,7 +255,7 @@ module.exports = async function handler(req, res) {
             ],
         };
         return {
-            reply: `I created a reviewable draft: on Volatility 100 (1s), two consecutive odd last digits trigger EVEN, and two consecutive even digits trigger ODD. It uses a ${stake} account-currency base stake, one-tick contracts, take profit 5 and stop loss 25. Martingale uses a ${multiplier}× multiplier starting after two consecutive losses; any win resets the loss count. Virtual Hook is disabled. Review the settings before loading or running it.`,
+            reply: `I created a reviewable draft: on Volatility 100 (1s), two consecutive odd last digits trigger EVEN, and two consecutive even digits trigger ODD. It uses a ${stake} ${stakeCurrency} base stake, one-tick contracts, take profit 5 and stop loss 25. Martingale uses a ${multiplier}× multiplier starting after two consecutive losses; any win resets the loss count. Virtual Hook is disabled. Review the settings before loading or running it.`,
             spec,
         };
     };
