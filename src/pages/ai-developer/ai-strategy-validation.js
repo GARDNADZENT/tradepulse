@@ -4,6 +4,7 @@ const contracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD', 'DIGITMAT
 const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'];
 const predictionContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'];
 const keys = ['name', 'symbol', 'contractType', 'barrier', 'recoveryBarrier', 'durationTicks', 'baseStake', 'martingaleMultiplier', 'takeProfit', 'stopLoss', 'entryFilter', 'entryDigit'];
+const optionalKeys = ['martingaleAfterLosses'];
 const ruleKeys = ['name', 'when', 'contractType', 'barrier'];
 const integer = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
 const number = (n, min, max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
@@ -84,7 +85,8 @@ function specProblem(s) {
     if (!s || typeof s !== 'object' || Array.isArray(s)) return 'spec must be an object or null';
     for (const k of keys) if (!(k in s)) return `spec is missing required key "${k}"`;
     if (!Object.prototype.hasOwnProperty.call(s, 'virtualHook')) return 'spec is missing required key "virtualHook"';
-    for (const k of Object.keys(s)) if (!keys.includes(k) && k !== 'virtualHook' && k !== 'rules' && k !== 'hedge' && k !== 'marketRotation' && k !== 'marketOutcomeRouting' && k !== 'maxTrades' && k !== 'basket') return `spec has unexpected key "${k}"`;
+    for (const k of Object.keys(s)) if (!keys.includes(k) && !optionalKeys.includes(k) && k !== 'virtualHook' && k !== 'rules' && k !== 'hedge' && k !== 'marketRotation' && k !== 'marketOutcomeRouting' && k !== 'maxTrades' && k !== 'basket') return `spec has unexpected key "${k}"`;
+    if (s.martingaleAfterLosses !== undefined && !integer(s.martingaleAfterLosses, 1, 10)) return 'martingaleAfterLosses must be an integer from 1 to 10';
     if (!safeName(s.name)) return 'name must be 1-60 characters using only letters, digits, spaces, underscore or hyphen (no parentheses, punctuation or currency symbols)';
     if (!symbols.includes(s.symbol)) return `symbol must be one of: ${symbols.join(', ')}`;
     if (!contracts.includes(s.contractType)) return 'contractType is not supported';

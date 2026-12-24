@@ -72,6 +72,35 @@ describe('AI server endpoint', () => {
         expect(repairBody.messages.at(-1).content).toContain('exactly virtualLosses and virtualWins');
         expect(fetch).toHaveBeenCalledTimes(3);
     });
+    it('automatically drafts the supported Volatility 100 (1s) two-digit parity strategy with delayed martingale', async () => {
+        const request = req();
+        request.body.messages[0].content = 'On Volatility 100 (1s), after two consecutive odd digits trade EVEN; after two consecutive even digits trade ODD. Martingale should activate after 2 losses.';
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true });
+        const r = res(); await handler(request, r);
+        expect(r.status).toHaveBeenCalledWith(200);
+        const answer = r.json.mock.calls[0][0];
+        expect(answer.spec).toMatchObject({ symbol: '1HZ100V', baseStake: 1, martingaleMultiplier: 2, martingaleAfterLosses: 2, virtualHook: null });
+        expect(answer.spec.rules).toEqual([
+            { name: 'Even after two odd digits', when: { type: 'PARITY_STREAK', parity: 'ODD', count: 2 }, contractType: 'DIGITEVEN' },
+            { name: 'Odd after two even digits', when: { type: 'PARITY_STREAK', parity: 'EVEN', count: 2 }, contractType: 'DIGITODD' },
+        ]);
+        expect(answer.reply).toContain('reviewable draft');
+        expect(fetch).toHaveBeenCalledTimes(1); // quota only; no malformed model JSON can block this supported draft
+    });
+    it('keeps a concise multiplier clarification in the automatic parity draft', async () => {
+        const request = req();
+        request.body.messages = [
+            { role: 'user', content: 'On Volatility 100 (1s), after two consecutive odd digits trade EVEN; after two consecutive even digits trade ODD. Activate martingale after two losses.' },
+            { role: 'assistant', content: 'Would you like fixed stake or a multiplier for martingale?' },
+            { role: 'user', content: '2' },
+        ];
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true });
+        const r = res(); await handler(request, r);
+        expect(r.status).toHaveBeenCalledWith(200);
+        expect(r.json.mock.calls[0][0].spec.martingaleMultiplier).toBe(2);
+        expect(r.json.mock.calls[0][0].reply).toContain('2× multiplier');
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
     it('repairs malformed JSON output once', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
             .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: 'not json at all' } }] }) })
@@ -91,15 +120,42 @@ describe('AI server endpoint', () => {
         expect(r.json).toHaveBeenCalledWith(answer);
         expect(fetch).toHaveBeenCalledTimes(2);
     });
-    it('preserves a plain-language clarification when JSON formatting and the repair both fail', async () => {
-        const firstQuestion = 'The result-based market switch and five-trade stop are supported. What duration, stake progression, take-profit and stop-loss should I use?';
-        const repairQuestion = 'What duration in ticks, stake progression, take-profit and stop-loss do you want?';
+    it('preserves safe plain-language replies when JSON formatting and the repair both fail', async () => {
+        const firstReply = 'The result-based market switch and five-trade stop are supported. What duration and stake progression should I use?';
+        const repairReply = 'Got it, I will use the requested multiplier and keep the confirmed $1 stake.';
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: firstQuestion } }] }) })
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: repairQuestion } }] }) });
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: firstReply } }] }) })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: repairReply } }] }) });
         const r = res(); await handler(req(), r);
         expect(r.status).toHaveBeenCalledWith(200);
-        expect(r.json).toHaveBeenCalledWith({ reply: repairQuestion, spec: null });
+        expect(r.json).toHaveBeenCalledWith({ reply: repairReply, spec: null });
+    });
+    it('uses martingale multiplier 2 when a complete spec omits the multiplier', async () => {
+        const { martingaleMultiplier, ...specWithoutMultiplier } = spec;
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Draft is ready to review.', spec: specWithoutMultiplier }) } }] }) });
+        const r = res(); await handler(req(), r);
+        expect(r.status).toHaveBeenCalledWith(200);
+        expect(r.json.mock.calls[0][0].spec.martingaleMultiplier).toBe(2);
+    });
+    it('interprets a short numeric multiplier answer as the reply to the prior question during repair', async () => {
+        const request = req();
+        request.body.messages = [
+            { role: 'user', content: 'Start on Volatility 25 (1s), Digit Under 7, $1 stake; route wins to Volatility 100 (1s), losses back to Volatility 25; stop after 5 purchases.' },
+            { role: 'assistant', content: 'Virtual Hook will be disabled. Should the stake stay fixed or multiply after a non-win? If it should multiply, by how much?' },
+            { role: 'user', content: '2' },
+        ];
+        const routedSpec = { ...spec, symbol: '1HZ25V', contractType: 'DIGITUNDER', barrier: 7, recoveryBarrier: 7, martingaleMultiplier: 2, takeProfit: 5, stopLoss: 25,
+            entryFilter: 'INSTANT', entryDigit: 0, marketOutcomeRouting: { onWin: '1HZ100V', onLoss: '1HZ25V' }, maxTrades: 5 };
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: 'I will use a multiplier of 2.' } }] }) })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Multiplier 2 is set; review the draft.', spec: routedSpec }) } }] }) });
+        const r = res(); await handler(request, r);
+        expect(r.status).toHaveBeenCalledWith(200);
+        expect(r.json.mock.calls[0][0].spec).toMatchObject({ martingaleMultiplier: 2, marketOutcomeRouting: routedSpec.marketOutcomeRouting, maxTrades: 5 });
+        const repairMessages = JSON.parse((fetch as jest.Mock).mock.calls[2][1].body).messages;
+        expect(repairMessages.at(-1).content).toContain('martingaleMultiplier=2');
+        expect(repairMessages.at(-1).content).toContain('do not ask for them again');
     });
     it('does not retry when the provider itself is unavailable', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
@@ -134,6 +190,18 @@ describe('AI server endpoint', () => {
             expect(JSON.stringify(body)).not.toContain('test-key');
             expect(fetch).toHaveBeenCalledTimes(2);
         }
+    });
+    it('applies one-tick and 5/25 account-currency defaults when the model omits those fields', async () => {
+        const partialSpec: any = { ...spec };
+        delete partialSpec.durationTicks;
+        delete partialSpec.takeProfit;
+        delete partialSpec.stopLoss;
+        const expectedSpec = { ...partialSpec, durationTicks: 1, takeProfit: 5, stopLoss: 25 };
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Draft uses the standard duration and limits.', spec: partialSpec }) } }] }) });
+        const r = res(); await handler(req(), r);
+        expect(r.status).toHaveBeenCalledWith(200);
+        expect(r.json).toHaveBeenCalledWith({ reply: 'Draft uses the standard duration and limits.', spec: expectedSpec });
     });
     it('calls Arena, not the previous provider, and sends an OpenAI-shaped body', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
@@ -201,6 +269,12 @@ describe('AI server endpoint', () => {
         expect(systemPrompt).toContain('set entryFilter to INSTANT');
         expect(systemPrompt).toContain('do not ask solely for a name');
         expect(systemPrompt).toContain('ask only for missing required details');
+        expect(systemPrompt).toContain('Contract duration defaults to 1 tick');
+        expect(systemPrompt).toContain('Take-profit defaults to 5 and stop-loss to 25');
+        expect(systemPrompt).toContain('Martingale multiplier defaults to 2');
+        expect(systemPrompt).toContain('A short numeric answer to a prior multiplier question');
+        expect(systemPrompt).toContain('use virtualHook:null without asking for confirmation');
+        expect(systemPrompt).toContain('without asking for confirmation');
     });
 
     it('documents the paired hedge, its spread warning and the confirmation gate', async () => {

@@ -76,10 +76,12 @@ export default class TicksService {
 
             if (style === 'ticks' && this.ticks.has(symbol)) {
                 resolve(this.ticks.get(symbol));
+                return;
             }
 
             if (style === 'candles' && this.candles.hasIn([symbol, Number(granularity)])) {
                 resolve(this.candles.getIn([symbol, Number(granularity)]));
+                return;
             }
             this.requestStream({ ...options, style })
                 .then(res => {
@@ -266,8 +268,11 @@ export default class TicksService {
             style,
         };
         return new Promise((resolve, reject) => {
-            if (!api_base.api) resolve([]);
-            doUntilDone(() => api_base.api.send(request_object), ['AlreadySubscribed'], api_base)
+            if (!api_base.api) {
+                resolve([]);
+                return;
+            }
+            doUntilDone(() => api_base.api.send(request_object), [], api_base)
                 .then(r => {
                     if (style === 'ticks') {
                         const ticks = historyToTicks(r.history);
@@ -283,15 +288,31 @@ export default class TicksService {
                     }
                 })
                 .catch(error => {
-                    // Handle AlreadySubscribed errors gracefully - they're not fatal
+                    // An existing subscription is not a transient failure to retry:
+                    // retrying the same subscribe request only repeats AlreadySubscribed.
+                    // Reuse cached data where possible; otherwise request one history snapshot
+                    // without creating a second subscription.
                     if (error?.error?.code === 'AlreadySubscribed') {
-                        // For AlreadySubscribed errors, we can still resolve with existing data
                         if (style === 'ticks' && this.ticks.has(symbol)) {
                             resolve(this.ticks.get(symbol));
                         } else if (style === 'candles' && this.candles.hasIn([symbol, Number(granularity)])) {
                             resolve(this.candles.getIn([symbol, Number(granularity)]));
                         } else {
-                            resolve([]);
+                            const historyRequest = { ...request_object };
+                            delete historyRequest.subscribe;
+                            api_base.api.send(historyRequest).then(existingResponse => {
+                                if (style === 'ticks' && existingResponse?.history?.times && existingResponse?.history?.prices) {
+                                    const ticks = historyToTicks(existingResponse.history);
+                                    this.updateTicksAndCallListeners(symbol, ticks);
+                                    resolve(ticks);
+                                } else if (style === 'candles' && Array.isArray(existingResponse?.candles)) {
+                                    const candles = parseCandles(existingResponse.candles);
+                                    this.updateCandlesAndCallListeners([symbol, Number(granularity)], candles);
+                                    resolve(candles);
+                                } else {
+                                    reject(error);
+                                }
+                            }).catch(reject);
                         }
                         return;
                     }

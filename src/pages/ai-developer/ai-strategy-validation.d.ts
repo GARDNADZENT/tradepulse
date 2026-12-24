@@ -7,6 +7,7 @@ export type AIStrategy = Required<Pick<AIBotSpec, 'name' | 'symbol' | 'contractT
     marketRotation?: { everyTrades: number; markets: string[] };
     marketOutcomeRouting?: { onWin: string; onLoss: string };
     maxTrades?: number;
+    martingaleAfterLosses?: number;
 };
 export function validateSpec(value: unknown): value is AIStrategy;
 export function validateAnswer(value: unknown): value is { reply: string; spec: AIStrategy | null };
