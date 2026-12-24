@@ -77,6 +77,10 @@ export interface AIBotSpec {
     basket?: AIBasketLeg[];
     /** Optional market rotation: switch market every N cycles, in this exact order. */
     marketRotation?: { everyTrades: number; markets: string[] };
+    /** Route the next single-contract trade to a market based on the previous real result. */
+    marketOutcomeRouting?: { onWin: string; onLoss: string };
+    /** Stop after this many purchased contracts. */
+    maxTrades?: number;
     /** Optional multi-rule strategy. When present, rules select the contract per cycle. */
     rules?: AIEntryRule[];
     recoveryBarrier?: number;
@@ -385,6 +389,17 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
             <field name="MARKETS">${rotationMarkets.join(',')}</field>
           </block>`
             : '';
+    const outcomeRouting = spec.marketOutcomeRouting;
+    const outcomeRoutingBlockXml = outcomeRouting
+        ? `<block type="ai_market_outcome_routing" id="init_mor">
+            <field name="ON_WIN">${outcomeRouting.onWin}</field>
+            <field name="ON_LOSS">${outcomeRouting.onLoss}</field>
+          </block>`
+        : '';
+    const maxTrades = Number.isInteger(spec.maxTrades) ? Math.max(1, Math.min(1000, spec.maxTrades)) : 0;
+    const maxTradesBlockXml = maxTrades
+        ? `<block type="ai_max_trades" id="init_mt"><field name="MAX_TRADES">${maxTrades}</field></block>`
+        : '';
 
     // Chain the initialisation config blocks, each nested inside the previous one's next.
     const chainBlocks = (blocks: string[]) => {
@@ -395,7 +410,7 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
         }
         return `<next>${chained}</next>`;
     };
-    const vhConfigXml = chainBlocks([vhBlockXml, rotationBlockXml].filter(Boolean));
+    const vhConfigXml = chainBlocks([vhBlockXml, rotationBlockXml, outcomeRoutingBlockXml, maxTradesBlockXml].filter(Boolean));
 
     const predictionOptionXml = hasPred
         ? `<value name="PREDICTION">

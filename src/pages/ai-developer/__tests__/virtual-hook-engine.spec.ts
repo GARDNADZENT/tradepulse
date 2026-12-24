@@ -1,4 +1,6 @@
 import PurchaseMixin from '@/external/bot-skeleton/services/tradeEngine/trade/Purchase';
+import TotalMixin from '@/external/bot-skeleton/services/tradeEngine/trade/Total';
+import TradeEngine from '@/external/bot-skeleton/services/tradeEngine/trade';
 import getBotInterface from '@/external/bot-skeleton/services/tradeEngine/Interface/BotInterface';
 import { observer } from '@/external/bot-skeleton/utils/observer';
 import { api_base } from '@/external/bot-skeleton/services/api/api-base';
@@ -107,6 +109,48 @@ describe('AI Developer virtual hook', () => {
         const frozen = engine.tradeOptions.symbol;
         engine.applyMarketRotation();
         expect(engine.tradeOptions.symbol).toBe(frozen);
+    });
+
+    it('routes subsequent real trades to the win or loss market and moves the live tick monitor', () => {
+        const engine = createEngine();
+        engine.vh_state.enabled = false;
+        engine.vh_state.is_virtual = false;
+        engine.tradeOptions.symbol = '1HZ25V';
+        engine.watchTicks = jest.fn().mockResolvedValue(undefined);
+        engine.setMarketOutcomeRouting({ enabled: true, onWin: '1HZ100V', onLoss: '1HZ25V' });
+
+        engine.onRealContractSettled({ profit: 0.4 });
+        expect(engine.tradeOptions.symbol).toBe('1HZ100V');
+        expect(engine.watchTicks).toHaveBeenCalledWith('1HZ100V');
+
+        engine.onRealContractSettled({ profit: -1 });
+        expect(engine.tradeOptions.symbol).toBe('1HZ25V');
+        expect(engine.watchTicks).toHaveBeenLastCalledWith('1HZ25V');
+
+        engine.onRealContractSettled({ profit: 0 });
+        expect(engine.tradeOptions.symbol).toBe('1HZ25V');
+    });
+
+    it('keeps the result-selected market when the next Blockly cycle calls start again', () => {
+        const engine: any = Object.create(TradeEngine.prototype);
+        engine.options = { symbol: '1HZ25V' };
+        engine.market_outcome_routing = { onWin: '1HZ100V', onLoss: '1HZ25V', currentSymbol: '1HZ100V' };
+        engine.validateTradeOptions = options => options;
+        engine.store = { dispatch: jest.fn() };
+        engine.checkLimits = jest.fn();
+        engine.makeDirectPurchaseDecision = jest.fn();
+        engine.start({ symbol: '1HZ25V', amount: 1 });
+        expect(engine.tradeOptions.symbol).toBe('1HZ100V');
+    });
+
+    it('enforces maxTrades without requiring a max-loss limit', () => {
+        class TotalEngine extends TotalMixin(PurchaseMixin(BaseEngine as any)) {}
+        const engine: any = new TotalEngine();
+        engine.setMaximumTrades(5);
+        engine.sessionRuns = 4;
+        expect(() => engine.checkLimits({})).not.toThrow();
+        engine.sessionRuns = 5;
+        expect(() => engine.checkLimits({})).toThrow();
     });
 
     it('rejects rotation lists that cannot cycle and ignores malformed symbols', () => {

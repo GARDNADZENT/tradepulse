@@ -84,7 +84,7 @@ function specProblem(s) {
     if (!s || typeof s !== 'object' || Array.isArray(s)) return 'spec must be an object or null';
     for (const k of keys) if (!(k in s)) return `spec is missing required key "${k}"`;
     if (!Object.prototype.hasOwnProperty.call(s, 'virtualHook')) return 'spec is missing required key "virtualHook"';
-    for (const k of Object.keys(s)) if (!keys.includes(k) && k !== 'virtualHook' && k !== 'rules' && k !== 'hedge' && k !== 'marketRotation' && k !== 'basket') return `spec has unexpected key "${k}"`;
+    for (const k of Object.keys(s)) if (!keys.includes(k) && k !== 'virtualHook' && k !== 'rules' && k !== 'hedge' && k !== 'marketRotation' && k !== 'marketOutcomeRouting' && k !== 'maxTrades' && k !== 'basket') return `spec has unexpected key "${k}"`;
     if (!safeName(s.name)) return 'name must be 1-60 characters using only letters, digits, spaces, underscore or hyphen (no parentheses, punctuation or currency symbols)';
     if (!symbols.includes(s.symbol)) return `symbol must be one of: ${symbols.join(', ')}`;
     if (!contracts.includes(s.contractType)) return 'contractType is not supported';
@@ -113,6 +113,25 @@ function specProblem(s) {
         if (!integer(rotation.everyTrades, 1, 100)) return 'marketRotation everyTrades must be an integer from 1 to 100';
         if (s.rules !== undefined) return 'marketRotation cannot be combined with rules because rules read the tick history of one market';
         if (s.entryFilter !== 'INSTANT' || s.entryDigit !== 0) return 'marketRotation requires entryFilter INSTANT and entryDigit 0';
+    }
+
+    if (s.marketOutcomeRouting !== undefined) {
+        const routing = s.marketOutcomeRouting;
+        if (!routing || typeof routing !== 'object' || Array.isArray(routing)) return 'marketOutcomeRouting must be an object or omitted';
+        for (const key of Object.keys(routing)) {
+            if (!['onWin', 'onLoss'].includes(key)) return `marketOutcomeRouting has unexpected key "${key}"`;
+        }
+        if (!symbols.includes(routing.onWin) || !symbols.includes(routing.onLoss)) return 'marketOutcomeRouting onWin and onLoss must be supported market symbols';
+        if (routing.onWin === routing.onLoss) return 'marketOutcomeRouting onWin and onLoss must be different markets';
+        if (s.marketRotation !== undefined) return 'marketOutcomeRouting cannot be combined with marketRotation';
+        if (s.rules !== undefined || s.hedge !== undefined || s.basket !== undefined) return 'marketOutcomeRouting supports a single-contract strategy only';
+        if (s.virtualHook !== null) return 'marketOutcomeRouting requires virtualHook to be null because it routes on real settled outcomes';
+        if (s.entryFilter !== 'INSTANT' || s.entryDigit !== 0) return 'marketOutcomeRouting requires entryFilter INSTANT and entryDigit 0';
+    }
+
+    if (s.maxTrades !== undefined) {
+        if (!integer(s.maxTrades, 1, 1000)) return 'maxTrades must be an integer from 1 to 1000';
+        if (s.rules !== undefined || s.hedge !== undefined || s.basket !== undefined) return 'maxTrades currently counts single contracts and cannot be combined with rules, hedge or basket';
     }
 
     const legCategory = ct => (ct === 'CALL' || ct === 'PUT' ? 'callput' : 'digit');

@@ -18,6 +18,24 @@ describe('AI compiled Blockly XML', () => {
         expect(doc.querySelector('#ap_again')).not.toBeNull();
         expect(doc.querySelector('block[type="virtual_hook_config"]')).toBeNull();
     });
+    it('compiles outcome-based market routing and a purchased-contract limit', () => {
+        const spec = {
+            name: 'Under Seven Outcome Route', symbol: '1HZ25V', contractType: 'DIGITUNDER', barrier: 7, recoveryBarrier: 7,
+            durationTicks: 1, baseStake: 1, martingaleMultiplier: 1, takeProfit: 100000, stopLoss: 5,
+            entryFilter: 'INSTANT', entryDigit: 0, virtualHook: null,
+            marketOutcomeRouting: { onWin: '1HZ100V', onLoss: '1HZ25V' }, maxTrades: 5,
+        };
+        if (!validateSpec(spec)) throw new Error('Test spec failed validation');
+        const doc = new DOMParser().parseFromString(compileAIBotToXml(spec), 'application/xml');
+        expect(doc.querySelector('parsererror')).toBeNull();
+        expect(doc.querySelector('#td_market field[name="SYMBOL_LIST"]')?.textContent).toBe('1HZ25V');
+        expect(doc.querySelector('#init_mor')?.getAttribute('type')).toBe('ai_market_outcome_routing');
+        expect(doc.querySelector('#init_mor field[name="ON_WIN"]')?.textContent).toBe('1HZ100V');
+        expect(doc.querySelector('#init_mor field[name="ON_LOSS"]')?.textContent).toBe('1HZ25V');
+        expect(doc.querySelector('#init_mt')?.getAttribute('type')).toBe('ai_max_trades');
+        expect(doc.querySelector('#init_mt field[name="MAX_TRADES"]')?.textContent).toBe('5');
+    });
+
     it('compiles the confirmed Over 2 virtual-hook rule and real stake recovery into Blockly XML', () => {
         const spec = { name: 'Over 2 Virtual', symbol: '1HZ10V', contractType: 'DIGITOVER', barrier: 2, recoveryBarrier: 2, durationTicks: 1, baseStake: 2, martingaleMultiplier: 2.1, takeProfit: 15, stopLoss: 30, entryFilter: 'INSTANT', entryDigit: 0, virtualHook: { virtualLosses: 2, virtualWins: 1 } };
         if (!validateSpec(spec)) throw new Error('Test spec failed validation');

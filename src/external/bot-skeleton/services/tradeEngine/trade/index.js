@@ -145,7 +145,8 @@ export default class TradeEngine extends Balance(Basket(Purchase(Sell(OpenContra
 
         const validated_trade_options = this.validateTradeOptions(tradeOptions);
 
-        this.tradeOptions = { ...validated_trade_options, symbol: this.options.symbol };
+        const activeSymbol = this.market_outcome_routing?.currentSymbol || this.options.symbol;
+        this.tradeOptions = { ...validated_trade_options, symbol: activeSymbol };
         this._cycleStartTickSequence = this._observedTickSequence || 0;
         this.store.dispatch(start());
         this.checkLimits(validated_trade_options);

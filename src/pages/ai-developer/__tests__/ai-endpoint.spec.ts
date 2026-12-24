@@ -165,6 +165,24 @@ describe('AI server endpoint', () => {
         expect(systemPrompt).toContain('marketRotation');
         expect(systemPrompt).toContain('Rotation requires INSTANT entry');
     });
+    it('instructs the model to build real-result market routing and exact purchase limits', async () => {
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Which duration?', spec: null }) } }] }) });
+        const request = req();
+        request.body.messages[0].content = 'Start on Volatility 25 (1s), Under 7; after a win use Volatility 100 (1s), after a loss return to Volatility 25, stop after five trades.';
+        const r = res(); await handler(request, r);
+        const systemPrompt = JSON.parse((fetch as jest.Mock).mock.calls[1][1].body).messages[0].content;
+        expect(systemPrompt).toContain('OUTCOME-BASED MARKET ROUTING');
+        expect(systemPrompt).toContain('marketOutcomeRouting');
+        expect(systemPrompt).toContain('next trade uses onWin');
+        expect(systemPrompt).toContain('MAX TRADE COUNT');
+        expect(systemPrompt).toContain('include maxTrades:N');
+        expect(systemPrompt).toContain('Never say either feature is unsupported');
+        expect(systemPrompt).toContain('set entryFilter to INSTANT');
+        expect(systemPrompt).toContain('do not ask solely for a name');
+        expect(systemPrompt).toContain('ask only for missing required details');
+    });
+
     it('documents the paired hedge, its spread warning and the confirmation gate', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
             .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'This pair normally loses the spread — confirm?', spec: null }) } }] }) });

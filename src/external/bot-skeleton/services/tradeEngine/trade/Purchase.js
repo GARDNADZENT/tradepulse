@@ -276,6 +276,46 @@ export default Engine =>
             });
         }
 
+        setMarketOutcomeRouting(settings) {
+            const supported = new Set(['1HZ10V', '1HZ25V', '1HZ50V', '1HZ75V', '1HZ100V', 'R_10', 'R_25', 'R_50', 'R_75', 'R_100', 'JD10', 'JD50', 'JD100']);
+            const onWin = String(settings?.onWin || '').toUpperCase();
+            const onLoss = String(settings?.onLoss || '').toUpperCase();
+            if (!settings?.enabled || !supported.has(onWin) || !supported.has(onLoss) || onWin === onLoss) {
+                this.market_outcome_routing = null;
+                return;
+            }
+            this.market_outcome_routing = { onWin, onLoss };
+            this.market_rotation = null;
+        }
+
+        setMaximumTrades(count) {
+            const value = Math.round(Number(count));
+            this.ai_max_trades = Number.isInteger(value) && value >= 1 && value <= 1000 ? value : null;
+        }
+
+        applyMarketOutcome(contract) {
+            const routing = this.market_outcome_routing;
+            const reportedProfit = Number(contract?.profit);
+            const profit = Number.isFinite(reportedProfit)
+                ? reportedProfit
+                : Number(contract?.sell_price) - Number(contract?.buy_price);
+            if (!routing || !Number.isFinite(profit)) return;
+            const nextSymbol = profit > 0 ? routing.onWin : routing.onLoss;
+            if (!nextSymbol) return;
+            routing.currentSymbol = nextSymbol;
+            if (this.tradeOptions?.symbol === nextSymbol) return;
+            this.tradeOptions = { ...this.tradeOptions, symbol: nextSymbol };
+            // Move the bot's tick monitor as well as its contract symbol so the
+            // next entry decision is driven by the selected market's live ticks.
+            if (typeof this.watchTicks === 'function') {
+                Promise.resolve(this.watchTicks(nextSymbol)).catch(() => {});
+            }
+            globalObserver.emit('ui.log.success', {
+                log_type: 'market_outcome_routing',
+                extra: { outcome: profit > 0 ? 'win' : 'loss', next_market: nextSymbol },
+            });
+        }
+
         // Called once per purchase cycle, before the trade options are read, so the
         // first cycle uses the declared market and later cycles follow the list.
         applyMarketRotation() {
@@ -682,6 +722,7 @@ export default Engine =>
         }
 
         onRealContractSettled(contract) {
+            this.applyMarketOutcome(contract);
             if (!this.vh_state?.enabled || this.vh_state?.is_virtual) return;
 
             const win = contract?.profit > 0;
@@ -734,6 +775,7 @@ export default Engine =>
         }
 
         applyAlternateMarketsToCurrentTradeOptions() {
+            if (this.market_outcome_routing) return this.tradeOptions;
             try {
                 const force_symbol = window?.DBot?.__force_symbol;
                 if (force_symbol && force_symbol !== 'disable' && this.tradeOptions?.symbol !== force_symbol) {
