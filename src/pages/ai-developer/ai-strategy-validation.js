@@ -249,8 +249,11 @@ const BASKET_INTENT = new RegExp(
         '\\b\\d+\\s*[- ]?\\s*legs?\\b',
         // "basket"
         '\\bbasket\\b',
-        // "5 digits", "five digits"
-        '\\b(?:\\d+|two|three|four|five)\\s+(?:selected\\s+)?digits?\\b',
+        // A count alone is not a basket: "120 digits" commonly describes a lookback/filter window.
+        // Require selection/trading language or an explicit at-once/together request.
+        '\\b(?:\\d+|two|three|four|five)\\s+selected\\s+digits?\\b',
+        '\\b(?:trade|select|choose|play|match|want|need)\\s+(?:\\d+|two|three|four|five)\\s+(?:selected\\s+)?digits?\\b',
+        '\\b(?:\\d+|two|three|four|five)\\s+(?:selected\\s+)?digits?\\s+(?:at\\s+once|together|simultaneously)\\b',
         // "digits 1,2,3,4,5" / "digits: 1 2 3 4 5" / "match 1,2,3"
         '\\b(?:digits?|matches?|matching)\\s*(?:on|for|of|:|=)?\\s*(?:\\d\\s*[,/+&-]\\s*){1,}',
         // "match 1 2 3 4 5" (space separated, at least three numbers)
