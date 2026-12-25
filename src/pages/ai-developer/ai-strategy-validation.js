@@ -85,7 +85,7 @@ function specProblem(s) {
     if (!s || typeof s !== 'object' || Array.isArray(s)) return 'spec must be an object or null';
     for (const k of keys) if (!(k in s)) return `spec is missing required key "${k}"`;
     if (!Object.prototype.hasOwnProperty.call(s, 'virtualHook')) return 'spec is missing required key "virtualHook"';
-    for (const k of Object.keys(s)) if (!keys.includes(k) && !optionalKeys.includes(k) && k !== 'virtualHook' && k !== 'rules' && k !== 'hedge' && k !== 'marketRotation' && k !== 'marketOutcomeRouting' && k !== 'maxTrades' && k !== 'basket') return `spec has unexpected key "${k}"`;
+    for (const k of Object.keys(s)) if (!keys.includes(k) && !optionalKeys.includes(k) && k !== 'virtualHook' && k !== 'rules' && k !== 'entryConditions' && k !== 'hedge' && k !== 'marketRotation' && k !== 'marketOutcomeRouting' && k !== 'maxTrades' && k !== 'basket') return `spec has unexpected key "${k}"`;
     if (s.martingaleAfterLosses !== undefined && !integer(s.martingaleAfterLosses, 1, 10)) return 'martingaleAfterLosses must be an integer from 1 to 10';
     if (!safeName(s.name)) return 'name must be 1-60 characters using only letters, digits, spaces, underscore or hyphen (no parentheses, punctuation or currency symbols)';
     if (!symbols.includes(s.symbol)) return `symbol must be one of: ${symbols.join(', ')}`;
@@ -98,6 +98,17 @@ function specProblem(s) {
     if (!number(s.stopLoss, 1, 100000)) return 'stopLoss must be a number from 1 to 100000';
     if (!['INSTANT', 'EXACT_DIGIT'].includes(s.entryFilter)) return 'entryFilter must be INSTANT or EXACT_DIGIT';
     if (!integer(s.entryDigit, 0, 9)) return 'entryDigit must be an integer from 0 to 9 (use the number 0 for INSTANT, never null)';
+    if (s.entryConditions !== undefined) {
+        if (!Array.isArray(s.entryConditions)) return 'entryConditions must be an array of 1-5 conditions';
+        if (s.entryConditions.length < 1 || s.entryConditions.length > 5) return 'entryConditions must contain between 1 and 5 conditions';
+        for (const [index, condition] of s.entryConditions.entries()) {
+            const issue = conditionProblem(condition);
+            if (issue) return `entry condition ${index + 1}: ${issue}`;
+        }
+        if (s.entryFilter !== 'INSTANT' || s.entryDigit !== 0) return 'entryConditions require entryFilter INSTANT and entryDigit 0';
+        if (s.rules !== undefined || s.hedge !== undefined || s.basket !== undefined || s.marketRotation !== undefined || s.marketOutcomeRouting !== undefined)
+            return 'entryConditions can only be combined with a single-contract strategy';
+    }
 
     if (s.marketRotation !== undefined) {
         const rotation = s.marketRotation;

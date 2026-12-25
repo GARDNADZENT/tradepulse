@@ -252,6 +252,32 @@ describe('AI compiled Blockly XML', () => {
         expect(doc.querySelector('block[type="purchase_hedge"]')).toBeNull();
     });
 
+    it('compiles conjunctive 120-digit Over 2 and Over 4 entry gates with a single-contract recovery barrier', () => {
+        const spec = {
+            name: 'Over Share Recovery', symbol: '1HZ100V', contractType: 'DIGITOVER' as const, barrier: 2, recoveryBarrier: 4,
+            durationTicks: 1, baseStake: 1, martingaleMultiplier: 2, takeProfit: 5, stopLoss: 25,
+            entryFilter: 'INSTANT' as const, entryDigit: 0, virtualHook: null,
+            entryConditions: [
+                { type: 'OVER_UNDER_SHARE' as const, direction: 'OVER' as const, barrier: 2, window: 120, minPercent: 80 },
+                { type: 'OVER_UNDER_SHARE' as const, direction: 'OVER' as const, barrier: 4, window: 120, minPercent: 80 },
+            ],
+        };
+        expect(validateSpec(spec)).toBe(true);
+        const doc = new DOMParser().parseFromString(compileAIBotToXml(spec), 'application/xml');
+        expect(doc.querySelector('parsererror')).toBeNull();
+        expect(doc.querySelector('#bp_gate')).not.toBeNull();
+        expect(doc.querySelector('#cond_entry_op1 > field[name="OP"]')?.textContent).toBe('AND');
+        for (const id of ['cond_entry_0', 'cond_entry_1']) {
+            expect(doc.querySelector(`#${id} field[name="WINDOW"]`)?.textContent).toBe('120');
+            expect(doc.querySelector(`#${id} field[name="THRESHOLD"]`)?.textContent).toBe('80');
+            expect(doc.querySelector(`#${id} field[name="DIR"]`)?.textContent).toBe('OVER');
+        }
+        expect(doc.querySelector('#cond_entry_0 field[name="BARRIER"]')?.textContent).toBe('2');
+        expect(doc.querySelector('#cond_entry_1 field[name="BARRIER"]')?.textContent).toBe('4');
+        expect(doc.querySelector('#n_pb > field')?.textContent).toBe('2');
+        expect(doc.querySelector('#n_pa > field')?.textContent).toBe('4');
+    });
+
     it('rejects basket specs that would over-reach or mix entry models', () => {
         const base = {
             name: 'Bad Basket', symbol: 'R_10', contractType: 'DIGITMATCH', barrier: 0, recoveryBarrier: 0,

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { compileAIBotToXml, loadXmlIntoBotBuilder } from '@/utils/ai-bot-xml-builder';
-import { describeEntryRule } from './ai-rule-description';
+import { describeEntryCondition, describeEntryRule } from './ai-rule-description';
 import { AIStrategy, sensitive, specProblem, validateAnswer, validateSpec } from './ai-strategy-validation';
 
 type Message = { role: 'user' | 'assistant'; content: string; display?: string };
@@ -228,7 +228,7 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
                                 {spec.marketOutcomeRouting && <div><dt>Next market</dt><dd>Win → {spec.marketOutcomeRouting.onWin}; loss → {spec.marketOutcomeRouting.onLoss}</dd></div>}
                                 {spec.maxTrades && <div><dt>Trade limit</dt><dd>{spec.maxTrades} contracts</dd></div>}
                                 <div><dt>Contract</dt><dd>{spec.contractType}{prediction ? ` ${spec.barrier}` : ''} · {spec.durationTicks} tick(s)</dd></div>
-                                <div><dt>Entry</dt><dd>{spec.entryFilter === 'INSTANT' ? 'Every cycle' : `Latest digit ${spec.entryDigit}`}</dd></div>
+                                <div><dt>Entry</dt><dd>{spec.entryConditions?.length ? `Every cycle when ${spec.entryConditions.map(describeEntryCondition).join(' and ')}` : spec.entryFilter === 'INSTANT' ? 'Every cycle' : `Latest digit ${spec.entryDigit}`}</dd></div>
                                 <div><dt>Stake / multiplier</dt><dd>{spec.baseStake} / ×{spec.martingaleMultiplier}{spec.martingaleAfterLosses && spec.martingaleAfterLosses > 1 ? ` after ${spec.martingaleAfterLosses} consecutive losses` : ''}</dd></div>
                                 {hedge && <div><dt>Hedge</dt><dd>{hedgeLegLabel(spec.contractType, spec.barrier)} + {hedgeLegLabel(hedge.secondContractType, hedge.secondBarrier)}</dd></div>}
                                 {basket && basket.length > 0 && <div><dt>Basket</dt><dd>{`${basketLabel} — ${perLegStake} per leg (${basketTotal} total per cycle)`}</dd></div>}
