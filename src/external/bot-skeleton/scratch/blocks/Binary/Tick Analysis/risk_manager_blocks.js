@@ -231,7 +231,75 @@ getGenerator().forBlock.al_parity_majority = block => {
     return [code, getGenerator().ORDER_ATOMIC];
 };
 
-// 4. Analysis Logics: Over / Under Dominance Check
+// 4. Experimental low-digit frequency gate used by the Over 2 Recovery Over 4 free bot.
+// It requires a complete window and deliberately labels the threshold as descriptive, not predictive.
+window.Blockly.Blocks.al_low_digit_frequency_gate = {
+    init() {
+        this.jsonInit(this.definition());
+    },
+    definition() {
+        return {
+            message0: localize('Digits 0–2 in last %1 ticks < %2 %'),
+            args0: [
+                {
+                    type: 'field_number',
+                    name: 'WINDOW',
+                    value: 300,
+                    min: 100,
+                    max: 1000,
+                    precision: 1,
+                },
+                {
+                    type: 'field_number',
+                    name: 'MAX_PERCENT',
+                    value: 23,
+                    min: 1,
+                    max: 50,
+                    precision: 0.1,
+                },
+            ],
+            output: 'Boolean',
+            outputShape: window.Blockly.OUTPUT_SHAPE_HEXAGONAL,
+            colour: window.Blockly.Colours.Base.colour,
+            colourSecondary: window.Blockly.Colours.Base.colourSecondary,
+            colourTertiary: window.Blockly.Colours.Base.colourTertiary,
+            tooltip: localize('Experimental historical-frequency gate. Needs the full window; past frequency does not predict the next tick.'),
+            category: window.Blockly.Categories.Tick_Analysis,
+        };
+    },
+    meta() {
+        return {
+            display_name: localize('Low-Digit Frequency Gate'),
+            description: localize('Checks whether digits 0–2 were below a threshold in a complete recent window. This is descriptive and is not a prediction of the next digit.'),
+        };
+    },
+    customContextMenu(menu) {
+        modifyContextMenu(menu);
+    },
+};
+
+getGenerator().forBlock.al_low_digit_frequency_gate = block => {
+    const win = Math.max(100, Math.min(1000, Number(block.getFieldValue('WINDOW')) || 300));
+    const threshold = Math.max(1, Math.min(50, Number(block.getFieldValue('MAX_PERCENT')) || 23));
+    const code =
+        '(function(){var l=Bot.getLastDigitList();if(!l||l.length<' +
+        win +
+        '){return false;}var s=l.slice(-' +
+        win +
+        ');var c=0;for(var i=0;i<s.length;i++){var d=Number(s[i]);if(d>=0&&d<=2)c++;}var pct=(c/s.length)*100;var ok=pct<' +
+        threshold +
+        ';if(Bot.logBotCondition){Bot.logBotCondition(' +
+        JSON.stringify('Digits 0–2 < ' + threshold + '% (' + win + ' ticks)') +
+        ',s,ok,' +
+        JSON.stringify('Observed low-digit frequency: ') +
+        '+pct.toFixed(1)+' +
+        JSON.stringify('%; this filter is not predictive.') +
+        ');}return ok;})()';
+
+    return [code, getGenerator().ORDER_ATOMIC];
+};
+
+// 5. Analysis Logics: Over / Under Dominance Check
 window.Blockly.Blocks.al_over_under_majority = {
     init() {
         this.jsonInit(this.definition());

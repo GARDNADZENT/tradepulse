@@ -15,7 +15,6 @@
     <variable id="SaG[tWXFC6ItYtgVH}m[">Loss Count</variable>
     <variable id="U?+6uoFPWWvXN5mJ[^v:">Max Con. Losses</variable>
     <variable id=".4Qf)lgL~[jssy)aR?xY">Martingale</variable>
-    <variable id=":cX8YfMveCt0GUh)XpnL">Entry Points</variable>
   </variables>
   <block type="trade_definition" id="bxLe!bSBy?+10SCl*LA=" deletable="false" x="0" y="60">
     <statement name="TRADE_OPTIONS">
@@ -59,7 +58,7 @@
       <block type="text_print" id="Rx9QN[~_bV;glh]=-.,V" collapsed="true">
         <value name="TEXT">
           <shadow type="text" id="t]0gsrNud5e}4XGvcvq.">
-            <field name="TEXT">OVER 2 RECOVERY OVER 4 ➡️Bot Logic:- If the last 3 digits are less than 3, bot executes over 2 trade. In case of a loss, bot recovers by trading over 4 digit:-  Join Telegram For More Premium Bots:- T.me/tradegenicguru</field>
+            <field name="TEXT">Over 2 Recovery Over 4. Experimental entry filter: digits 0–2 below 23% in a complete 300-tick sample. After a loss, recovery switches to Over 4. Historical frequency does not predict the next digit.</field>
           </shadow>
         </value>
         <next>
@@ -119,14 +118,6 @@
                                       </block>
                                     </value>
                                     <next>
-                                      <block type="variables_set" id="pYz~#IK=~]bt#?-C?K9P">
-                                        <field name="VAR" id=":cX8YfMveCt0GUh)XpnL">Entry Points</field>
-                                        <value name="VALUE">
-                                          <block type="math_number" id=".Pb;x]_(]!QOjmJ-|Z*h">
-                                            <field name="NUM">3</field>
-                                          </block>
-                                        </value>
-                                        <next>
                                           <block type="variables_set" id="m:)xy`.nQ9lBh#6p3YwQ">
                                             <field name="VAR" id="~C1G.EHm(Xe(%BbHntVU">loss</field>
                                             <value name="VALUE">
@@ -144,7 +135,7 @@
                                                     <field name="NOTIFICATION_SOUND">silent</field>
                                                     <value name="MESSAGE">
                                                       <shadow type="text" id="e79);d)YrBGBn(R~=sCK">
-                                                        <field name="TEXT">OVER 2 RECOVERY OVER 4 ➡️Bot Logic:- If the last 3 digits are less than 3, bot executes over 2 trade. In case of a loss, bot recovers by trading over 4 digit:-  Join Telegram For More Premium Bots:- T.me/tradegenicguru</field>
+                                                        <field name="TEXT">Over 2 Recovery Over 4. Experimental entry filter: digits 0–2 below 23% in a complete 300-tick sample. After a loss, recovery switches to Over 4. Historical frequency does not predict the next digit.</field>
                                                       </shadow>
                                                     </value>
                                                   </block>
@@ -152,8 +143,6 @@
                                               </block>
                                             </next>
                                           </block>
-                                        </next>
-                                      </block>
                                     </next>
                                   </block>
                                 </next>
@@ -410,101 +399,13 @@
   </block>
   <block type="before_purchase" id="/GmSqFDJXB$3}H`9NFFw" collapsed="true" deletable="false" x="0" y="1340">
     <statement name="BEFOREPURCHASE_STACK">
-      <block type="text_join" id="psYBvXmne;gtt6OaJyNk">
-        <field name="VARIABLE" id="WEGiVURDs[glGS3p#2(X">text</field>
-        <statement name="STACK">
-          <block type="text_statement" id="sG@BAM_n(bvSz?%(,S_y">
-            <value name="TEXT">
-              <shadow type="text" id="5D-`BaKx,0PywJ|2*tB_">
-                <field name="TEXT">If the last 3 digits &gt;&gt;&gt;</field>
-              </shadow>
-            </value>
-            <next>
-              <block type="text_statement" id="u.prEm$R[P8!J%12S3s-">
-                <value name="TEXT">
-                  <shadow type="text" id="JSssn`yU17Hv3GXRg+-_">
-                    <field name="TEXT"></field>
-                  </shadow>
-                  <block type="variables_get" id="Prk[-/]ewnYWGV?ULy;]">
-                    <field name="VAR" id="{Er^ya9hR=IN?h2!`1?0">ld1</field>
-                  </block>
-                </value>
-                <next>
-                  <block type="text_statement" id="oAm#luDCY|xf+zGI.8Bq">
-                    <value name="TEXT">
-                      <shadow type="text" id="yTMr9Cdd8_XQ|^A_|x]N">
-                        <field name="TEXT"> | </field>
-                      </shadow>
-                    </value>
-                    <next>
-                      <block type="text_statement" id="dc*n#*H41FEpfuDYqv,!">
-                        <value name="TEXT">
-                          <shadow type="text" id="0nx[MFY?U|nS4gjUK8ff">
-                            <field name="TEXT"></field>
-                          </shadow>
-                          <block type="variables_get" id="~M?%RxNLqYi}h`[D.HL8">
-                            <field name="VAR" id="k^H]r.U,*`pZ?8e(zp|T">ld2</field>
-                          </block>
-                        </value>
-                        <next>
-                          <block type="text_statement" id="z[YcS%LK%Ifo7^IGl^{l">
-                            <value name="TEXT">
-                              <shadow type="text" id="DSp[qZ2N_S[[vSHC![w~">
-                                <field name="TEXT"> | </field>
-                              </shadow>
-                            </value>
-                            <next>
-                              <block type="text_statement" id="@3]8cko(;-F$Q,Z.-xW[">
-                                <value name="TEXT">
-                                  <shadow type="text" id="4v$^P!BD_E+TRj_ALY5q">
-                                    <field name="TEXT"></field>
-                                  </shadow>
-                                  <block type="variables_get" id="*zg9rtX|X7*]lreJ{@~|">
-                                    <field name="VAR" id="nn;wxJim{rWV0#4q|/:a">ld3</field>
-                                  </block>
-                                </value>
-                                <next>
-                                  <block type="text_statement" id="/BOP41SgCiZZ5o2}cJ:)">
-                                    <value name="TEXT">
-                                      <shadow type="text" id="Z=OKs9YHt.Q){X}1*m+e">
-                                        <field name="TEXT">  are less than </field>
-                                      </shadow>
-                                    </value>
-                                    <next>
-                                      <block type="text_statement" id="XGHNO=|_eKLTy3n[1KQy">
-                                        <value name="TEXT">
-                                          <shadow type="text" id=")QXe7Ha]H7/wXLCj=YjP">
-                                            <field name="TEXT"></field>
-                                          </shadow>
-                                          <block type="variables_get" id="9Zo@g0:xQWd)z$2GUqoe">
-                                            <field name="VAR" id=":cX8YfMveCt0GUh)XpnL">Entry Points</field>
-                                          </block>
-                                        </value>
-                                        <next>
-                                          <block type="text_statement" id="OUn[zpK2=UXmue.J|LmA">
-                                            <value name="TEXT">
-                                              <shadow type="text" id="dq9YWugU68crb4v]]8ay">
-                                                <field name="TEXT">Bot executes trade</field>
-                                              </shadow>
-                                            </value>
-                                          </block>
-                                        </next>
-                                      </block>
-                                    </next>
-                                  </block>
-                                </next>
-                              </block>
-                            </next>
-                          </block>
-                        </next>
-                      </block>
-                    </next>
-                  </block>
-                </next>
-              </block>
-            </next>
-          </block>
-        </statement>
+      <block type="variables_set" id="psYBvXmne;gtt6OaJyNk">
+        <field name="VAR" id="WEGiVURDs[glGS3p#2(X">text</field>
+        <value name="VALUE">
+          <shadow type="text" id="psYBvXmne;gtt6OaJyNk-message">
+            <field name="TEXT">Experimental entry filter: digits 0–2 below 23% in a complete 300-tick window. This historical filter does not predict the next tick; check the demo and risk limits before any live use.</field>
+          </shadow>
+        </value>
         <next>
           <block type="notify" id="hJ/Te8dcN1,d7YA8Qp95">
             <field name="NOTIFICATION_TYPE">success</field>
@@ -520,58 +421,9 @@
             <next>
               <block type="controls_if" id=".wb9E!Sv-@{h}SdKG)/:">
                 <value name="IF0">
-                  <block type="logic_operation" id="z+Q];@:{2h=9],Ib:`#(">
-                    <field name="OP">AND</field>
-                    <value name="A">
-                      <block type="logic_operation" id="*@xj3I#E:MlHCWO}*~*G">
-                        <field name="OP">AND</field>
-                        <value name="A">
-                          <block type="logic_compare" id="18K{Ea3_RB7:gx|cgV~c">
-                            <field name="OP">LT</field>
-                            <value name="A">
-                              <block type="variables_get" id="X;$:gIA?~*e/67EsLl~M">
-                                <field name="VAR" id="{Er^ya9hR=IN?h2!`1?0">ld1</field>
-                              </block>
-                            </value>
-                            <value name="B">
-                              <block type="variables_get" id="8QtkP_Nd+T?D_KC3|Fup">
-                                <field name="VAR" id=":cX8YfMveCt0GUh)XpnL">Entry Points</field>
-                              </block>
-                            </value>
-                          </block>
-                        </value>
-                        <value name="B">
-                          <block type="logic_compare" id="AqXfp(w)?dr9:8C!/6})">
-                            <field name="OP">LT</field>
-                            <value name="A">
-                              <block type="variables_get" id="py_07F[_P`+_X-s=bliV">
-                                <field name="VAR" id="k^H]r.U,*`pZ?8e(zp|T">ld2</field>
-                              </block>
-                            </value>
-                            <value name="B">
-                              <block type="variables_get" id="-kV(Vh0/;ykkKoJFmBD2">
-                                <field name="VAR" id=":cX8YfMveCt0GUh)XpnL">Entry Points</field>
-                              </block>
-                            </value>
-                          </block>
-                        </value>
-                      </block>
-                    </value>
-                    <value name="B">
-                      <block type="logic_compare" id="W4{Nc(5VP%t9EZyWn-v3">
-                        <field name="OP">LT</field>
-                        <value name="A">
-                          <block type="variables_get" id="Bf3@Y@K_l$GqZB1Jk6uU">
-                            <field name="VAR" id="nn;wxJim{rWV0#4q|/:a">ld3</field>
-                          </block>
-                        </value>
-                        <value name="B">
-                          <block type="variables_get" id="9Y1TtC9LYPWjY1F%dTbs">
-                            <field name="VAR" id=":cX8YfMveCt0GUh)XpnL">Entry Points</field>
-                          </block>
-                        </value>
-                      </block>
-                    </value>
+                  <block type="al_low_digit_frequency_gate" id="over2-recovery4-frequency-gate">
+                    <field name="WINDOW">300</field>
+                    <field name="MAX_PERCENT">23</field>
                   </block>
                 </value>
                 <statement name="DO0">
@@ -592,101 +444,13 @@
     <field name="NAME">Expert settings</field>
     <comment pinned="false" h="80" w="160">Describe this function...</comment>
     <statement name="STACK">
-      <block type="text_join" id="Z`|zk_RA!wLG$sFKhTBY">
-        <field name="VARIABLE" id="WEGiVURDs[glGS3p#2(X">text</field>
-        <statement name="STACK">
-          <block type="text_statement" id="41M_I!3TQu1tsVm1DbPY">
-            <value name="TEXT">
-              <shadow type="text" id="AX$,D~w$,?#W]FiKX.U5">
-                <field name="TEXT">If the last 3 digits &gt;&gt;&gt;</field>
-              </shadow>
-            </value>
-            <next>
-              <block type="text_statement" id="|/~oJ|eJC@Wy|NSv$k-v">
-                <value name="TEXT">
-                  <shadow type="text" id="JSssn`yU17Hv3GXRg+-_">
-                    <field name="TEXT"></field>
-                  </shadow>
-                  <block type="variables_get" id="O)-fn!ly0[wWFkgM@CKa">
-                    <field name="VAR" id="{Er^ya9hR=IN?h2!`1?0">ld1</field>
-                  </block>
-                </value>
-                <next>
-                  <block type="text_statement" id="kPbuGzGqK)~}DnAW-G|:">
-                    <value name="TEXT">
-                      <shadow type="text" id="BU;7|[B*6JBU:ak#xa;-">
-                        <field name="TEXT"> | </field>
-                      </shadow>
-                    </value>
-                    <next>
-                      <block type="text_statement" id="f`aEB#SF}!l[8T0xT_A(">
-                        <value name="TEXT">
-                          <shadow type="text" id="0nx[MFY?U|nS4gjUK8ff">
-                            <field name="TEXT"></field>
-                          </shadow>
-                          <block type="variables_get" id="ci4e|wj2)c^ACNo%p@)G">
-                            <field name="VAR" id="k^H]r.U,*`pZ?8e(zp|T">ld2</field>
-                          </block>
-                        </value>
-                        <next>
-                          <block type="text_statement" id="O?sszJx4:Tm`V;2Q|Hp#">
-                            <value name="TEXT">
-                              <shadow type="text" id="l-$q}*G/@E-d$B2lOC1Q">
-                                <field name="TEXT"> | </field>
-                              </shadow>
-                            </value>
-                            <next>
-                              <block type="text_statement" id="W_,ByonOa+IEE2N@N4vJ">
-                                <value name="TEXT">
-                                  <shadow type="text" id="4v$^P!BD_E+TRj_ALY5q">
-                                    <field name="TEXT"></field>
-                                  </shadow>
-                                  <block type="variables_get" id="r5#[4xs__A7$D|Bd2gkx">
-                                    <field name="VAR" id="nn;wxJim{rWV0#4q|/:a">ld3</field>
-                                  </block>
-                                </value>
-                                <next>
-                                  <block type="text_statement" id="d`{JcB4s,^I7Ga$$kSb3">
-                                    <value name="TEXT">
-                                      <shadow type="text" id="MQ-pQr1z(G!~)fa[)[6}">
-                                        <field name="TEXT">  are less than </field>
-                                      </shadow>
-                                    </value>
-                                    <next>
-                                      <block type="text_statement" id="XP%oA%z[7n/b]_S5[5f#">
-                                        <value name="TEXT">
-                                          <shadow type="text" id=")QXe7Ha]H7/wXLCj=YjP">
-                                            <field name="TEXT"></field>
-                                          </shadow>
-                                          <block type="variables_get" id="FyLtfxtSM4}_sU7W?jat">
-                                            <field name="VAR" id=":cX8YfMveCt0GUh)XpnL">Entry Points</field>
-                                          </block>
-                                        </value>
-                                        <next>
-                                          <block type="text_statement" id="Gq!B+wk7+]mO}Et#)_#b">
-                                            <value name="TEXT">
-                                              <shadow type="text" id="TR)5LY?WVWo|z=I3.)U1">
-                                                <field name="TEXT"> it will execute trades</field>
-                                              </shadow>
-                                            </value>
-                                          </block>
-                                        </next>
-                                      </block>
-                                    </next>
-                                  </block>
-                                </next>
-                              </block>
-                            </next>
-                          </block>
-                        </next>
-                      </block>
-                    </next>
-                  </block>
-                </next>
-              </block>
-            </next>
-          </block>
-        </statement>
+      <block type="variables_set" id="Z`|zk_RA!wLG$sFKhTBY">
+        <field name="VAR" id="WEGiVURDs[glGS3p#2(X">text</field>
+        <value name="VALUE">
+          <shadow type="text" id="Z`|zk_RA!wLG$sFKhTBY-message">
+            <field name="TEXT">Over 2 entry only when digits 0–2 are below 23% over 300 ticks; after a loss, recovery contract is Over 4. Frequency is historical, not predictive.</field>
+          </shadow>
+        </value>
         <next>
           <block type="variables_set" id="Z}o;ljNrtY%#t`z]7[_P">
             <field name="VAR" id="]z_QF65~R=%+7)$4OJR*">Prediction</field>
