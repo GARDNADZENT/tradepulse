@@ -42,16 +42,65 @@ jest.mock('@/utils/freebots-cache', () => ({
     prefetchAllXmlInBackground: jest.fn(),
 }));
 
-describe('Free Bots — Over 5 Under 4 Simultaneous Hedging Bot', () => {
+describe('Free Bots — featured Over 2 Recovery Over 4 and Over 5 Under 4 bots', () => {
     beforeEach(() => {
         mockApiSend.mockReset();
         messageListeners.length = 0;
     });
 
-    it('lists Over 5 Under 4 in Free Bots without altering existing catalog or layout', () => {
+    it('pins Over 2 Recovery Over 4 as the first Free Bots card', () => {
         render(<FreeBots />);
+        const titles = screen.getAllByRole('heading', { level: 3 });
+        expect(titles[0]).toHaveTextContent('Over 2 Recovery Over 4');
         expect(screen.getByText('Over 5 Under 4')).toBeInTheDocument();
         expect(screen.getByText('Best of 3')).toBeInTheDocument();
+    });
+
+    it('configures the featured bot with a full 300-tick low-digit frequency gate and Over 4 recovery', () => {
+        const xmlPath = path.resolve(process.cwd(), 'public/xml/OVER 2 RECOVERY OVER 4.xml');
+        const xml = fs.readFileSync(xmlPath, 'utf8');
+        const parsed = new DOMParser().parseFromString(xml, 'text/xml');
+        expect(parsed.querySelector('parsererror')).toBeNull();
+
+        const gate = parsed.querySelector('block[type="al_low_digit_frequency_gate"]');
+        expect(gate).not.toBeNull();
+        expect(gate?.querySelector('field[name="WINDOW"]')?.textContent).toBe('300');
+        expect(gate?.querySelector('field[name="MAX_PERCENT"]')?.textContent).toBe('23');
+        expect(parsed.querySelector('block[type="mon_purchase"] > field[name="PURCHASE_LIST"]')?.textContent).toBe('DIGITOVER');
+        const recoveryPrediction = Array.from(parsed.querySelectorAll('block[type="variables_set"]')).find(
+            block => block.querySelector('field[name="VAR"]')?.textContent === 'Recovery Prediction'
+        );
+        expect(recoveryPrediction?.querySelector('value[name="VALUE"] field[name="NUM"]')?.textContent).toBe('4');
+        expect(xml).toContain('digits 0–2 below 23% in a complete 300-tick sample');
+    });
+
+    it('requires the full window and applies a strict under-23-percent cutoff', () => {
+        const oldBlockly = (window as any).Blockly;
+        const generator: any = { forBlock: {}, ORDER_ATOMIC: 0, ORDER_CONDITIONAL: 1 };
+        (window as any).Blockly = {
+            Blocks: {},
+            Colours: { Base: { colour: '#000', colourSecondary: '#111', colourTertiary: '#222' } },
+            Categories: { Tick_Analysis: 'Tick Analysis' },
+            OUTPUT_SHAPE_HEXAGONAL: 1,
+            OUTPUT_SHAPE_ROUND: 2,
+            JavaScript: { javascriptGenerator: generator },
+        };
+        try {
+            jest.isolateModules(() => {
+                require('@/external/bot-skeleton/scratch/blocks/Binary/Tick Analysis/risk_manager_blocks');
+            });
+            const [code] = generator.forBlock.al_low_digit_frequency_gate({
+                getFieldValue: (name: string) => ({ WINDOW: '300', MAX_PERCENT: '23' } as any)[name],
+            });
+            const evaluate = (digits: number[]) =>
+                new Function('Bot', `return ${code};`)({ getLastDigitList: () => digits });
+
+            expect(evaluate(Array(299).fill(4))).toBe(false);
+            expect(evaluate([...Array(68).fill(2), ...Array(232).fill(4)])).toBe(true);
+            expect(evaluate([...Array(69).fill(2), ...Array(231).fill(4)])).toBe(false);
+        } finally {
+            (window as any).Blockly = oldBlockly;
+        }
     });
 
     it('provides valid Over 5 Under 4 XML configured for simultaneous DIGITOVER 5 + DIGITUNDER 4', () => {

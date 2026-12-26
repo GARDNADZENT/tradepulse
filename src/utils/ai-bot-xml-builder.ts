@@ -83,6 +83,8 @@ export interface AIBotSpec {
     maxTrades?: number;
     /** Optional multi-rule strategy. When present, rules select the contract per cycle. */
     rules?: AIEntryRule[];
+    /** Every condition must be true before the single-contract purchase is allowed. */
+    entryConditions?: AIEntryCondition[];
     recoveryBarrier?: number;
     durationTicks?: number;
     baseStake: number;
@@ -277,7 +279,12 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
     const entryDigit = Math.max(0, Math.min(9, Math.round(Number(spec.entryDigit ?? barrier))));
 
     let conditionBlockXml = '';
-    if (entryFilter === 'STREAK') {
+    if (Array.isArray(spec.entryConditions) && spec.entryConditions.length > 0) {
+        const entryCondition: AIEntryCondition = spec.entryConditions.length === 1
+            ? spec.entryConditions[0]
+            : { type: 'ALL', of: spec.entryConditions };
+        conditionBlockXml = conditionToXml(entryCondition, 'cond_entry');
+    } else if (entryFilter === 'STREAK') {
         const streakCond =
             headerContract === 'DIGITOVER'
                 ? 'LTE'

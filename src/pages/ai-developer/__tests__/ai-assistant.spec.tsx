@@ -17,6 +17,13 @@ describe('AI strategy assistant', () => {
         expect(validateSpec(spec)).toBe(true);
         expect(validateSpec({ ...spec, martingaleAfterLosses: 2 })).toBe(true);
         expect(validateSpec({ ...spec, martingaleAfterLosses: 0 })).toBe(false);
+        const shareGated = { ...spec, entryFilter: 'INSTANT', entryDigit: 0, entryConditions: [
+            { type: 'OVER_UNDER_SHARE', direction: 'OVER', barrier: 2, window: 120, minPercent: 80 },
+            { type: 'OVER_UNDER_SHARE', direction: 'OVER', barrier: 4, window: 120, minPercent: 80 },
+        ] };
+        expect(validateSpec(shareGated)).toBe(true);
+        expect(validateSpec({ ...shareGated, entryConditions: [{ type: 'OVER_UNDER_SHARE', direction: 'OVER', barrier: 2, window: 120, minPercent: 101 }] })).toBe(false);
+        expect(validateSpec({ ...shareGated, rules: [{ name: 'No mix', when: { type: 'ALWAYS' }, contractType: 'DIGITOVER', barrier: 5 }] })).toBe(false);
         for (const patch of [{ contractType: 'HEDGE' }, { entryFilter: 'STREAK' }, { symbol: 'BAD' }, { barrier: 9 }, { baseStake: NaN }, { extra: '<xml />' }, { name: '<script>' }]) expect(validateSpec({ ...spec, ...patch })).toBe(false);
         expect(validateAnswer({ reply: 'Please clarify.', spec: null })).toBe(true);
         expect(validateAnswer({ reply: 'Ready', spec: { ...spec, takeProfit: -1 } })).toBe(false);
@@ -205,6 +212,20 @@ describe('AI strategy assistant', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Load into Bot Builder' }));
         await waitFor(() => expect(loadXmlIntoBotBuilder).toHaveBeenCalledWith(expect.objectContaining({ runNow: false, name: 'Test Bot' })));
         expect(compileAIBotToXml).toHaveBeenCalledWith(expect.objectContaining({ ...spec, virtualHookEnabled: false }));
+    });
+    it('shows every conjunctive history filter in the draft entry summary', async () => {
+        const gatedSpec = {
+            ...spec, entryFilter: 'INSTANT', entryDigit: 0,
+            entryConditions: [
+                { type: 'OVER_UNDER_SHARE', direction: 'OVER', barrier: 2, window: 120, minPercent: 80 },
+                { type: 'OVER_UNDER_SHARE', direction: 'OVER', barrier: 4, window: 120, minPercent: 80 },
+            ],
+        };
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Review the entry filter.', spec: gatedSpec }) });
+        render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
+        send('Create an Over strategy'); await screen.findByText('Review the entry filter.');
+        fireEvent.click(screen.getByText('Draft details · Test Bot'));
+        expect(screen.getByText((_, element) => element?.tagName === 'DD' && !!element.textContent?.includes('at least 80% of the last 120 digits are over 2') && !!element.textContent?.includes('at least 80% of the last 120 digits are over 4'))).toBeInTheDocument();
     });
     it('shows hook and multi-rule settings only when draft details are expanded', async () => {
         const virtualSpec = { ...spec, virtualHook: { virtualLosses: 2, virtualWins: 1 } };

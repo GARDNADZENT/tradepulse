@@ -87,6 +87,44 @@ describe('AI server endpoint', () => {
         expect(answer.reply).toContain('reviewable draft');
         expect(fetch).toHaveBeenCalledTimes(1); // quota only; no malformed model JSON can block this supported draft
     });
+    it('drafts the confirmed Over 2/Over 4 strategy only when both 80-percent lookback gates pass', async () => {
+        const request = req();
+        request.body.messages = [
+            { role: 'user', content: 'On Volatility 100 (1s), trade Over 2 immediately, after a non-win switch to Over 4 and double the stake; after a win return to Over 2 and base stake $1 USD. Use the 80 percent over 120 digit check. Virtual Hook is off.' },
+            { role: 'assistant', content: 'Here is a draft without the 80% Over 120 digits check.' },
+            { role: 'user', content: 'Entry is a must 80 percent and also over 4 is a must over 80 percent.' },
+        ];
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true });
+        const r = res(); await handler(request, r);
+        expect(r.status).toHaveBeenCalledWith(200);
+        expect(r.json.mock.calls[0][0].spec).toMatchObject({
+            symbol: '1HZ100V', contractType: 'DIGITOVER', barrier: 2, recoveryBarrier: 4,
+            durationTicks: 1, baseStake: 1, martingaleMultiplier: 2, entryFilter: 'INSTANT', entryDigit: 0, virtualHook: null,
+            entryConditions: [
+                { type: 'OVER_UNDER_SHARE', direction: 'OVER', barrier: 2, window: 120, minPercent: 80 },
+                { type: 'OVER_UNDER_SHARE', direction: 'OVER', barrier: 4, window: 120, minPercent: 80 },
+            ],
+        });
+        expect(r.json.mock.calls[0][0].reply).toContain('BOTH checks pass on the last 120 digits');
+        expect(r.json.mock.calls[0][0].reply).toContain('at least 80% are over 4');
+        expect(fetch).toHaveBeenCalledTimes(1); // quota only; the deterministic draft avoids another malformed JSON response
+    });
+    it('retains a follow-up USD stake and disabled Virtual Hook in the automatic draft', async () => {
+        const request = req();
+        request.body.messages = [
+            { role: 'user', content: 'On Volatility 100 (1s), after two consecutive odd digits trade EVEN; after two consecutive even digits trade ODD. Activate martingale after two losses.' },
+            { role: 'assistant', content: 'I created a reviewable draft with default settings.' },
+            { role: 'user', content: 'Stake 1 usd and disabled virtual' },
+        ];
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true });
+        const r = res(); await handler(request, r);
+        expect(r.status).toHaveBeenCalledWith(200);
+        const answer = r.json.mock.calls[0][0];
+        expect(answer.spec).toMatchObject({ baseStake: 1, martingaleAfterLosses: 2, virtualHook: null });
+        expect(answer.reply).toContain('1 USD base stake');
+        expect(answer.reply).toContain('Virtual Hook is disabled');
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
     it('keeps a concise multiplier clarification in the automatic parity draft', async () => {
         const request = req();
         request.body.messages = [
@@ -351,6 +389,23 @@ describe('AI server endpoint', () => {
         expect(r.json.mock.calls[0][0].reply).toBe('Here is the spec');
     });
 
+    it('does not mistake a 120-digit lookback filter for a selected-digit basket', async () => {
+        const singleContract = {
+            ...spec, symbol: '1HZ100V', contractType: 'DIGITOVER', barrier: 2, recoveryBarrier: 4,
+            entryFilter: 'INSTANT', entryDigit: 0, baseStake: 1, martingaleMultiplier: 2,
+        };
+        const request = req();
+        request.body.messages = [{
+            role: 'user',
+            content: 'On Volatility 100 (1s), trade Over 2 immediately without the 120 digit filter. After a non-win switch to Over 4 and double the stake; after a win reset to Over 2 and base stake 1 USD. Virtual Hook is off.',
+        }];
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Review the Over 2/Over 4 recovery draft.', spec: singleContract }) } }] }) });
+        const r = res(); await handler(request, r);
+        expect(r.status).toHaveBeenCalledWith(200);
+        expect(r.json).toHaveBeenCalledWith({ reply: 'Review the Over 2/Over 4 recovery draft.', spec: singleContract });
+        expect(fetch).toHaveBeenCalledTimes(2);
+    });
     it('keeps a single-digit Match/Differs bot valid when no basket was requested', async () => {
         const single = { ...spec, contractType: 'DIGITMATCH', barrier: 3, recoveryBarrier: 3, entryFilter: 'EXACT_DIGIT', entryDigit: 3 };
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })

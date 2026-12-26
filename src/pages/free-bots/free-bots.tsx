@@ -24,6 +24,14 @@ interface SpecialBotEntry {
 
 const SPECIAL_BOTS_CATALOG: SpecialBotEntry[] = [
     {
+        id: 'over-2-recovery-4',
+        name: 'Over 2 Recovery Over 4',
+        file: 'OVER 2 RECOVERY OVER 4.xml',
+        category: ['special', 'turbo-ai'],
+        strategy: 'Experimental 300-Tick Frequency Filter',
+        description: 'First in Free Bots. Enters Over 2 only when digits 0–2 are below 23% of a complete 300-tick sample; after a loss, switches to Over 4. Historical frequency is not predictive. Defaults include $2 stake, 2× progression, up to 8 consecutive losses, and $200 stop loss—review before running.',
+    },
+    {
         id: 'over-5-under-4',
         name: 'Over 5 Under 4',
         file: 'special-bots/Over 5 Under 4.xml',
@@ -151,14 +159,6 @@ const SPECIAL_BOTS_CATALOG: SpecialBotEntry[] = [
         category: ['turbo-ai'],
         strategy: 'Over 2 High Win-Rate',
         description: 'High win-rate Over 2 profit bot with intelligent entry logic and risk management.',
-    },
-    {
-        id: 'over-2-recovery-4',
-        name: 'Over 2 Recovery Over 4',
-        file: 'OVER 2 RECOVERY OVER 4.xml',
-        category: ['turbo-ai'],
-        strategy: 'Split-Barrier Recovery',
-        description: 'Trades Over 2 for high accuracy and switches to Over 4 payout recovery after a loss.',
     },
     {
         id: 'traderspulse-speed',
@@ -330,7 +330,8 @@ const FreeBots = observer(() => {
             }));
 
         const includeDefault = tenantConfig ? tenantConfig.include_default_bots !== false : true;
-        return includeDefault ? [...uploadedBots, ...SPECIAL_BOTS_CATALOG] : uploadedBots;
+        const [featuredBot, ...remainingBots] = SPECIAL_BOTS_CATALOG;
+        return includeDefault ? [featuredBot, ...uploadedBots, ...remainingBots] : uploadedBots;
     }, [tenantConfig]);
 
     const filteredBots = useMemo(() => {
