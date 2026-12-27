@@ -6,6 +6,7 @@ import Dialog from '@/components/shared_ui/dialog';
 import MobileFullPageModal from '@/components/shared_ui/mobile-full-page-modal';
 import { DBOT_TABS } from '@/constants/bot-contents';
 import { useStore } from '@/hooks/useStore';
+import { navigateToTransfer } from '@/utils/transfer-utils';
 import {
     getActiveTenantConfig,
     getTenantBrandName,
@@ -82,7 +83,7 @@ const TESTIMONIALS: TTestimonial[] = [
 ];
 
 const DashboardComponent = observer((_props: TMobileIconGuide) => {
-    const { load_modal, dashboard, quick_strategy, google_drive } = useStore();
+    const { load_modal, dashboard, quick_strategy, google_drive, client } = useStore();
     const { toggleLoadModal, setActiveTabIndex } = load_modal;
     const { is_google_drive_configured } = google_drive;
     const { active_tour, setActiveTab, onCloseDialog, dialog_options, is_dialog_open, setPreviewOnPopup } =
@@ -237,6 +238,19 @@ const DashboardComponent = observer((_props: TMobileIconGuide) => {
                 </svg>
             ),
             onClick: () => setActiveTab(DBOT_TABS.AI_XML_BOTS),
+        },
+        {
+            id: 'transfer-to-options',
+            accent: 'emerald',
+            title: localize('Transfer to Options'),
+            subtitle: localize('On Deriv, choose Max for your full Wallet balance and confirm the transfer.'),
+            icon: (
+                <svg width='20' height='20' viewBox='0 0 24 24' fill='none' aria-hidden='true'>
+                    <rect x='3' y='5' width='18' height='14' rx='2.5' stroke='currentColor' strokeWidth='1.8' />
+                    <path d='M3.5 9h17M7 15h3m5-3 2 2-2 2m2-2h-5' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round' />
+                </svg>
+            ),
+            onClick: () => navigateToTransfer(client.currency || 'USD'),
         },
         {
             id: 'analysis-tool',
