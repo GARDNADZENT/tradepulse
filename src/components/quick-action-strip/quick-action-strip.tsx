@@ -11,11 +11,11 @@ export const QuickActionStrip: React.FC = observer(() => {
     const openBotsTab = (filter?: string) => {
         if (filter) {
             try {
-                sessionStorage.setItem('tp_special_bots_filter', filter);
-                window.dispatchEvent(new CustomEvent('tp-special-bots-filter', { detail: filter }));
+                sessionStorage.setItem('tp_ai_xml_bots_filter', filter);
+                window.dispatchEvent(new CustomEvent('tp-ai-xml-bots-filter', { detail: filter }));
             } catch {}
         }
-        dashboard.setActiveTab(DBOT_TABS.TRADING_BOTS);
+        dashboard.setActiveTab(DBOT_TABS.AI_XML_BOTS);
     };
 
     const handleDeviceXmlChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -57,8 +57,8 @@ export const QuickActionStrip: React.FC = observer(() => {
                     </svg>
                 </span>
                 <span className='tp-quick-strip__body'>
-                    <span className='tp-quick-strip__title'>Load Bot</span>
-                    <span className='tp-quick-strip__cta'>OPEN BOTS →</span>
+                    <span className='tp-quick-strip__title'>AI Bot XML Library</span>
+                    <span className='tp-quick-strip__cta'>OPEN AI BOTS →</span>
                 </span>
             </button>
 
@@ -84,7 +84,7 @@ export const QuickActionStrip: React.FC = observer(() => {
                 </span>
             </button>
 
-            <button type='button' className='tp-quick-strip__card' onClick={() => openBotsTab('special')}>
+            <button type='button' className='tp-quick-strip__card' onClick={() => openBotsTab('recovery')}>
                 <span className='tp-quick-strip__icon' aria-hidden='true'>
                     <svg width='22' height='22' viewBox='0 0 24 24' fill='none'>
                         <path
@@ -94,8 +94,8 @@ export const QuickActionStrip: React.FC = observer(() => {
                     </svg>
                 </span>
                 <span className='tp-quick-strip__body'>
-                    <span className='tp-quick-strip__title'>Special Bots (13 Virtual Hook &amp; AI Bots)</span>
-                    <span className='tp-quick-strip__cta'>OPEN SPECIALS →</span>
+                    <span className='tp-quick-strip__title'>AI Recovery Bots</span>
+                    <span className='tp-quick-strip__cta'>OPEN RECOVERY →</span>
                 </span>
             </button>
         </div>

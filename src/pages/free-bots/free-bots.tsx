@@ -2,181 +2,40 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { DBOT_TABS } from '@/constants/bot-contents';
 import { useStore } from '@/hooks/useStore';
-import {
-    getActiveTenantConfig,
-    subscribeActiveTenantConfig,
-    TenantSiteConfig,
-} from '@/services/site-config/site-runtime-config';
-import { fetchXmlWithCache, prefetchAllXmlInBackground } from '@/utils/freebots-cache';
+import { buildRiskManagerAIBotXml, RISK_MANAGER_AI_BOTS } from '../ai-bots/ai-bot-presets';
+import type { RiskManagerAIBotId } from '../ai-bots/ai-bot-presets';
 import './free-bots.scss';
 
-type BotCategory = 'all' | 'special' | 'virtual-hook' | 'turbo-ai';
+type BotCategory = 'all' | 'core' | 'recovery';
 
-interface SpecialBotEntry {
-    id: string;
+interface AIBotXmlEntry {
+    id: RiskManagerAIBotId;
     name: string;
-    file: string;
-    inlineXml?: string;
-    category: Exclude<BotCategory, 'all'>[];
+    category: Exclude<BotCategory, 'all'>;
     strategy: string;
     description: string;
 }
 
-const SPECIAL_BOTS_CATALOG: SpecialBotEntry[] = [
-    {
-        id: 'over-2-recovery-4',
-        name: 'Over 2 Recovery Over 4',
-        file: 'OVER 2 RECOVERY OVER 4.xml',
-        category: ['special', 'turbo-ai'],
-        strategy: 'Experimental 300-Tick Frequency Filter',
-        description: 'First in Free Bots. Enters Over 2 only when digits 0–2 are below 23% of a complete 300-tick sample; after a loss, switches to Over 4. Historical frequency is not predictive. Defaults include $2 stake, 2× progression, up to 8 consecutive losses, and $200 stop loss—review before running.',
-    },
-    {
-        id: 'over-5-under-4',
-        name: 'Over 5 Under 4',
-        file: 'special-bots/Over 5 Under 4.xml',
-        category: ['special'],
-        strategy: 'Simultaneous Hedge',
-        description: 'Waits for a fresh 4 or 5 before submitting Digit Over 5 and Digit Under 4 together.',
-    },
-    {
-        id: 'best-of-3',
-        name: 'Best of 3',
-        file: 'special-bots/Best of 3.xml',
-        category: ['special'],
-        strategy: 'Multi-Tick Confirmation',
-        description: '3-confirmation entry strategy designed for steady trend and parity precision on synthetic indices.',
-    },
-    {
-        id: 'massive-profits-traderspulse',
-        name: 'Massive Profits By TradersPulse',
-        file: 'special-bots/Massive Profits By TradersPulse.xml',
-        category: ['special'],
-        strategy: 'Compound Recovery',
-        description: 'High-consistency compounding bot with adaptive stake sizing and disciplined stop-loss protection.',
-    },
-    {
-        id: 'risk-manager-ai',
-        name: 'Risk Manager AI Bot',
-        file: 'special-bots/Risk Manager AI Bot.xml',
-        category: ['special', 'turbo-ai'],
-        strategy: 'AI Digit & Risk Engine',
-        description: 'Flagship Risk Manager automated bot combining tick-pattern filtering with strict capital preservation.',
-    },
-    {
-        id: '2026-turbo-traderspulse',
-        name: '2026 Turbo by TradersPulse',
-        file: 'special-bots/2026 Turbo by TradersPulse.xml',
-        category: ['special', 'turbo-ai'],
-        strategy: 'High-Speed 1-Tick',
-        description: 'Ultra-fast 1-tick execution bot engineered for rapid scalping cycles on 1s Volatility indices.',
-    },
-    {
-        id: 'rise-and-fall',
-        name: 'Rise and Fall',
-        file: 'special-bots/Rise and Fall.xml',
-        category: ['special'],
-        strategy: 'Momentum Rise/Fall',
-        description: 'Directional momentum Rise/Fall bot tracking consecutive tick slopes before triggering entries.',
-    },
-    {
-        id: 'over-after-loss-even',
-        name: 'Over After Loss Even',
-        file: 'special-bots/Over After Loss Even.xml',
-        category: ['special'],
-        strategy: 'Hybrid Parity + Over',
-        description: 'Trades high-probability digit setups and dynamically pivots recovery entries after a loss.',
-    },
-    {
-        id: 'ou-2pred-vh',
-        name: 'OverUnder with 2 Predictions, Virtual Hook $ Entry',
-        file: 'special-bots/OverUnder with 2 Predictions, Virtual Hook $ Entry.xml',
-        category: ['special', 'virtual-hook'],
-        strategy: 'Dual-Barrier Virtual Hook',
-        description: 'Dual-prediction Over/Under bot with Virtual Hook entry filtering to wait out cold streaks first.',
-    },
-    {
-        id: 'ou-vh-entry',
-        name: 'OverUnder with Virtual Hook $ Entry',
-        file: 'special-bots/OverUnder with Virtual Hook $ Entry.xml',
-        category: ['special', 'virtual-hook'],
-        strategy: 'Virtual Hook Entry',
-        description: 'Monitors virtual digit outcomes and deploys real-stake Over/Under entries on confirmed setups.',
-    },
-    {
-        id: 'ou-simple-vh',
-        name: 'Over and Under Simple with Virtual Hook',
-        file: 'special-bots/Over and Under Simple with Virtual Hook.xml',
-        category: ['special', 'virtual-hook'],
-        strategy: 'Clean Virtual Hook',
-        description: 'Streamlined Over & Under strategy paired with Virtual Hook protection for low-drawdown sessions.',
-    },
-    {
-        id: 'ou-simple',
-        name: 'Over and Under Simple Bot',
-        file: 'special-bots/Over and Under Simple Bot.xml',
-        category: ['special'],
-        strategy: 'Over/Under Core',
-        description: 'Clean, fast Over/Under digit bot ideal for short target-profit sessions on Volatility indices.',
-    },
-    {
-        id: 'wealth-generator',
-        name: 'Wealth Generator Bot',
-        file: 'special-bots/Wealth Generator Bot.xml',
-        category: ['special'],
-        strategy: 'Systematic Growth',
-        description: 'Disciplined session compounding bot built for consistent daily target milestones.',
-    },
-    {
-        id: 'over-under-virtual-hook-pro',
-        name: 'Over/Under Virtual Hook Pro',
-        file: 'Over_Under_Virtual_Hook_Pro.xml',
-        category: ['special', 'virtual-hook'],
-        strategy: 'Virtual Hook + Split Recovery',
-        description:
-            'Starts in live Virtual simulation mode, streams per-tick digits to Journal, and enters real execution after consecutive virtual wins.',
-    },
-    {
-        id: 'auto-switch-traderspulse',
-        name: 'Auto Switch by TradersPulse',
-        file: 'special-bots/Auto Switch by TradersPulse.xml',
-        category: ['special', 'turbo-ai'],
-        strategy: 'Dynamic Digit Switcher',
-        description: 'Automatically rotates predictions and recovery barriers as digit distribution shifts.',
-    },
-    {
-        id: 'simba-ai-v1',
-        name: 'Simba AI v1',
-        file: 'special-bots/Simba AI v1.xml',
-        category: ['special', 'turbo-ai'],
-        strategy: 'AI Statistical Scanner',
-        description: 'Multi-condition AI digit analyzer with automated barrier selection and recovery.',
-    },
-    {
-        id: 'over-2-profit',
-        name: 'Over 2 Profit Bot',
-        file: 'OVER 2 PROFIT BOT.xml',
-        category: ['turbo-ai'],
-        strategy: 'Over 2 High Win-Rate',
-        description: 'High win-rate Over 2 profit bot with intelligent entry logic and risk management.',
-    },
-    {
-        id: 'traderspulse-speed',
-        name: 'TradersPulse Speed Bot',
-        file: 'TradersPulse Speed Bot.1.xml',
-        category: ['turbo-ai'],
-        strategy: 'Rapid Execution',
-        description: 'High-speed trading bot optimized for rapid execution in active Volatility markets.',
-    },
-    {
-        id: 'tp-even-odd',
-        name: 'TradersPulse Even/Odd Profit Bot',
-        file: 'tradepulse_even_odd profit bot.xml',
-        category: ['turbo-ai'],
-        strategy: 'Parity Equilibrium',
-        description: 'Digit-based trading bot specializing in Even/Odd parity bursts and controlled recovery.',
-    },
-];
+// These seven presets have faithful single-symbol Blockly XML equivalents. The
+// remaining three AI Scanner strategies need multi-market or virtual execution
+// that Blockly XML cannot currently represent without changing their behavior.
+const XML_BOT_IDS = new Set<RiskManagerAIBotId>([
+    'even-odd-ai',
+    'over4-under5-ai',
+    'rise-fall-ai',
+    'over2-rec-evenodd',
+    'over2-rec-range',
+    'under7-rec-evenodd',
+    'under7-rec-range',
+]);
+
+const AI_XML_BOT_CATALOG: AIBotXmlEntry[] = RISK_MANAGER_AI_BOTS.filter(bot => XML_BOT_IDS.has(bot.id)).map(bot => ({
+    id: bot.id,
+    name: bot.title,
+    category: bot.hasRecovery ? 'recovery' : 'core',
+    strategy: bot.hasRecovery ? 'AI Recovery Strategy' : 'AI Entry Strategy',
+    description: bot.description,
+}));
 
 const CANDLES: Array<{ x: number; wTop: number; wBot: number; bTop: number; bH: number; bull: boolean }> = [
     { x: 20, wTop: 72, wBot: 96, bTop: 78, bH: 12, bull: true },
@@ -287,9 +146,9 @@ const FreeBots = observer(() => {
 
     const [activeCategory, setActiveCategory] = useState<BotCategory>(() => {
         try {
-            const saved = sessionStorage.getItem('tp_special_bots_filter') as BotCategory | null;
-            if (saved && ['all', 'special', 'virtual-hook', 'turbo-ai'].includes(saved)) {
-                sessionStorage.removeItem('tp_special_bots_filter');
+            const saved = sessionStorage.getItem('tp_ai_xml_bots_filter') as BotCategory | null;
+            if (saved && ['all', 'core', 'recovery'].includes(saved)) {
+                sessionStorage.removeItem('tp_ai_xml_bots_filter');
                 return saved;
             }
         } catch {}
@@ -298,54 +157,25 @@ const FreeBots = observer(() => {
     const [searchQuery, setSearchQuery] = useState('');
     const [loadingBotId, setLoadingBotId] = useState<string | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
-    const [tenantConfig, setTenantConfig] = useState<TenantSiteConfig | null>(() => getActiveTenantConfig());
     const xmlInputRef = useRef<HTMLInputElement | null>(null);
 
-    useEffect(() => subscribeActiveTenantConfig(setTenantConfig), []);
-
     useEffect(() => {
-        prefetchAllXmlInBackground(SPECIAL_BOTS_CATALOG.map(b => b.file));
-
         const onFilterEvent = (e: Event) => {
             const detail = (e as CustomEvent<string>).detail as BotCategory;
-            if (detail && ['all', 'special', 'virtual-hook', 'turbo-ai'].includes(detail)) {
-                setActiveCategory(detail);
-            }
+            if (detail && ['all', 'core', 'recovery'].includes(detail)) setActiveCategory(detail);
         };
-        window.addEventListener('tp-special-bots-filter', onFilterEvent);
-        return () => window.removeEventListener('tp-special-bots-filter', onFilterEvent);
+        window.addEventListener('tp-ai-xml-bots-filter', onFilterEvent);
+        return () => window.removeEventListener('tp-ai-xml-bots-filter', onFilterEvent);
     }, []);
 
-    const effectiveCatalog = useMemo<SpecialBotEntry[]>(() => {
-        const uploadedBots: SpecialBotEntry[] = (tenantConfig?.custom_bots || [])
-            .filter(b => b.is_active !== false && b.xml_content?.trim())
-            .map(b => ({
-                id: `tenant-bot-${b.id}`,
-                name: b.name,
-                file: '',
-                inlineXml: b.xml_content,
-                category: Array.isArray(b.categories) && b.categories.length > 0 ? b.categories : ['special'],
-                strategy: b.strategy || 'Custom Operator Bot',
-                description: b.description || 'Custom XML trading bot uploaded by this site operator.',
-            }));
-
-        const includeDefault = tenantConfig ? tenantConfig.include_default_bots !== false : true;
-        const [featuredBot, ...remainingBots] = SPECIAL_BOTS_CATALOG;
-        return includeDefault ? [featuredBot, ...uploadedBots, ...remainingBots] : uploadedBots;
-    }, [tenantConfig]);
-
     const filteredBots = useMemo(() => {
-        return effectiveCatalog.filter(bot => {
-            const matchesCategory = activeCategory === 'all' || bot.category.includes(activeCategory);
+        return AI_XML_BOT_CATALOG.filter(bot => {
+            const matchesCategory = activeCategory === 'all' || bot.category === activeCategory;
             const q = searchQuery.trim().toLowerCase();
-            const matchesSearch =
-                !q ||
-                bot.name.toLowerCase().includes(q) ||
-                bot.strategy.toLowerCase().includes(q) ||
-                bot.description.toLowerCase().includes(q);
+            const matchesSearch = !q || bot.name.toLowerCase().includes(q) || bot.strategy.toLowerCase().includes(q) || bot.description.toLowerCase().includes(q);
             return matchesCategory && matchesSearch;
         });
-    }, [effectiveCatalog, activeCategory, searchQuery]);
+    }, [activeCategory, searchQuery]);
 
     const loadXmlIntoVisibleBuilder = async (id: string, name: string, xml: string, saveType: 'pending' | 'local') => {
         setActiveTab(DBOT_TABS.BOT_BUILDER);
@@ -367,20 +197,16 @@ const FreeBots = observer(() => {
         }
     };
 
-    const handleLoadBot = async (bot: SpecialBotEntry) => {
+    const handleLoadBot = async (bot: AIBotXmlEntry) => {
         setLoadingBotId(bot.id);
         setLoadError(null);
         try {
-            const xml = bot.inlineXml?.trim() || (await fetchXmlWithCache(bot.file));
-            if (!xml) {
-                setLoadError(`Unable to load "${bot.name}". Please try again.`);
-                return;
-            }
-            const tempId = `specialbot_${bot.id}_${Date.now()}`;
+            const xml = buildRiskManagerAIBotXml(bot.id);
+            const tempId = `ai_xml_bot_${bot.id}_${Date.now()}`;
             await loadXmlIntoVisibleBuilder(tempId, bot.name, xml, 'pending');
         } catch (err) {
-            console.error('[FreeBots] Error loading bot:', err);
-            setLoadError(`Failed to load "${bot.name}" into Bot Builder.`);
+            console.error('[AIBotXmlCatalog] Error loading bot:', err);
+            setLoadError(`Failed to generate or load "${bot.name}" into Bot Builder.`);
         } finally {
             setLoadingBotId(null);
         }
@@ -402,7 +228,7 @@ const FreeBots = observer(() => {
     };
 
     return (
-        <div className='free-bots'>
+        <div className='free-bots ai-xml-bots'>
             <div className='free-bots__container'>
                 <input
                     ref={xmlInputRef}
@@ -412,6 +238,12 @@ const FreeBots = observer(() => {
                     onChange={handleImportDeviceXml}
                 />
 
+                <header className='ai-xml-bots__intro'>
+                    <h1>AI Bots for Bot Builder</h1>
+                    <p>Choose an AI strategy to load its editable XML into Bot Builder. Review the market, stake, entry rules, and risk controls before running; historical patterns are not predictive.</p>
+                    <p className='ai-xml-bots__compatibility'>Seven AI strategies have a faithful single-market XML version. Multi-market and virtual-recovery strategies remain in AI Scanner because a single Bot Builder XML cannot reproduce them faithfully.</p>
+                </header>
+
                 <div className='free-bots__toolbar'>
                     <div className='free-bots__filters'>
                         <button
@@ -419,28 +251,21 @@ const FreeBots = observer(() => {
                             className={`free-bots__filter-pill${activeCategory === 'all' ? ' free-bots__filter-pill--active' : ''}`}
                             onClick={() => setActiveCategory('all')}
                         >
-                            All Bots ({SPECIAL_BOTS_CATALOG.length})
+                            All AI Bots ({AI_XML_BOT_CATALOG.length})
                         </button>
                         <button
                             type='button'
-                            className={`free-bots__filter-pill${activeCategory === 'special' ? ' free-bots__filter-pill--active' : ''}`}
-                            onClick={() => setActiveCategory('special')}
+                            className={`free-bots__filter-pill${activeCategory === 'core' ? ' free-bots__filter-pill--active' : ''}`}
+                            onClick={() => setActiveCategory('core')}
                         >
-                            Digits &amp; Core ({SPECIAL_BOTS_CATALOG.filter(b => b.category.includes('special')).length})
+                            Core ({AI_XML_BOT_CATALOG.filter(bot => bot.category === 'core').length})
                         </button>
                         <button
                             type='button'
-                            className={`free-bots__filter-pill${activeCategory === 'virtual-hook' ? ' free-bots__filter-pill--active' : ''}`}
-                            onClick={() => setActiveCategory('virtual-hook')}
+                            className={`free-bots__filter-pill${activeCategory === 'recovery' ? ' free-bots__filter-pill--active' : ''}`}
+                            onClick={() => setActiveCategory('recovery')}
                         >
-                            Virtual Hook ({SPECIAL_BOTS_CATALOG.filter(b => b.category.includes('virtual-hook')).length})
-                        </button>
-                        <button
-                            type='button'
-                            className={`free-bots__filter-pill${activeCategory === 'turbo-ai' ? ' free-bots__filter-pill--active' : ''}`}
-                            onClick={() => setActiveCategory('turbo-ai')}
-                        >
-                            Turbo &amp; AI ({SPECIAL_BOTS_CATALOG.filter(b => b.category.includes('turbo-ai')).length})
+                            Recovery ({AI_XML_BOT_CATALOG.filter(bot => bot.category === 'recovery').length})
                         </button>
                     </div>
 
@@ -480,6 +305,7 @@ const FreeBots = observer(() => {
                                         <h3 className='free-bot-card__title' title={bot.description}>
                                             {bot.name}
                                         </h3>
+                                        <p className='free-bot-card__description'>{bot.description}</p>
 
                                         <button
                                             type='button'
@@ -499,7 +325,7 @@ const FreeBots = observer(() => {
                                                 </svg>
                                             </span>
                                             <span className='free-bot-card__load-label'>
-                                                {isLoadingThis ? 'LOADING…' : 'LOAD BOT'}
+                                                {isLoadingThis ? 'LOADING…' : 'CONFIGURE IN BUILDER'}
                                             </span>
                                             <span className='free-bot-card__load-chevron' aria-hidden='true'>
                                                 <svg width='13' height='13' viewBox='0 0 16 16' fill='none'>
