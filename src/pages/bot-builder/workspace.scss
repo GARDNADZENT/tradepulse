@@ -42,15 +42,33 @@
 
 .blocklyEditableText > rect,
 .blocklyDropdownRect {
-    fill: #0f172a !important;
+    fill: #e2e8f0 !important;
+    stroke: #94a3b8;
     rx: 6px;
     ry: 6px;
 }
 
 .blocklyEditableText > text,
 .blocklyDropdownText {
-    fill: #ffffff !important;
+    fill: #0f172a !important;
     font-weight: 600 !important;
+}
+
+.theme--dark {
+    .blocklyEditableText > rect,
+    .blocklyDropdownRect,
+    .zelos-renderer.zelos_renderer-theme rect.blocklyFieldRect.blocklyDropdownRect,
+    .zelos-renderer.zelos_renderer-theme .blocklyEditableText > rect {
+        fill: #1e293b !important;
+        stroke: #64748b !important;
+    }
+
+    .blocklyEditableText > text,
+    .blocklyDropdownText,
+    .zelos-renderer.zelos_renderer-theme .blocklyEditableText > text,
+    .zelos-renderer.zelos_renderer-theme .blocklyDropdownText {
+        fill: #f8fafc !important;
+    }
 }
 
 .blocklyText.blocklyTextRootBlockHeader {
