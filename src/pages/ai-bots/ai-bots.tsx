@@ -1286,7 +1286,7 @@ const AIBots = observer(() => {
                                 className='rm-ai-bots__load-btn'
                                 onClick={() => handleOpenBot(bot)}
                             >
-                                <span>Open AI Scanner</span>
+                                <span>Load AI Bot</span>
                                 <span className='rm-ai-bots__arrow' aria-hidden='true'>
                                     →
                                 </span>

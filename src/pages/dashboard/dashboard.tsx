@@ -204,8 +204,8 @@ const DashboardComponent = observer((_props: TMobileIconGuide) => {
         {
             id: 'ai-bots',
             accent: 'gold',
-            title: localize('AI Scanner'),
-            subtitle: localize('Open live multi-market AI scanning strategies.'),
+            title: localize('AI Bots'),
+            subtitle: localize('Open the AI bot scanner workspace.'),
             icon: (
                 <svg width='20' height='20' viewBox='0 0 24 24' fill='none' aria-hidden='true'>
                     <path
@@ -220,7 +220,7 @@ const DashboardComponent = observer((_props: TMobileIconGuide) => {
         {
             id: 'ai-xml-bots',
             accent: 'violet',
-            title: localize('AI Bots'),
+            title: localize('Free Bots'),
             subtitle: localize('Load editable AI bot XML into Bot Builder.'),
             icon: (
                 <svg width='20' height='20' viewBox='0 0 24 24' fill='none' aria-hidden='true'>
