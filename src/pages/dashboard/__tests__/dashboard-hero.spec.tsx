@@ -80,8 +80,8 @@ describe('DashboardComponent Hello Trader Hero', () => {
         fireEvent.click(screen.getByRole('button', { name: /Quick Strategy/i }));
         expect(mockSetFormVisibility).toHaveBeenCalledWith(true);
 
-        fireEvent.click(screen.getByRole('button', { name: /Free Bots/i }));
-        expect(mockSetActiveTab).toHaveBeenCalledWith(DBOT_TABS.FREE_BOTS);
+        fireEvent.click(screen.getByRole('button', { name: /^AI Bots/i }));
+        expect(mockSetActiveTab).toHaveBeenCalledWith(DBOT_TABS.AI_XML_BOTS);
 
         fireEvent.click(screen.getByRole('button', { name: /DTrader/i }));
         expect(mockSetActiveTab).toHaveBeenCalledWith(DBOT_TABS.DTRADER);

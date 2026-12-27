@@ -161,18 +161,18 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             expect(cardEl).toHaveTextContent(item.desc);
         }
 
-        expect(screen.getAllByRole('button', { name: /Load AI Bot/i })).toHaveLength(10);
+        expect(screen.getAllByRole('button', { name: /Open AI Scanner/i })).toHaveLength(10);
     });
 
     it('scans Volatility 90 (1s) on every bot, from 1 to 10', () => {
         render(<AIBots />);
-        const loadButtons = screen.getAllByRole('button', { name: /Load AI Bot/i });
+        const loadButtons = screen.getAllByRole('button', { name: /Open AI Scanner/i });
         expect(loadButtons).toHaveLength(10);
 
         for (let index = 0; index < loadButtons.length; index++) {
             // Re-query each pass: going back re-renders the cards, so the node
             // captured earlier is detached and its click does nothing.
-            fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[index]);
+            fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[index]);
             // Every card must show the newest volatility market, both as a scanner
             // row and as a market-scope choice.
             expect(screen.getByTestId('scanner-row-1HZ90V')).toBeInTheDocument();
@@ -182,7 +182,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
         }
     });
 
-    it('opens the in-page AI Scanner workspace when Load AI Bot is clicked without navigating to Bot Builder, and returns via Strategies', () => {
+    it('opens the in-page AI Scanner workspace when Open AI Scanner is clicked without navigating to Bot Builder, and returns via Strategies', () => {
         mockTickBuffers.R_10 = [
             { t: 1001, price: 6332.09 },
             { t: 1002, price: 6332.19 },
@@ -200,7 +200,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
 
         render(<AIBots />);
 
-        const loadButtons = screen.getAllByRole('button', { name: /Load AI Bot/i });
+        const loadButtons = screen.getAllByRole('button', { name: /Open AI Scanner/i });
         fireEvent.click(loadButtons[0]); // Card 01: Even–Odd AI
 
         // Stays in AI Bots tab (never jumps to Bot Builder)
@@ -249,7 +249,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
         render(<AIBots />);
 
         // Open Card 04: Over 2 Recovery -> Even-Odd (default entryCount = 2, recoveryCount = 3)
-        const loadButtons = screen.getAllByRole('button', { name: /Load AI Bot/i });
+        const loadButtons = screen.getAllByRole('button', { name: /Open AI Scanner/i });
         fireEvent.click(loadButtons[3]);
 
         expect(screen.getByTestId('scanner-row-R_10')).toHaveTextContent('Trade Over 2');
@@ -297,7 +297,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             act(() => mockTickListener?.(sym, item));
         };
         render(<AIBots />);
-        fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[7]);
+        fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[7]);
         expect(screen.getByTestId('ai-scanner-trading-rule')).toHaveTextContent('Virtual results do not change real P/L');
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
@@ -361,7 +361,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             act(() => mockTickListener?.('R_10', item));
         };
         render(<AIBots />);
-        fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[7]);
+        fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[7]);
         const input = screen.getByTestId('ai-scanner-virtual-losses');
         expect(input).toHaveValue(1);
         fireEvent.change(input, { target: { value: '2' } });
@@ -402,7 +402,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             act(() => mockTickListener?.('R_10', item));
         };
         render(<AIBots />);
-        fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[7]);
+        fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[7]);
         fireEvent.change(screen.getByTestId('ai-scanner-virtual-losses'), { target: { value: '3' } });
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
@@ -411,7 +411,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
         expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('1/3 virtual losses');
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         fireEvent.click(screen.getByRole('button', { name: /Strategies/i }));
-        fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[7]);
+        fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[7]);
         expect(screen.getByTestId('ai-scanner-virtual-losses')).toHaveValue(3);
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('1/3 virtual losses');
@@ -441,7 +441,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             act(() => mockTickListener?.('R_10', item));
         };
         render(<AIBots />);
-        fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[7]);
+        fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[7]);
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
         act(() => settle?.({ profit: -0.5 }, true));
@@ -465,13 +465,13 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             return { contractId: 9001, buyPrice: params.stake, payout: 1, longcode: 'test' };
         });
         render(<AIBots />);
-        fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[7]);
+        fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[7]);
         fireEvent.change(screen.getByTestId('ai-scanner-virtual-losses'), { target: { value: '3' } });
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         fireEvent.click(screen.getByRole('button', { name: /Strategies/i }));
-        fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[7]);
+        fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[7]);
         act(() => settle?.({ profit: -0.5 }, true));
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         expect(screen.getByTestId('ai-scanner-virtual-losses')).toHaveValue(3);
@@ -487,7 +487,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             return { contractId: 9001, buyPrice: params.stake, payout: 1, longcode: 'test' };
         });
         render(<AIBots />);
-        fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[7]);
+        fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[7]);
         for (const value of ['', '0', '-2', '1.5']) {
             fireEvent.change(screen.getByTestId('ai-scanner-virtual-losses'), { target: { value } });
             fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
@@ -499,7 +499,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
         act(() => settle?.({ profit: 0.2 }, true));
         fireEvent.click(screen.getByRole('button', { name: /Strategies/i }));
-        fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[5]);
+        fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[5]);
         expect(screen.queryByTestId('ai-scanner-virtual-losses')).not.toBeInTheDocument();
     });
 
@@ -516,7 +516,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             act(() => mockTickListener?.('R_10', item));
         };
         render(<AIBots />);
-        fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[7]);
+        fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[7]);
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
         act(() => settle?.({ profit: -0.5 }, true));
@@ -548,7 +548,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             return { contractId: 9001, buyPrice: params.stake, payout: 1, longcode: 'test' };
         });
         render(<AIBots />);
-        fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[7]);
+        fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[7]);
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
@@ -572,7 +572,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             act(() => mockTickListener?.('R_10', item));
         };
         render(<AIBots />);
-        fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[7]);
+        fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[7]);
         fireEvent.change(screen.getByLabelText('TICKS'), { target: { value: '2' } });
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
@@ -600,7 +600,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
         jest.useFakeTimers();
         try {
             render(<AIBots />);
-            fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[7]);
+            fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[7]);
             fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
             expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1);
             await act(async () => { jest.advanceTimersByTime(25000); });
@@ -805,7 +805,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
         };
 
         render(<AIBots />);
-        fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[7]);
+        fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[7]);
         fireEvent.change(screen.getByTestId('ai-scanner-virtual-losses'), { target: { value: '2' } });
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
 
@@ -845,11 +845,11 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             contractId: 9001, buyPrice: params.stake, payout: 1, longcode: 'test',
         }));
         render(<AIBots />);
-        fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[7]);
+        fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[7]);
         fireEvent.change(screen.getByTestId('ai-scanner-virtual-losses'), { target: { value: '2' } });
         // Back out without ever starting a run, then open Bot 08 again.
         fireEvent.click(screen.getByRole('button', { name: /Strategies/i }));
-        fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[7]);
+        fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[7]);
         // The trader's configured 2 must not silently become the default 1.
         expect(screen.getByTestId('ai-scanner-virtual-losses')).toHaveValue(2);
     });
@@ -866,7 +866,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
         );
 
         render(<AIBots />);
-        fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[7]);
+        fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[7]);
         // The gate is visible instead of being an invisible trap.
         expect(screen.getByTestId('ai-scanner-clear-virtual-gate')).toBeInTheDocument();
 
@@ -909,7 +909,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
         };
         const loadBot10 = () => {
             render(<AIBots />);
-            fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[9]);
+            fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[9]);
         };
 
         it('buys five Matches on one market, one per ranked digit', async () => {
@@ -1002,7 +1002,7 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
 
         const loadBot09 = () => {
             render(<AIBots />);
-            fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[8]);
+            fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[8]);
         };
 
         it('trades Differs on the digit that repeated twice on the triggering market', async () => {
@@ -1202,10 +1202,10 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             mockExecuteLiveDerivTrade.mockResolvedValue({ contractId: 9107, buyPrice: 0.5, payout: 0.6, longcode: 'x' });
 
             render(<AIBots />);
-            fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[3]);
+            fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[3]);
             fireEvent.change(screen.getByLabelText('MARKET SCOPE'), { target: { value: 'R_10' } });
             fireEvent.click(screen.getByRole('button', { name: /Back to strategies|Strategies/i }));
-            fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[8]);
+            fireEvent.click(screen.getAllByRole('button', { name: /Open AI Scanner/i })[8]);
 
             // R_10 is on bot 09's board, so the trader's choice is kept.
             expect(screen.getByLabelText('MARKET SCOPE')).toHaveValue('R_10');

@@ -53,7 +53,7 @@ const Calculator = React.lazy(() => import('../calculator'));
 const CopyTrading = React.lazy(() => import('../copy-trading/copy-trading'));
 const DigitsAnalysis = React.lazy(() => import('../digits-analysis/digits-analysis'));
 const DTrader = React.lazy(() => import('../dtrader'));
-const FreeBots = React.lazy(() => import('../free-bots/free-bots'));
+const AIBotXmlLibrary = React.lazy(() => import('../free-bots/free-bots'));
 const TickPulse = React.lazy(() => import('../tick-pulse'));
 const TradePulse = React.lazy(() =>
     import('../tradepulse').then(mod => ({ default: mod.TradePulse }))
@@ -87,7 +87,7 @@ const AppWrapper = observer(() => {
         [key: string]: string;
     };
     const { clear } = summary_card;
-    const { DASHBOARD, BOT_BUILDER, FREE_BOTS } = DBOT_TABS;
+    const { DASHBOARD, BOT_BUILDER, AI_XML_BOTS } = DBOT_TABS;
     const init_render = React.useRef(true);
 
     const hash = [
@@ -364,8 +364,8 @@ const AppWrapper = observer(() => {
         listEl.scrollBy({ left: dir === 'left' ? -260 : 260, behavior: 'smooth' });
     };
 
-    const isExecSurface = [BOT_BUILDER, FREE_BOTS, DBOT_TABS.DTRADER].includes(active_tab);
-    const isExecScrollTab = [FREE_BOTS, DBOT_TABS.DTRADER].includes(active_tab);
+    const isExecSurface = [BOT_BUILDER, AI_XML_BOTS, DBOT_TABS.DTRADER].includes(active_tab);
+    const isExecScrollTab = [AI_XML_BOTS, DBOT_TABS.DTRADER].includes(active_tab);
     const isDockablePageTab = ![BOT_BUILDER, DBOT_TABS.ANALYSIS_TOOL].includes(active_tab);
 
     return (
@@ -450,19 +450,19 @@ const AppWrapper = observer(() => {
                                 <AIDeveloper />
                             </div>
 
-                            {/* 3: Free Bots */}
+                            {/* 3: AI Bot XML library; legacy Free Bots are paused in this slot. */}
                             <div
                                 label={
                                     <>
                                         <svg width='15' height='15' viewBox='0 0 24 24' fill='none'>
-                                            <path d='M12 2.5l2.85 5.77 6.37.93-4.61 4.49 1.09 6.34L12 17.04l-5.7 2.99 1.09-6.34L2.78 9.2l6.37-.93L12 2.5z' />
+                                            <path d='M12 2a1.75 1.75 0 1 1 0 3.5V7h4.5A3.5 3.5 0 0 1 20 10.5V12h1.5v3H20v2.5A3.5 3.5 0 0 1 16.5 21h-9A3.5 3.5 0 0 1 4 17.5V15H2.5v-3H4v-1.5A3.5 3.5 0 0 1 7.5 7H11V5.5A1.75 1.75 0 0 1 12 2zm-3 9.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm6 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM8.5 17h7v1.5h-7V17z' />
                                         </svg>
-                                        <Localize i18n_default_text='Free Bots' />
+                                        <Localize i18n_default_text='AI Bots' />
                                     </>
                                 }
                                 id='id-trading-bots'
                             >
-                                <FreeBots />
+                                <AIBotXmlLibrary />
                             </div>
 
                             {/* 4: DTrader */}
@@ -482,14 +482,14 @@ const AppWrapper = observer(() => {
                                 <DTrader />
                             </div>
 
-                            {/* 5: AI Bots */}
+                            {/* 5: AI Scanner — live multi-market strategies that are not single-bot XML exports. */}
                             <div
                                 label={
                                     <>
                                         <svg width='15' height='15' viewBox='0 0 24 24' fill='none'>
                                             <path d='M12 2a1.75 1.75 0 1 1 0 3.5V7h4.5A3.5 3.5 0 0 1 20 10.5V12h1.5v3H20v2.5A3.5 3.5 0 0 1 16.5 21h-9A3.5 3.5 0 0 1 4 17.5V15H2.5v-3H4v-1.5A3.5 3.5 0 0 1 7.5 7H11V5.5A1.75 1.75 0 0 1 12 2zm-3 9.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm6 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM8.5 17h7v1.5h-7V17z' />
                                         </svg>
-                                        <Localize i18n_default_text='AI Bots' />
+                                        <Localize i18n_default_text='AI Scanner' />
                                     </>
                                 }
                                 id='id-ai-bots'

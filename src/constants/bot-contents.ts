@@ -15,6 +15,7 @@ export const DBOT_TABS: TDashboardTabIndex = Object.freeze({
     DASHBOARD: 0,
     BOT_BUILDER: 1,
     AI_DEVELOPER: 2,
+    AI_XML_BOTS: 3,
     FREE_BOTS: 3,
     TRADING_BOTS: 3,
     DTRADER: 4,

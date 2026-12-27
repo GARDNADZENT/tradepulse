@@ -204,8 +204,8 @@ const DashboardComponent = observer((_props: TMobileIconGuide) => {
         {
             id: 'ai-bots',
             accent: 'gold',
-            title: localize('AI Bots'),
-            subtitle: localize('Open advanced ready-made AI bots.'),
+            title: localize('AI Scanner'),
+            subtitle: localize('Open live multi-market AI scanning strategies.'),
             icon: (
                 <svg width='20' height='20' viewBox='0 0 24 24' fill='none' aria-hidden='true'>
                     <path
@@ -218,10 +218,10 @@ const DashboardComponent = observer((_props: TMobileIconGuide) => {
             onClick: () => setActiveTab(DBOT_TABS.AI_BOTS),
         },
         {
-            id: 'free-bots',
+            id: 'ai-xml-bots',
             accent: 'violet',
-            title: localize('Free Bots'),
-            subtitle: localize('Browse free strategies to load and edit.'),
+            title: localize('AI Bots'),
+            subtitle: localize('Load editable AI bot XML into Bot Builder.'),
             icon: (
                 <svg width='20' height='20' viewBox='0 0 24 24' fill='none' aria-hidden='true'>
                     <rect x='5' y='7' width='14' height='11' rx='3' fill='currentColor' />
@@ -236,7 +236,7 @@ const DashboardComponent = observer((_props: TMobileIconGuide) => {
                     <rect x='9.2' y='14.8' width='5.6' height='1.3' rx='0.65' fill='#07183c' />
                 </svg>
             ),
-            onClick: () => setActiveTab(DBOT_TABS.FREE_BOTS),
+            onClick: () => setActiveTab(DBOT_TABS.AI_XML_BOTS),
         },
         {
             id: 'analysis-tool',
@@ -305,7 +305,7 @@ const DashboardComponent = observer((_props: TMobileIconGuide) => {
         'tick-pulse': 'id-tick-pulse',
         'market-scanner': 'id-market-scanner',
         'ai-bots': 'id-ai-bots',
-        'free-bots': 'id-trading-bots',
+        'ai-xml-bots': 'id-trading-bots',
         'analysis-tool': 'id-analysis-tool',
         dtrader: 'id-dtrader',
         'google-drive': 'id-bot-builder',
