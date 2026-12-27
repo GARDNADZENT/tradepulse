@@ -16,6 +16,7 @@ import { Header, useDevice, Wrapper } from '@deriv-com/ui';
 import { AppLogo } from '../app-logo';
 import AccountSwitcher from './account-switcher';
 import MenuItems from './menu-items';
+import TransferButton from './transfer-button';
 import MobileMenu from './mobile-menu';
 import './header.scss';
 
@@ -133,6 +134,7 @@ const AppHeader = observer(() => {
                     <div className='account-info'>
                         <AccountSwitcher activeAccount={activeAccount} onLogout={handleLogout} />
                     </div>
+                    <TransferButton currency={activeCurrency} isRealAccount={client?.is_virtual === false} />
                     {renderThemeToggle()}
                 </div>
             );
@@ -201,6 +203,8 @@ const AppHeader = observer(() => {
         isDesktop,
         activeLoginid,
         activeAccount,
+        activeCurrency,
+        client?.is_virtual,
         authTimeout,
         is_account_regenerating,
         isOAuthPending,

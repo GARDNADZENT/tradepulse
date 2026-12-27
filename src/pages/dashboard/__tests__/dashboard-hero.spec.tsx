@@ -7,11 +7,6 @@ const mockSetActiveTab = jest.fn();
 const mockToggleLoadModal = jest.fn();
 const mockSetActiveTabIndex = jest.fn();
 const mockSetFormVisibility = jest.fn();
-const mockNavigateToTransfer = jest.fn();
-
-jest.mock('@/utils/transfer-utils', () => ({
-    navigateToTransfer: (...args: unknown[]) => mockNavigateToTransfer(...args),
-}));
 
 jest.mock('@/hooks/useStore', () => ({
     useStore: () => ({
@@ -29,7 +24,7 @@ jest.mock('@/hooks/useStore', () => ({
             is_dialog_open: false,
             setPreviewOnPopup: jest.fn(),
         },
-        client: { is_logged_in: false, currency: 'USD' },
+        client: { is_logged_in: false },
         quick_strategy: { setFormVisibility: mockSetFormVisibility },
         google_drive: { is_google_drive_configured: false },
     }),
@@ -64,7 +59,7 @@ describe('DashboardComponent Hello Trader Hero', () => {
         jest.clearAllMocks();
     });
 
-    it('renders Hello Trader hero, 8 quick-action cards, trader testimonials, Risk Disclaimer modal, and zero Deriv Bot info panel', () => {
+    it('renders Hello Trader hero, 7 quick-action cards, trader testimonials, Risk Disclaimer modal, and zero Deriv Bot info panel', () => {
         const { container } = render(<DashboardComponent handleTabChange={jest.fn()} />);
 
         expect(container.querySelector('.tab__dashboard__info-panel')).toBeNull();
@@ -87,9 +82,6 @@ describe('DashboardComponent Hello Trader Hero', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /^Free Bots/i }));
         expect(mockSetActiveTab).toHaveBeenCalledWith(DBOT_TABS.AI_XML_BOTS);
-
-        fireEvent.click(screen.getByRole('button', { name: /Transfer to Options/i }));
-        expect(mockNavigateToTransfer).toHaveBeenCalledWith('USD');
 
         fireEvent.click(screen.getByRole('button', { name: /DTrader/i }));
         expect(mockSetActiveTab).toHaveBeenCalledWith(DBOT_TABS.DTRADER);
