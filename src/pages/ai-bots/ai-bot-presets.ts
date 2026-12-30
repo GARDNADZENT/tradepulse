@@ -637,8 +637,8 @@ export const RISK_MANAGER_AI_BOTS: RiskManagerAIBotCard[] = [
             'Ranks a market\'s digits by recent frequency, then buys Matches on your choice of the top five, six, or seven.',
         accent: 'blue',
         // For this bot the entry count is the size of the counting window, not a
-        // run length, so it defaults to the widest window the engine allows.
-        defaultEntryCount: 1000,
+        // run length. Open it with a 120-tick analysis window by default.
+        defaultEntryCount: 120,
         defaultRecoveryCount: 2,
         hasRecovery: false,
     },

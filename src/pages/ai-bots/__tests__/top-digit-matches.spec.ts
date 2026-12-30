@@ -161,6 +161,7 @@ describe('bot 10 on the scanner', () => {
     it('is card 10 with the volatility board', () => {
         const card = RISK_MANAGER_AI_BOTS.find(bot => bot.id === 'top-digit-matches');
         expect(card?.number).toBe('10');
+        expect(card?.defaultEntryCount).toBe(120);
         expect(RISK_MANAGER_AI_BOTS).toHaveLength(10);
         expect(marketsForBot('top-digit-matches')).toBe(TOP_DIGIT_MARKETS);
         expect(TOP_DIGIT_MARKETS.length).toBe(11);
