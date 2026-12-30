@@ -917,6 +917,29 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             expect(screen.getByLabelText('Counting window')).toHaveValue('120');
         });
 
+        it('waits for 120 countable ticks, then evaluates the full window on the next pulse', async () => {
+            seed('1HZ100V', new Array(120).fill(3));
+            mockExecuteLiveDerivTrade.mockResolvedValue({ contractId: 9200, buyPrice: 0.5, payout: 0.6, longcode: 'x' });
+
+            loadBot10();
+            const row = screen.getByTestId('scanner-row-1HZ100V');
+            expect(row).toHaveTextContent('Filling window · 119/120 ticks');
+
+            fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
+            // Starting cannot use the 120th seeded tick because the latest tick is
+            // deliberately excluded from the analysis window.
+            expect(mockExecuteLiveDerivTrade).not.toHaveBeenCalled();
+
+            pulse('1HZ100V', 3);
+            await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(5));
+            await waitFor(() => expect(screen.getByTestId('scanner-row-1HZ100V')).toHaveTextContent('Trade Match ×5'));
+            expect(mockExecuteLiveDerivTrade.mock.calls.every(([params]) => params.symbol === '1HZ100V')).toBe(true);
+
+            mockExecuteLiveDerivTrade.mock.calls.forEach(([params]) => {
+                act(() => params.onContractUpdate({ profit: 0 }, true));
+            });
+        }, 15000);
+
         it('buys five Matches on one market, one per ranked digit', async () => {
             // 30 counted ticks: digit 3 appears 12 times, then 4,5,6,7 twice each.
             // The final entry is the newest tick and is excluded from the count.
