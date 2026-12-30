@@ -80,7 +80,7 @@ const forgetGate = (accountKey: string) => {
 const COUNT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const RISE_FALL_COUNT_OPTIONS = [2, 3, 4, 5, 6, 7, 8, 9, 10];
 // Bot 10 sets a counting window, not a run length, so it needs a different scale.
-const DIGIT_WINDOW_OPTIONS = [10, 20, 50, 100, 250, 500, 1000];
+const DIGIT_WINDOW_OPTIONS = [10, 20, 50, 100, 120, 250, 500, 1000];
 const MATCH_DIGIT_COUNT_OPTIONS = [5, 6, 7];
 
 interface LiveMarketSnapshot {

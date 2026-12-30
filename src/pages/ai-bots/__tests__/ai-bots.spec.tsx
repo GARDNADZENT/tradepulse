@@ -912,6 +912,11 @@ describe('AI Bots (9-card suite & in-page AI Scanner workspace)', () => {
             fireEvent.click(screen.getAllByRole('button', { name: /Load AI Bot/i })[9]);
         };
 
+        it('opens with a 120-tick counting window by default', () => {
+            loadBot10();
+            expect(screen.getByLabelText('Counting window')).toHaveValue('120');
+        });
+
         it('buys five Matches on one market, one per ranked digit', async () => {
             // 30 counted ticks: digit 3 appears 12 times, then 4,5,6,7 twice each.
             // The final entry is the newest tick and is excluded from the count.
