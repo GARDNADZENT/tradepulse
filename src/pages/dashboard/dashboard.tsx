@@ -204,8 +204,8 @@ const DashboardComponent = observer((_props: TMobileIconGuide) => {
         {
             id: 'ai-bots',
             accent: 'gold',
-            title: localize('AI Bots'),
-            subtitle: localize('Open the AI bot scanner workspace.'),
+            title: localize('Cloud Trader AI'),
+            subtitle: localize('Browse AI trading strategies.'),
             icon: (
                 <svg width='20' height='20' viewBox='0 0 24 24' fill='none' aria-hidden='true'>
                     <path
