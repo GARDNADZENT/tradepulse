@@ -5,12 +5,36 @@ const safeError = error => String(error?.message || error || 'Cloud runner reque
 
 const supabaseConfig = () => ({
     url: String(process.env.CLOUD_TRADER_SUPABASE_URL || process.env.SUPABASE_URL || '').replace(/\/$/, ''),
-    key: process.env.CLOUD_TRADER_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '',
+    key: process.env.CLOUD_TRADER_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || '',
 });
+
+const encryptionKey = () => {
+    const configured = String(process.env.CLOUD_TRADER_ENCRYPTION_KEY || '').trim();
+    if (configured) {
+        const key = /^[a-f0-9]{64}$/i.test(configured)
+            ? Buffer.from(configured, 'hex')
+            : Buffer.from(configured, 'base64');
+        if (key.length !== 32) throw new Error('CLOUD_TRADER_ENCRYPTION_KEY must encode exactly 32 random bytes (base64 or 64 hex characters).');
+        return key;
+    }
+    const { url, key } = supabaseConfig();
+    if (!url || !key) throw new Error('Cloud Trader encryption is not configured.');
+    // Backward-compatible fallback for deployments that already have only the
+    // Supabase server secret. A dedicated, independently generated encryption
+    // key remains preferred; HKDF keeps the derived AES key purpose-separated.
+    return Buffer.from(crypto.hkdfSync(
+        'sha256',
+        Buffer.from(key, 'utf8'),
+        Buffer.from(url, 'utf8'),
+        Buffer.from('tradepulse-cloud-trader-deriv-oauth-aes-256-gcm-v1', 'utf8'),
+        32,
+    ));
+};
 
 const isConfigured = () => {
     const { url, key } = supabaseConfig();
-    return Boolean(url && key && process.env.CLOUD_TRADER_ENCRYPTION_KEY);
+    if (!url || !key) return false;
+    try { encryptionKey(); return true; } catch { return false; }
 };
 
 const rest = async (path, { method = 'GET', body, prefer } = {}) => {
@@ -20,7 +44,7 @@ const rest = async (path, { method = 'GET', body, prefer } = {}) => {
         method,
         headers: {
             apikey: key,
-            Authorization: `Bearer ${key}`,
+            ...(!key.startsWith('sb_secret_') ? { Authorization: `Bearer ${key}` } : {}),
             'Content-Type': 'application/json',
             ...(prefer ? { Prefer: prefer } : {}),
         },
@@ -29,17 +53,6 @@ const rest = async (path, { method = 'GET', body, prefer } = {}) => {
     const data = await response.json().catch(() => null);
     if (!response.ok) throw new Error(data?.message || `Cloud runner database returned ${response.status}.`);
     return data;
-};
-
-const encryptionKey = () => {
-    const value = String(process.env.CLOUD_TRADER_ENCRYPTION_KEY || '').trim();
-    let key;
-    if (/^[a-f0-9]{64}$/i.test(value)) key = Buffer.from(value, 'hex');
-    else {
-        try { key = Buffer.from(value, 'base64'); } catch { key = null; }
-    }
-    if (!key || key.length !== 32) throw new Error('CLOUD_TRADER_ENCRYPTION_KEY must encode exactly 32 random bytes (base64 or 64 hex characters).');
-    return key;
 };
 
 const encryptToken = token => {
