@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useStore } from '@/hooks/useStore';
 import { DBOT_TABS } from '@/constants/bot-contents';
 import CloudTradingGuide from '../tutorials/cloud-trading-guide';
@@ -7,21 +7,50 @@ import './cloud-trader.scss';
 type CloudSection = 'home' | 'bots' | 'quick-bot' | 'bot-import' | 'ai-build' | 'strategies' | 'history' | 'guide';
 
 const NAV_ITEMS: Array<{ id: CloudSection; label: string; icon: string }> = [
-    { id: 'home', label: 'Home', icon: '⌂' },
-    { id: 'bots', label: 'Cloud Bots', icon: '▣' },
+    { id: 'home', label: 'Overview', icon: '⌂' },
+    { id: 'bots', label: 'My Bots', icon: '▣' },
     { id: 'quick-bot', label: 'Quick Bot', icon: 'ϟ' },
-    { id: 'bot-import', label: 'AI Bot Import', icon: '↥' },
-    { id: 'ai-build', label: 'AI Build', icon: '✦' },
-    { id: 'strategies', label: 'Strategies', icon: '◇' },
-    { id: 'history', label: 'History', icon: '⌁' },
+    { id: 'bot-import', label: 'Import Bot', icon: '↥' },
+    { id: 'ai-build', label: 'AI Builder', icon: '✦' },
+    { id: 'strategies', label: 'Bot Library', icon: '◇' },
+    { id: 'history', label: 'Trade History', icon: '⌁' },
 ];
+
+const BOT_TEMPLATES = [
+    { id: 'even-odd', name: 'Even & Odd', accent: 'blue', description: 'Digit contract starter · demo template', tags: ['Digits', 'Even/Odd'] },
+    { id: 'over-under', name: 'Over & Under', accent: 'green', description: 'Digit contract starter · demo template', tags: ['Digits', 'Over/Under'] },
+    { id: 'digit-match', name: 'Digit Match', accent: 'violet', description: 'Digit contract starter · demo template', tags: ['Digits', 'Match'] },
+    { id: 'rise-fall', name: 'Rise & Fall', accent: 'orange', description: 'Direction contract starter · demo template', tags: ['Up/Down', 'Ticks'] },
+];
+
+const COPIED_BOTS_STORAGE_KEY = 'tradepulse-cloud-trader-copied-bots';
 
 const CloudTrader = () => {
     const { client, dashboard } = useStore();
     const [section, setSection] = useState<CloudSection>('home');
+    const [copiedBots, setCopiedBots] = useState<string[]>(() => {
+        try {
+            const stored = JSON.parse(window.localStorage.getItem(COPIED_BOTS_STORAGE_KEY) || '[]');
+            return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : [];
+        } catch {
+            return [];
+        }
+    });
     const accountId = client?.loginid || 'No Deriv account connected';
     const accountType = client?.is_virtual ? 'Demo' : client?.loginid ? 'Real' : 'Not connected';
-    const sectionTitle = section === 'guide' ? 'How Cloud Trading works' : NAV_ITEMS.find(item => item.id === section)?.label || 'Home';
+    const sectionTitle = section === 'guide' ? 'How Cloud Trading works' : NAV_ITEMS.find(item => item.id === section)?.label || 'Overview';
+
+    useEffect(() => {
+        try {
+            window.localStorage.setItem(COPIED_BOTS_STORAGE_KEY, JSON.stringify(copiedBots));
+        } catch {
+            // Keep bot copying available in-memory when browser storage is disabled.
+        }
+    }, [copiedBots]);
+
+    const copyBot = (templateId: string) => {
+        setCopiedBots(current => [...current, `${templateId}-${Date.now()}`]);
+    };
 
     const goToLocalTab = (tab: number) => dashboard.setActiveTab(tab);
 
@@ -118,16 +147,90 @@ const CloudTrader = () => {
         </>
     );
 
+    const renderBotLibrary = (showCopiedBots: boolean) => (
+        <div className='cloud-trader__library'>
+            <header className='cloud-trader__library-heading'>
+                <div>
+                    <span className='cloud-trader__eyebrow'>{showCopiedBots ? 'YOUR WORKSPACE' : 'STARTER STRATEGIES'}</span>
+                    <h2>{showCopiedBots ? 'My Bots' : 'Copy a starter bot'}</h2>
+                    <p>{showCopiedBots ? 'Copies are saved in this browser only.' : 'Browse a template and make a local copy to customize in Bot Builder.'}</p>
+                </div>
+                {showCopiedBots && (
+                    <button type='button' className='cloud-trader__secondary-button' onClick={() => setSection('strategies')}>
+                        Browse templates
+                    </button>
+                )}
+            </header>
+
+            <div className='cloud-trader__local-copy-note' role='note'>
+                <strong>Local preview only.</strong> Copying adds an example to this browser; it does not create a cloud bot, connect a trade token, or start trading.
+            </div>
+
+            {showCopiedBots ? (
+                copiedBots.length ? (
+                    <div className='cloud-trader__template-grid'>
+                        {copiedBots.map((copyId, index) => {
+                            const template = BOT_TEMPLATES.find(bot => copyId.startsWith(`${bot.id}-`));
+                            if (!template) return null;
+                            return (
+                                <article className={`cloud-trader__template-card cloud-trader__template-card--${template.accent}`} key={copyId}>
+                                    <div className='cloud-trader__template-visual' aria-hidden='true'><span>{template.name === 'Even & Odd' ? 'E / O' : template.name === 'Over & Under' ? 'O / U' : template.name === 'Digit Match' ? '0 = ?' : '↑ / ↓'}</span></div>
+                                    <div className='cloud-trader__template-body'>
+                                        <span className='cloud-trader__template-label'>LOCAL COPY {index + 1}</span>
+                                        <h3>{template.name} (copy)</h3>
+                                        <p>Editable in the local Bot Builder. Not running.</p>
+                                        <button
+                                            type='button'
+                                            className='cloud-trader__secondary-button'
+                                            onClick={() => setCopiedBots(current => current.filter(id => id !== copyId))}
+                                        >
+                                            Remove copy
+                                        </button>
+                                    </div>
+                                </article>
+                            );
+                        })}
+                    </div>
+                ) : (
+                    <div className='cloud-trader__library-empty'>
+                        <span aria-hidden='true'>▣</span>
+                        <h3>No copied bots yet</h3>
+                        <p>Pick a starter template from the library. Your copy stays in this browser until you open Bot Builder.</p>
+                        <button type='button' className='cloud-trader__primary-button' onClick={() => setSection('strategies')}>
+                            Explore bot library
+                        </button>
+                    </div>
+                )
+            ) : (
+                <div className='cloud-trader__template-grid'>
+                    {BOT_TEMPLATES.map(template => (
+                        <article className={`cloud-trader__template-card cloud-trader__template-card--${template.accent}`} key={template.id}>
+                            <div className='cloud-trader__template-visual' aria-hidden='true'>
+                                <span>{template.name === 'Even & Odd' ? 'E / O' : template.name === 'Over & Under' ? 'O / U' : template.name === 'Digit Match' ? '0 = ?' : '↑ / ↓'}</span>
+                                <i>DEMO</i>
+                            </div>
+                            <div className='cloud-trader__template-body'>
+                                <span className='cloud-trader__template-label'>STARTER TEMPLATE</span>
+                                <h3>{template.name}</h3>
+                                <p>{template.description}</p>
+                                <div className='cloud-trader__template-tags'>{template.tags.map(tag => <span key={tag}>{tag}</span>)}</div>
+                                <button type='button' className='cloud-trader__primary-button' onClick={() => copyBot(template.id)}>
+                                    Copy bot
+                                </button>
+                            </div>
+                        </article>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+
     const renderSection = () => {
         switch (section) {
             case 'home':
                 return renderHome();
             case 'bots':
-                return renderEmptyState(
-                    'No cloud bots connected',
-                    'Cloud Bots will list server-run strategies and their live status once this site is connected to a cloud execution service. Nothing is running from this preview.',
-                    { label: 'See how cloud bots work', onClick: () => setSection('guide') }
-                );
+                return renderBotLibrary(true);
             case 'quick-bot':
                 return renderEmptyState(
                     'Quick Bot is not connected to a cloud runner',
@@ -147,11 +250,7 @@ const CloudTrader = () => {
                     { label: 'Open AI Developer', onClick: () => goToLocalTab(DBOT_TABS.AI_DEVELOPER) }
                 );
             case 'strategies':
-                return renderEmptyState(
-                    'Cloud strategy library is not connected',
-                    'This app’s Free Bots and AI Bots libraries are local workflows. They do not start a private server runner or connect a cloud trade token.',
-                    { label: 'Browse local strategies', onClick: () => goToLocalTab(DBOT_TABS.FREE_BOTS) }
-                );
+                return renderBotLibrary(false);
             case 'history':
                 return renderEmptyState(
                     'No cloud history available',
