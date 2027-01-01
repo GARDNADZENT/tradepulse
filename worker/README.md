@@ -20,8 +20,8 @@ Apply `supabase/migrations/20261012_cloud_trader_telegram_runner.sql` to the exa
 The app's existing public Supabase publishable key is **not** sufficient for these tables. Configure the following environment values in both the Vercel API project and the worker host:
 
 - `CLOUD_TRADER_SUPABASE_URL` — Supabase project URL.
-- `CLOUD_TRADER_SERVICE_ROLE_KEY` — Supabase service-role key (secret; never expose in browser variables).
-- `CLOUD_TRADER_ENCRYPTION_KEY` — an independently generated 32-byte key encoded as base64 or 64 hex characters. Keep a durable secure backup; losing it makes stored Deriv credentials unrecoverable. Rotate only with a planned re-encryption migration.
+- `CLOUD_TRADER_SERVICE_ROLE_KEY` — preferred legacy Supabase service-role credential. The worker/API can also read `SUPABASE_SERVICE_ROLE_KEY` or the existing server-only `SUPABASE_SECRET_KEY` (`sb_secret_...`). Never expose these in browser variables.
+- `CLOUD_TRADER_ENCRYPTION_KEY` — strongly recommended, independently generated 32-byte key encoded as base64 or 64 hex characters. Keep a durable secure backup; losing it makes stored Deriv credentials unrecoverable. If omitted, the API and worker derive a purpose-separated key with HKDF from the Supabase server key and project URL. Rotating that Supabase key or switching later to a dedicated encryption key will make existing OAuth ciphertext unreadable unless it is re-encrypted first.
 - `TELEGRAM_BOT_TOKEN` — the same Telegram bot token already used by `/api/telegram`.
 - `DERIV_LEGACY_APP_ID` — numeric Deriv WebSocket application ID (not the OAuth client ID). Optional `DERIV_WS_URL` can override the production WS endpoint.
 - `DERIV_OAUTH_APP_ID` (optional) — Deriv OAuth client ID sent as `Deriv-App-ID` while validating account ownership; otherwise the configured `NEXT_PUBLIC_DERIV_APP_ID` is used when available. `DERIV_OPTIONS_API_BASE_URL` can override the Deriv accounts-validation API base, and `DERIV_ENV=preview` selects Deriv staging.

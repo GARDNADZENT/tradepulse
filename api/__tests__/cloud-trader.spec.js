@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const {
-    encryptToken, decryptToken, sanitizeBot, hashCode,
+    encryptToken, decryptToken, sanitizeBot, hashCode, isConfigured, rest,
 } = require('../../server/cloud-trader');
 const webhook = require('../telegram-webhook');
 const cloudTraderApi = require('../cloud-trader');
@@ -75,6 +75,24 @@ describe('Persistent Cloud Trader backend safety', () => {
         const parts = encrypted.split('.');
         parts[3] = Buffer.from('tampered').toString('base64url');
         expect(() => decryptToken(parts.join('.'))).toThrow();
+    });
+
+    it('uses the existing Supabase secret API key as a server credential and derives a purpose-separated encryption key when needed', async () => {
+        process.env.CLOUD_TRADER_SUPABASE_URL = '';
+        process.env.SUPABASE_URL = 'https://supabase.example.test';
+        process.env.CLOUD_TRADER_SERVICE_ROLE_KEY = '';
+        process.env.SUPABASE_SERVICE_ROLE_KEY = '';
+        process.env.SUPABASE_SECRET_KEY = 'sb_secret_test-service-key';
+        process.env.CLOUD_TRADER_ENCRYPTION_KEY = '';
+
+        expect(isConfigured()).toBe(true);
+        const ciphertext = encryptToken('oauth-token-fallback-test');
+        expect(decryptToken(ciphertext)).toBe('oauth-token-fallback-test');
+        global.fetch = jest.fn(async () => mockResponse([]));
+        await rest('cloud_trader_runner_workers?select=worker_id');
+        const requestHeaders = global.fetch.mock.calls[0][1].headers;
+        expect(requestHeaders.apikey).toBe('sb_secret_test-service-key');
+        expect(requestHeaders.Authorization).toBeUndefined();
     });
 
     it('normalizes and bounds saved bot configuration instead of trusting browser values', () => {
