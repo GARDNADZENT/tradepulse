@@ -173,7 +173,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         await waitFor(() => expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument());
     });
 
-    it('renders the Home overview first and shows all 10 strategy cards in the Strategies section', async () => {
+    it('renders the Home overview first and shows all 22 strategy cards in the Strategies section', async () => {
         render(<AIBots />);
         expect(screen.getByTestId('cloud-trader-home')).toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'Trading overview' })).toBeInTheDocument();
@@ -188,7 +188,8 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
 
         expect(screen.getByTestId('rm-ai-bots-page')).toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'Strategies' })).toBeInTheDocument();
-        expect(screen.getByRole('note')).toHaveTextContent(/not a persistent 24\/7 cloud runner/i);
+        expect(screen.getByText(/not a persistent 24\/7 cloud runner/i)).toBeInTheDocument();
+        expect(screen.getAllByText(/a losing contract can lose its full stake/i).length).toBeGreaterThan(1);
 
         const expectedCards = [
             {
@@ -255,16 +256,44 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
             expect(cardEl).toHaveTextContent(item.desc);
         }
 
-        expect(screen.getAllByRole('button', { name: /Select strategy/i })).toHaveLength(10);
+        const referenceCards = [
+            ['11', 'Extreme Digit Reversal'],
+            ['12', 'Digit Frequency Imbalance'],
+            ['13', 'Alternating Digit Pattern'],
+            ['14', 'Digit Momentum Exhaustion'],
+            ['15', 'Multi-Window Digit Consensus'],
+            ['16', 'Statistical Regime Switcher'],
+            ['17', 'Trend and EMA Confluence'],
+            ['18', 'Digit Transition Matrix'],
+            ['19', 'Cross-Market Opportunity Scanner'],
+            ['20', 'Volatility Compression Breakout'],
+            ['21', 'Mean-Reversion Channel'],
+            ['22', 'Adaptive Ensemble Strategy'],
+        ];
+        referenceCards.forEach(([number, title]) => {
+            expect(screen.getByTestId(`ai-bot-card-${number}`)).toHaveTextContent(title);
+        });
+        expect(screen.getAllByRole('button', { name: /Select strategy/i })).toHaveLength(22);
+    });
+
+    it('keeps new-strategy recovery opt-in and persists the choice on the saved bot', () => {
+        renderStrategies();
+        selectStrategyToScanner(17);
+        const recoveryToggle = screen.getByRole('checkbox', { name: /Enable optional recovery/i });
+        expect(recoveryToggle).not.toBeChecked();
+        fireEvent.click(recoveryToggle);
+        expect(recoveryToggle).toBeChecked();
+        const savedBots = JSON.parse(window.localStorage.getItem('cloud_trader_saved_bots') || '[]');
+        expect(savedBots.find((bot: { strategyId: string }) => bot.strategyId === 'digit-transition-matrix')?.recoveryEnabled).toBe(true);
     });
 
     it('filters the strategy catalog by category and search text', () => {
         renderStrategies();
 
-        fireEvent.click(screen.getByRole('button', { name: /Digit patterns 7/ }));
-        expect(screen.getAllByRole('button', { name: /Select strategy/i })).toHaveLength(7);
+        fireEvent.click(screen.getByRole('button', { name: /Digit patterns 13/ }));
+        expect(screen.getAllByRole('button', { name: /Select strategy/i })).toHaveLength(13);
 
-        fireEvent.click(screen.getByRole('button', { name: /All 10/ }));
+        fireEvent.click(screen.getByRole('button', { name: /All 22/ }));
         fireEvent.change(screen.getByRole('searchbox', { name: 'Search strategies' }), {
             target: { value: 'Same Digit' },
         });
@@ -272,10 +301,10 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         expect(screen.getByText('Same Digit → Differs')).toBeInTheDocument();
     });
 
-    it('scans Volatility 90 (1s) on every bot, from 1 to 10', () => {
+    it('scans Volatility 90 (1s) on every bot, from 1 to 22', () => {
         renderStrategies();
         const loadButtons = screen.getAllByRole('button', { name: /Select strategy/i });
-        expect(loadButtons).toHaveLength(10);
+        expect(loadButtons).toHaveLength(22);
 
         for (let index = 0; index < loadButtons.length; index++) {
             // Re-query each pass: going back re-renders the cards, so the node
@@ -835,8 +864,12 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         expect(() => buildRiskManagerAIBotXml('same-digit-differ')).toThrow(/AI Scanner only/);
         // Bot 10 buys five contracts on one tick and re-ranks the digits every cycle.
         expect(() => buildRiskManagerAIBotXml('top-digit-matches')).toThrow(/AI Scanner only/);
+        for (const bot of RISK_MANAGER_AI_BOTS.filter(item => item.supportsOptionalRecovery)) {
+            expect(() => buildRiskManagerAIBotXml(bot.id)).toThrow(/AI Scanner only/);
+        }
         for (const bot of RISK_MANAGER_AI_BOTS.filter(
             item =>
+                !item.supportsOptionalRecovery &&
                 item.id !== 'under7-rec-evenodd-virtual' &&
                 item.id !== 'same-digit-differ' &&
                 item.id !== 'top-digit-matches'
