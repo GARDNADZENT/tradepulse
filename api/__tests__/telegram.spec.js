@@ -53,16 +53,34 @@ describe('Telegram serverless API', () => {
         expect(JSON.stringify(res.body)).not.toContain(process.env.TELEGRAM_BOT_TOKEN);
     });
 
-    it('discovers only chats returned by the bot update feed', async () => {
-        global.fetch.mockResolvedValue(telegramResponse([
-            { update_id: 1, message: { chat: { id: 123456, type: 'private', first_name: 'Ada', username: 'ada' } } },
-            { update_id: 2, message: { chat: { id: 123456, type: 'private', first_name: 'Ada', username: 'ada' } } },
-        ]));
+    it('discovers recent chats and responds to /start when Tradepulse checks updates', async () => {
+        global.fetch
+            .mockResolvedValueOnce(telegramResponse([
+                { update_id: 1, message: { chat: { id: 123456, type: 'private', first_name: 'Ada', username: 'ada' }, text: '/start' } },
+                { update_id: 2, message: { chat: { id: 123456, type: 'private', first_name: 'Ada', username: 'ada' }, text: 'hello' } },
+            ]))
+            .mockResolvedValueOnce(telegramResponse({ message_id: 10 }))
+            .mockResolvedValueOnce(telegramResponse([]));
         const res = responseMock();
 
         await handler(requestMock('POST', { action: 'discover' }), res);
 
         expect(res.body.chats).toEqual([{ chatId: '123456', title: 'Ada', username: '@ada' }]);
+        const [, welcomeOptions] = global.fetch.mock.calls[1];
+        expect(JSON.parse(welcomeOptions.body)).toMatchObject({
+            chat_id: 123456,
+            text: expect.stringContaining('Chat ID: 123456'),
+        });
+        const [ackUrl, ackOptions] = global.fetch.mock.calls[2];
+        expect(ackUrl).toContain('/getUpdates');
+        expect(JSON.parse(ackOptions.body).offset).toBe(3);
+    });
+
+    it('does not reply to /start unless chat discovery is requested', async () => {
+        global.fetch.mockResolvedValue(telegramResponse({ id: 10, first_name: 'Trader Bot', username: 'TraderBot' }));
+        await handler(requestMock('GET'), responseMock());
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(global.fetch.mock.calls[0][0]).toContain('/getMe');
     });
 
     it('sends the connection test only after confirming the selected chat', async () => {

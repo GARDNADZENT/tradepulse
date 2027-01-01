@@ -176,10 +176,21 @@ module.exports = async function handler(req, res) {
         if (updates.missingConfiguration) return json(res, 503, { error: 'Telegram is not configured on the server.' });
         if (!updates.ok) return json(res, 502, { error: 'Could not read recent bot messages. Open the bot and send /start, then try again.' });
         const chats = new Map();
-        for (const update of updates.result || []) {
-            const chat = update.message?.chat || update.channel_post?.chat;
+        const receivedUpdates = updates.result || [];
+        for (const update of receivedUpdates) {
+            const message = update.message || update.channel_post;
+            const chat = message?.chat;
             if (chat?.id && ['private', 'group', 'supergroup', 'channel'].includes(chat.type)) chats.set(String(chat.id), chatLabel(chat));
+            if (update.message?.text && /^\/start(?:@\w+)?(?:\s|$)/i.test(update.message.text) && chat?.id) {
+                await telegramCall('sendMessage', {
+                    chat_id: chat.id,
+                    text: `TradePulse alerts are ready. Return to TradePulse and click Find my chats to connect this chat. Chat ID: ${chat.id}`,
+                    disable_web_page_preview: true,
+                });
+            }
         }
+        const latestUpdateId = receivedUpdates.reduce((latest, update) => Math.max(latest, Number(update.update_id) || 0), -1);
+        if (latestUpdateId >= 0) await telegramCall('getUpdates', { offset: latestUpdateId + 1, limit: 1, timeout: 0, allowed_updates: ['message', 'channel_post'] });
         return json(res, 200, { chats: [...chats.values()].slice(-20) });
     }
 

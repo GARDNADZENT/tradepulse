@@ -139,8 +139,9 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         expect(screen.getByText('Telegram notifications')).toBeInTheDocument();
         expect(screen.getByText('Not connected')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Configure Telegram' }));
-        expect(screen.getByRole('status')).toHaveTextContent(/TELEGRAM_BOT_TOKEN/i);
-        expect(screen.getByRole('status')).toHaveTextContent(/do not configure a webhook/i);
+        expect(screen.getByRole('status')).toHaveTextContent(/Telegram notifications are currently unavailable/i);
+        expect(screen.queryByText(/Server setup required/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/TELEGRAM_BOT_TOKEN/i)).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Close' }));
         fireEvent.click(screen.getByRole('button', { name: 'Strategies' }));
 
