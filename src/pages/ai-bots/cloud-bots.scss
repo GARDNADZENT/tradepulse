@@ -1,0 +1,41 @@
+
+.ctai-strategy-tags { display: flex; flex-wrap: wrap; gap: 0.55rem; margin-top: 0.9rem; }
+.ctai-strategy-tags span { padding: 0.35rem 0.75rem; border: 1px solid #d6dde7; border-radius: 99rem; background: #f3f6fa; color: #4f5f73; font-size: 0.95rem; }
+
+.rm-ai-bots--scanner {
+    background: transparent;
+    color: #182230;
+    .rm-ai-scanner__topbar, .rm-ai-scanner__setup-card, .rm-ai-scanner__live-card, .rm-ai-scanner__deploy-card, .rm-ai-scanner__footer { background: #fff; border-color: #dce2e8; box-shadow: 0 1px 2px #1f29370a; }
+    .rm-ai-scanner__topbar-title, .rm-ai-scanner__setup-title, .rm-ai-scanner__live-title, .rm-ai-scanner__row-name { color: #182230; }
+    .rm-ai-scanner__topbar-desc, .rm-ai-scanner__row-sub, .rm-ai-scanner__footer-msg { color: #6e7b8d; }
+    .rm-ai-scanner__back-btn, .rm-ai-scanner__status-pill { background: #f4f6f9; border-color: #dce2e8; color: #354357; }
+    .rm-ai-scanner__rule-box { background: #f0f3f7; border-color: #dce2e8; }
+    .rm-ai-scanner__rule-heading, .rm-ai-scanner__label, .rm-ai-scanner__setup-sub { color: #718096; }
+    .rm-ai-scanner__rule-line { color: #293548; }
+    .rm-ai-scanner__rule-select, .rm-ai-scanner__select, .rm-ai-scanner__input { background: #fff; border-color: #cbd5e1; color: #182230; }
+    .rm-ai-scanner__rows { background: #f0f3f7; }
+    .rm-ai-scanner__row { border-color: #dce2e8; }
+    .rm-ai-scanner__row-quote { color: #778394; }
+    .rm-ai-scanner__row-digits span { background: #fff; border-color: #dce2e8; color: #344256; }
+    .rm-ai-scanner__footer-pl { color: #182230; }
+}
+
+.ctai-cloud-bots {
+    background: transparent;
+    color: #182230;
+    .ctai-cloud-bots__toolbar, .ctai-cloud-bots__card, .ctai-cloud-bots__empty { background: #fff; border-color: #dce2e8; box-shadow: 0 1px 2px #1f29370a; }
+    .ctai-cloud-bots__card-head h2, .ctai-cloud-bots__empty h2 { color: #182230; }
+    .ctai-cloud-bots__card-head span { background: #f3f6fa; color: #4b5666; }
+    .ctai-cloud-bots__description { color: #596779; }
+    .ctai-cloud-bots__metrics, .ctai-cloud-bots__risk { background: #f0f3f7; }
+    .ctai-cloud-bots__metrics b, .ctai-cloud-bots__risk b { color: #182230; }
+}
+
+@media (max-width: 1300px) {
+    .rm-ai-scanner__main { grid-template-columns: minmax(31rem, 0.9fr) minmax(31rem, 1.1fr); }
+    .rm-ai-scanner__deploy-card { grid-column: 1 / -1; }
+}
+@media (max-width: 960px) {
+    .rm-ai-scanner__main { grid-template-columns: 1fr; }
+    .rm-ai-scanner__deploy-card { grid-column: auto; }
+}
