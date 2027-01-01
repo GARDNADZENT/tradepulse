@@ -68,7 +68,7 @@ const handleCommand = async (message, command) => {
     const normalized = command.replace(/@\w+/, '').trim();
 
     if (/^\/start(?:\s|$)/i.test(normalized)) {
-        return sendText(chatId, `TradePulse Telegram is ready. Chat ID: ${chatId}\nLink your Deriv account from TradePulse, then use /startbot, /pausebot, /stopbot, /status, or /unlink. The REAL account needs a separate confirmation button before a remote start.`);
+        return sendText(chatId, `TradePulse Telegram is ready. Chat ID: ${chatId}\nAlerts and bot controls are separate. In TradePulse, open Manage Telegram and choose Link bot controls, then tap the confirmation button sent here. You do not need to type a link code. After linking, use /startbot, /pausebot, /stopbot, /status, or /unlink. REAL starts still require a separate risk confirmation.`);
     }
     const linkMatch = normalized.match(/^\/link\s+([a-f0-9]{8})$/i);
     if (linkMatch) return linkChat(message, linkMatch);
@@ -154,6 +154,47 @@ const handleCommand = async (message, command) => {
     return sendText(chatId, 'Unknown command. Use /startbot, /pausebot, /stopbot, or /status.');
 };
 
+const handleLinkConfirmation = async query => {
+    const chatId = String(query.message?.chat?.id || '');
+    const senderId = String(query.from?.id || '');
+    if (!validChatId(chatId) || query.message?.chat?.type !== 'private' || senderId !== chatId) {
+        return answerCallback(query.id, 'Open the link request in the same private chat that received it.');
+    }
+    const [action, token] = String(query.data || '').split(':');
+    if (!token || !['linkconfirm', 'linkcancel'].includes(action) || !/^[A-F0-9]{32}$/i.test(token)) {
+        return answerCallback(query.id, 'This link request is invalid. Request a new link from TradePulse.');
+    }
+
+    const tokenHash = hashCode(token);
+    const expiresFilter = encodeURIComponent(new Date().toISOString());
+    const pendingFilter = `pending_telegram_chat_id=eq.${encodeURIComponent(chatId)}&link_code_hash=eq.${tokenHash}&link_expires_at=gt.${expiresFilter}`;
+    const rows = await rest(`${table}?${pendingFilter}&select=loginid&limit=1`);
+    if (!rows?.length) return answerCallback(query.id, 'This link request expired or was already used. Request a new one from TradePulse.');
+
+    const loginid = String(rows[0].loginid);
+    if (action === 'linkcancel') {
+        const cancelled = await rest(`${table}?loginid=eq.${encodeURIComponent(loginid)}&${pendingFilter}`, {
+            method: 'PATCH', prefer: 'return=representation', body: {
+                pending_telegram_chat_id: null, link_code_hash: null, link_expires_at: null,
+                updated_at: new Date().toISOString(),
+            },
+        });
+        if (!cancelled?.length) return answerCallback(query.id, 'This link request expired or was already used.');
+        await answerCallback(query.id, 'Link request cancelled.');
+        return sendText(chatId, 'Telegram control linking was cancelled. No chat was linked.');
+    }
+
+    const linked = await rest(`${table}?loginid=eq.${encodeURIComponent(loginid)}&${pendingFilter}`, {
+        method: 'PATCH', prefer: 'return=representation', body: {
+            telegram_chat_id: chatId, pending_telegram_chat_id: null, link_code_hash: null, link_expires_at: null,
+            updated_at: new Date().toISOString(),
+        },
+    });
+    if (!linked?.length) return answerCallback(query.id, 'This link request expired or was already used. Request a new one from TradePulse.');
+    await answerCallback(query.id, 'Telegram controls linked.');
+    return sendText(chatId, 'Telegram controls are linked to your Deriv account. Available commands: /startbot, /pausebot, /stopbot, /status, /unlink.');
+};
+
 const handleConfirmation = async query => {
     const chatId = String(query.message?.chat?.id || '');
     if (!validChatId(chatId) || query.message?.chat?.type !== 'private') return answerCallback(query.id, 'Use the linked private chat.');
@@ -208,8 +249,12 @@ module.exports = async function telegramWebhook(req, res) {
 
     if (req.body?.callback_query) {
         if (!isConfigured()) return response(res, 503, { error: 'Persistent runner is not configured.' });
-        try { await handleConfirmation(req.body.callback_query); return response(res, 200, { ok: true }); }
-        catch (error) { return response(res, 502, { error: safeError(error) }); }
+        try {
+            const query = req.body.callback_query;
+            if (/^link(?:confirm|cancel):/.test(String(query.data || ''))) await handleLinkConfirmation(query);
+            else await handleConfirmation(query);
+            return response(res, 200, { ok: true });
+        } catch (error) { return response(res, 502, { error: safeError(error) }); }
     }
     const message = req.body?.message;
     const chatId = message?.chat?.id;

@@ -26,7 +26,7 @@ The app's existing public Supabase publishable key is **not** sufficient for the
 - `DERIV_LEGACY_APP_ID` — numeric Deriv WebSocket application ID (not the OAuth client ID). Optional `DERIV_WS_URL` can override the production WS endpoint.
 - `DERIV_OAUTH_APP_ID` (optional) — Deriv OAuth client ID sent as `Deriv-App-ID` while validating account ownership; otherwise the configured `NEXT_PUBLIC_DERIV_APP_ID` is used when available. `DERIV_OPTIONS_API_BASE_URL` can override the Deriv accounts-validation API base, and `DERIV_ENV=preview` selects Deriv staging.
 
-The repo's Vercel project is not identified here, and no remote Supabase/Vercel settings are changed by this scaffold. Add the API variables to the correct Vercel project before enabling the bot. In the app, sign in with Deriv OAuth (PAT sessions are not stored), select/open a saved bot to sync its configuration, connect a private Telegram chat, choose **Link bot controls**, and reply `/link CODE` in that chat. If another user's active webhook already owns Telegram updates, the app will not remove it to run polling; start the bot in Telegram, copy the Chat ID shown by `/start`, and paste it into the app. Reopening another saved bot makes it the single remotely selected bot for that Deriv account; changing its settings is blocked while the remote runner is running/paused.
+In the app, sign in with Deriv OAuth (PAT sessions are not stored), select/open a saved bot to sync its configuration, connect a private Telegram chat, choose **Link bot controls**, and tap the one-time confirmation button sent to that same chat within 10 minutes. The button is bound to the authenticated Deriv account and the pending chat; old `/link CODE` requests remain accepted only while their original code is valid. If another user's active webhook already owns Telegram updates, the app will not remove it to run polling; start the bot in Telegram, copy the Chat ID shown by `/start`, and paste it into the app. Reopening another saved bot makes it the single remotely selected bot for that Deriv account; changing its settings is blocked while the remote runner is running/paused.
 
 ## Worker deployment
 
@@ -51,7 +51,7 @@ The process requires a numeric `DERIV_LEGACY_APP_ID` and private Supabase creden
 ## Supported control lifecycle
 
 - `sync` is initiated by the web app and validated against Deriv OAuth; only the currently selected saved bot config is stored server-side for each Deriv login ID.
-- Telegram `/link CODE` binds a private chat only after a short-lived code is sent to that chat and confirmed from that same chat.
+- Telegram control linking uses a one-time, expiring inline confirmation bound to the authenticated account and same private chat. Legacy `/link CODE` replies remain supported for any unexpired preexisting request.
 - `/startbot` errors if no saved bot is selected. DEMO starts require a fresh worker heartbeat. REAL starts require a second, expiring inline confirmation; old acknowledgements cannot authorize a later start.
 - `/pausebot`, `/stopbot`, and `/status` operate on the persistent row, not browser local storage.
 - The worker preserves open contract IDs and an ambiguous-order latch in durable state. If a purchase might have reached Deriv but the result is uncertain, it stops rather than retrying automatically.

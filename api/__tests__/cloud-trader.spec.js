@@ -45,7 +45,10 @@ describe('Persistent Cloud Trader backend safety', () => {
             if (String(url).includes('api.telegram.org')) {
                 const payload = JSON.parse(options.body || '{}');
                 messages.push({ url: String(url), payload });
-                return mockResponse({ ok: true, result: { message_id: 1 } });
+                const result = String(url).endsWith('/getChat')
+                    ? { id: 7654321, type: 'private' }
+                    : { message_id: 1 };
+                return mockResponse({ ok: true, result });
             }
             const path = new URL(String(url)).pathname.replace('/rest/v1/', '');
             const query = new URL(String(url)).searchParams;
@@ -56,10 +59,16 @@ describe('Persistent Cloud Trader backend safety', () => {
                 const patch = JSON.parse(options.body);
                 patches.push(patch);
                 Object.assign(account, patch);
+                if (options.headers?.Prefer?.includes('return=representation')) return mockResponse([account]);
                 return mockResponse(null, 204);
             }
             if (path === 'cloud_trader_runner_accounts') {
-                if (query.get('telegram_chat_id') === 'eq.7654321') return mockResponse([account]);
+                const byLogin = query.get('loginid') === `eq.${account.loginid}`;
+                const byLinkedChat = query.get('telegram_chat_id') === `eq.${account.telegram_chat_id}` && account.telegram_chat_id;
+                const byPendingLink = query.get('pending_telegram_chat_id') === `eq.${account.pending_telegram_chat_id}` &&
+                    query.get('link_code_hash') === `eq.${account.link_code_hash}` &&
+                    Date.parse(account.link_expires_at || '') > Date.now();
+                if (byLogin || byLinkedChat || byPendingLink) return mockResponse([account]);
                 return mockResponse([]);
             }
             return mockResponse([]);
@@ -122,6 +131,25 @@ describe('Persistent Cloud Trader backend safety', () => {
         expect(inserted.access_token_ciphertext).not.toContain('oauth-token-value-12345');
         expect(decryptToken(inserted.access_token_ciphertext)).toBe('oauth-token-value-12345');
         expect(inserted).toMatchObject({ loginid: 'VRTC1234567', account_type: 'DEMO', currency: 'EUR', bot_config: expect.objectContaining({ strategyId: 'even-odd-ai' }) });
+    });
+
+    it('sends an expiring one-tap Telegram link confirmation without exposing the link token in message text', async () => {
+        const req = {
+            method: 'POST',
+            headers: { host: 'tradepulse.example.test', origin: 'https://tradepulse.example.test', 'content-type': 'application/json' },
+            body: { action: 'link', loginid: account.loginid, accessToken: 'oauth-token-value-12345', chatId: '7654321' },
+        };
+        const res = responseMock();
+        await cloudTraderApi(req, res);
+        expect(res.statusCode).toBe(200);
+        const sent = messages.find(item => item.url.endsWith('/sendMessage')).payload;
+        const [confirm, cancel] = sent.reply_markup.inline_keyboard[0];
+        expect(confirm.callback_data).toMatch(/^linkconfirm:[A-F0-9]{32}$/);
+        expect(cancel.callback_data).toMatch(/^linkcancel:[A-F0-9]{32}$/);
+        const token = confirm.callback_data.split(':')[1];
+        expect(account.link_code_hash).toBe(hashCode(token));
+        expect(sent.text).not.toContain(token);
+        expect(res.body.message).toMatch(/Tap Confirm/);
     });
 
     it('refuses to store an OAuth token that does not authorize the requested Deriv account', async () => {
@@ -190,6 +218,67 @@ describe('Persistent Cloud Trader backend safety', () => {
         expect(account.runner_state).toBe('starting');
         expect(account.risk_acknowledged_at).toBeTruthy();
         expect(account.pending_confirmation_hash).toBeNull();
+    });
+
+    it('links a Telegram chat only when the same private chat confirms the one-time inline request', async () => {
+        const token = 'C'.repeat(32);
+        account.telegram_chat_id = null;
+        account.pending_telegram_chat_id = '7654321';
+        account.link_code_hash = hashCode(token);
+        account.link_expires_at = new Date(Date.now() + 120000).toISOString();
+        const req = {
+            method: 'POST', headers: { 'x-telegram-bot-api-secret-token': secretFor(process.env.TELEGRAM_BOT_TOKEN) },
+            body: { callback_query: {
+                id: 'link-callback-1', from: { id: 7654321 }, data: `linkconfirm:${token}`,
+                message: { chat: { id: 7654321, type: 'private' } },
+            } },
+        };
+        const res = responseMock();
+        await webhook(req, res);
+        expect(res.statusCode).toBe(200);
+        expect(account.telegram_chat_id).toBe('7654321');
+        expect(account.pending_telegram_chat_id).toBeNull();
+        expect(account.link_code_hash).toBeNull();
+        expect(messages.at(-1).payload.text).toMatch(/controls are linked/);
+    });
+
+    it('allows the same private chat to cancel a pending link without binding the account', async () => {
+        const token = 'E'.repeat(32);
+        account.telegram_chat_id = null;
+        account.pending_telegram_chat_id = '7654321';
+        account.link_code_hash = hashCode(token);
+        account.link_expires_at = new Date(Date.now() + 120000).toISOString();
+        const req = {
+            method: 'POST', headers: { 'x-telegram-bot-api-secret-token': secretFor(process.env.TELEGRAM_BOT_TOKEN) },
+            body: { callback_query: {
+                id: 'link-callback-cancel', from: { id: 7654321 }, data: `linkcancel:${token}`,
+                message: { chat: { id: 7654321, type: 'private' } },
+            } },
+        };
+        await webhook(req, responseMock());
+        expect(account.telegram_chat_id).toBeNull();
+        expect(account.pending_telegram_chat_id).toBeNull();
+        expect(account.link_code_hash).toBeNull();
+        expect(messages.at(-1).payload.text).toMatch(/was cancelled/);
+    });
+
+    it('does not link a Telegram chat when confirmation comes from another private chat', async () => {
+        const token = 'D'.repeat(32);
+        account.telegram_chat_id = null;
+        account.pending_telegram_chat_id = '7654321';
+        account.link_code_hash = hashCode(token);
+        account.link_expires_at = new Date(Date.now() + 120000).toISOString();
+        const req = {
+            method: 'POST', headers: { 'x-telegram-bot-api-secret-token': secretFor(process.env.TELEGRAM_BOT_TOKEN) },
+            body: { callback_query: {
+                id: 'link-callback-2', from: { id: 8888888 }, data: `linkconfirm:${token}`,
+                message: { chat: { id: 8888888, type: 'private' } },
+            } },
+        };
+        await webhook(req, responseMock());
+        expect(account.telegram_chat_id).toBeNull();
+        expect(account.pending_telegram_chat_id).toBe('7654321');
+        expect(messages.some(item => item.url.endsWith('/sendMessage') && /controls are linked/.test(item.payload.text))).toBe(false);
     });
 
     it('does not start a REAL account when the confirmation came from a different Telegram chat', async () => {
