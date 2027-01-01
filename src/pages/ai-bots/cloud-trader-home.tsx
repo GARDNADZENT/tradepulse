@@ -72,10 +72,12 @@ const TelegramIcon = () => (
     </span>
 );
 
-const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategies }: {
+const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategies, openTelegramSettings = false, onTelegramSettingsOpened }: {
     isBotRunning: boolean;
     activeBotName: string | null;
     onOpenStrategies: () => void;
+    openTelegramSettings?: boolean;
+    onTelegramSettingsOpened?: () => void;
 }) => {
     const { client, transactions } = useStore();
     const currency = client?.currency || 'USD';
@@ -89,6 +91,13 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategie
     const [telegramChats, setTelegramChats] = useState<TelegramChat[]>([]);
     const [telegramBusy, setTelegramBusy] = useState(false);
     const [telegramMessage, setTelegramMessage] = useState('');
+
+    useEffect(() => {
+        if (openTelegramSettings) {
+            setShowTelegramDetails(true);
+            onTelegramSettingsOpened?.();
+        }
+    }, [openTelegramSettings, onTelegramSettingsOpened]);
 
     useEffect(() => {
         let active = true;
