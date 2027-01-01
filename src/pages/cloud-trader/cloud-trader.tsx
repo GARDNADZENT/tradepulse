@@ -153,7 +153,7 @@ const CloudTrader = () => {
                 <div>
                     <span className='cloud-trader__eyebrow'>{showCopiedBots ? 'YOUR WORKSPACE' : 'STARTER STRATEGIES'}</span>
                     <h2>{showCopiedBots ? 'My Bots' : 'Copy a starter bot'}</h2>
-                    <p>{showCopiedBots ? 'Copies are saved in this browser only.' : 'Browse a template and make a local copy to customize in Bot Builder.'}</p>
+                    <p>{showCopiedBots ? 'Preview copies are saved in this browser only.' : 'Browse a template and add a preview copy to My Bots.'}</p>
                 </div>
                 {showCopiedBots && (
                     <button type='button' className='cloud-trader__secondary-button' onClick={() => setSection('strategies')}>
@@ -178,7 +178,7 @@ const CloudTrader = () => {
                                     <div className='cloud-trader__template-body'>
                                         <span className='cloud-trader__template-label'>LOCAL COPY {index + 1}</span>
                                         <h3>{template.name} (copy)</h3>
-                                        <p>Editable in the local Bot Builder. Not running.</p>
+                                        <p>Preview card only—not bot XML, and it cannot run or trade.</p>
                                         <button
                                             type='button'
                                             className='cloud-trader__secondary-button'
@@ -195,7 +195,7 @@ const CloudTrader = () => {
                     <div className='cloud-trader__library-empty'>
                         <span aria-hidden='true'>▣</span>
                         <h3>No copied bots yet</h3>
-                        <p>Pick a starter template from the library. Your copy stays in this browser until you open Bot Builder.</p>
+                        <p>Pick a starter template from the library. The saved card is only a preview; it does not create or run a trading bot.</p>
                         <button type='button' className='cloud-trader__primary-button' onClick={() => setSection('strategies')}>
                             Explore bot library
                         </button>
