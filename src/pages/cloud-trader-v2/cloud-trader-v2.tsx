@@ -8,7 +8,7 @@ import './cloud-trader-v2.scss';
 type Page = 'home' | 'bots' | 'history';
 type HistoryTab = 'trades' | 'activity';
 type Range = 'today' | '7d' | '30d' | 'all';
-type WorkerStatus = 'checking' | 'online' | 'offline' | 'unconfigured' | 'unavailable';
+type WorkerStatus = 'checking' | 'online' | 'offline' | 'unsupported' | 'unconfigured' | 'unavailable';
 
 const ranges: Array<{ id: Range; label: string }> = [
     { id: 'today', label: 'Today' },
@@ -84,7 +84,7 @@ const CloudTraderV2 = observer(() => {
                 const response = await fetch('/api/cloud-trader-v2/status', { headers: { Accept: 'application/json' } });
                 if (!response.ok) throw new Error('Worker status endpoint unavailable');
                 const result = await response.json();
-                const validStatuses: WorkerStatus[] = ['online', 'offline', 'unconfigured', 'unavailable'];
+                const validStatuses: WorkerStatus[] = ['online', 'offline', 'unsupported', 'unconfigured', 'unavailable'];
                 if (!cancelled) {
                     setWorkerStatus(validStatuses.includes(result?.status) ? result.status : 'unavailable');
                     setWorkerHeartbeat(typeof result?.lastHeartbeatAt === 'string' ? result.lastHeartbeatAt : null);
@@ -120,19 +120,28 @@ const CloudTraderV2 = observer(() => {
         checking: 'Checking cloud worker status…',
         online: 'Worker service is online',
         offline: 'Cloud worker is not connected',
+        unsupported: 'Vercel-only hosting cannot run an always-on worker',
         unconfigured: 'Cloud worker backend is not configured',
         unavailable: 'Could not verify cloud worker status',
     }[workerStatus];
     const workerMessage = workerStatus === 'online'
         ? `A recent heartbeat confirms the worker process is online${workerHeartbeat ? ` as of ${new Date(workerHeartbeat).toLocaleTimeString()}` : ''}. This health-only release does not execute trades.`
         : workerStatus === 'offline'
-          ? 'Deploy the background worker service from this TradePulse repository. Existing browser bots are not 24/7 cloud processes.'
-          : workerStatus === 'unconfigured'
+          ? 'No background worker heartbeat has been received. Existing browser bots are not 24/7 cloud processes.'
+          : workerStatus === 'unsupported'
+            ? 'This Vercel-only deployment serves the app and API, but it cannot keep a trading process running after the browser closes. Bots run only while their browser session is active.'
+            : workerStatus === 'unconfigured'
             ? 'The existing app backend is missing its private database configuration. Configure the TradePulse service environment before starting the worker.'
             : workerStatus === 'checking'
               ? 'Checking the same-project worker heartbeat. No bot will start while execution is disabled.'
               : 'The worker health endpoint or database could not be reached. No bot will start while the service status is unknown.';
-    const workerLabel = workerStatus === 'online' ? 'ONLINE · EXECUTION OFF' : workerStatus === 'checking' ? 'CHECKING…' : 'SETUP REQUIRED';
+    const workerLabel = workerStatus === 'online'
+        ? 'ONLINE · EXECUTION OFF'
+        : workerStatus === 'checking'
+          ? 'CHECKING…'
+          : workerStatus === 'unsupported'
+            ? 'VERCEL-ONLY · NOT ALWAYS-ON'
+            : 'SETUP REQUIRED';
 
     return <div className='ctv2' data-testid='cloud-trader-v2'>
         <header className='ctv2__topbar'>

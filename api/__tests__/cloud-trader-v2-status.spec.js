@@ -16,11 +16,13 @@ const originalFetch = global.fetch;
 const originalUrl = process.env.SUPABASE_URL;
 const originalSecret = process.env.SUPABASE_SECRET_KEY;
 const originalServiceRole = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const originalVercel = process.env.VERCEL;
 
 beforeEach(() => {
     delete process.env.SUPABASE_URL;
     delete process.env.SUPABASE_SECRET_KEY;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    delete process.env.VERCEL;
     global.fetch = jest.fn();
 });
 
@@ -32,6 +34,8 @@ afterAll(() => {
     else process.env.SUPABASE_SECRET_KEY = originalSecret;
     if (originalServiceRole === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     else process.env.SUPABASE_SERVICE_ROLE_KEY = originalServiceRole;
+    if (originalVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = originalVercel;
 });
 
 describe('GET /api/cloud-trader-v2/status', () => {
@@ -73,6 +77,17 @@ describe('GET /api/cloud-trader-v2/status', () => {
         const res = makeResponse();
         await handler({ method: 'GET' }, res);
         expect(res.body).toEqual({ status: 'offline', lastHeartbeatAt: null, workerVersion: null, executionEnabled: false });
+    });
+
+    test('explains that a Vercel-only app deployment is not an always-on worker', async () => {
+        process.env.VERCEL = '1';
+        process.env.SUPABASE_URL = 'https://tradepulse.supabase.co';
+        process.env.SUPABASE_SECRET_KEY = 'test-server-key';
+        global.fetch.mockResolvedValue({ ok: true, json: async () => [] });
+        const res = makeResponse();
+        await handler({ method: 'GET' }, res);
+        expect(res.body.status).toBe('unsupported');
+        expect(res.body.executionEnabled).toBe(false);
     });
 
     test('does not expose database errors', async () => {
