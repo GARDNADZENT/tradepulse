@@ -53,10 +53,14 @@
     &__notice { display: flex; gap: 1rem; margin-bottom: 1.5rem; padding: 1.2rem 1.5rem; border: 1px solid rgba(117,177,246,.25); border-radius: .9rem; background: rgba(117,177,246,.06); color: #c7d7e9; }
     &__notice span { color: var(--ctv2-muted); }
     &__cloud-status { display: flex; align-items: center; gap: 1.2rem; margin-bottom: 1.8rem; padding: 1.35rem 1.5rem; border: 1px solid rgba(237,188,95,.26); border-radius: 1rem; background: rgba(237,188,95,.065); }
+    &__cloud-status.is-online { border-color: rgba(116,224,187,.28); background: rgba(116,224,187,.07); }
     &__status-icon { display: grid; flex: 0 0 2.8rem; height: 2.8rem; place-items: center; border: 1px solid rgba(237,188,95,.4); border-radius: 50%; color: #efc86f; font-weight: 800; }
+    &__cloud-status.is-online .ctv2__status-icon { border-color: rgba(116,224,187,.4); color: var(--ctv2-accent); }
     &__cloud-status strong { color: #f2d58f; }
+    &__cloud-status.is-online strong { color: var(--ctv2-accent); }
     &__cloud-status p { margin: .4rem 1rem 0 0; color: #a9a79a; font-size: 1.15rem; line-height: 1.5; }
     &__status-label { flex: 0 0 auto; margin-left: auto; color: #e9c66f; font-size: 1rem; font-weight: 800; letter-spacing: .08em; }
+    &__cloud-status.is-online .ctv2__status-label { color: var(--ctv2-accent); }
     &__today { display: grid; grid-template-columns: 2fr repeat(3,1fr); align-items: center; margin-bottom: 1.5rem; border: 1px solid var(--ctv2-border); border-radius: 1.15rem; background: linear-gradient(105deg,#172537,#141d2b); }
     &__today > div { min-height: 8.3rem; padding: 1.5rem 2rem; border-left: 1px solid var(--ctv2-border); }
     &__today > div:first-child { border-left: 0; }
