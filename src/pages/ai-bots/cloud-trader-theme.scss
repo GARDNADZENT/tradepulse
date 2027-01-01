@@ -30,19 +30,19 @@
     --ctai-shadow-sm: 0 2px 8px rgba(7, 22, 47, 0.06);
     --ctai-shadow-md: 0 12px 32px rgba(7, 22, 47, 0.1);
 
-    background: var(--ctai-slate-100);
+    background: var(--ctai-white);
     color: var(--ctai-slate-950);
     font-family: var(--ctai-font-sans);
 
     &__main {
         min-width: 0;
-        padding: 2.4rem;
-        background: var(--ctai-slate-100);
+        padding: 1.8rem 1.6rem;
+        background: var(--ctai-white);
     }
 
     .ctai-nav {
-        flex: 0 0 23.2rem;
-        width: 23.2rem;
+        flex: 0 0 19rem;
+        width: 19rem;
         min-height: calc(100vh - 9.6rem);
         height: auto;
         padding: 1.8rem 1.2rem;
@@ -102,6 +102,70 @@
         border-radius: var(--ctai-radius-sm);
     }
 
+    // Keep the Cloud Bots screen close to the supplied reference: a compact
+    // filter strip above two restrained cards, not a stretched dashboard grid.
+    .ctai-cloud-bots__toolbar {
+        min-height: 5.6rem;
+        margin: 0 0 1.8rem;
+        padding: 0.55rem;
+        border-color: #dce2e8;
+        border-radius: 1rem;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    .ctai-cloud-bots__tabs { background: #f1f3f6; }
+    .ctai-cloud-bots__tabs button { min-height: 3.3rem; color: #505969; font-size: 1rem; }
+    .ctai-cloud-bots__tabs button.is-active { color: #2855a0; }
+    .ctai-cloud-bots__search { width: min(17.5rem, 100%); border-radius: 0.8rem; }
+    .ctai-cloud-bots__search input { height: 3.6rem; }
+    .ctai-cloud-bots__new { min-height: 3.8rem; white-space: nowrap; }
+
+    .ctai-cloud-bots__grid {
+        max-width: 76rem;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.2rem;
+    }
+
+    .ctai-cloud-bots__card {
+        gap: 0.85rem;
+        padding: 1.3rem;
+        border-radius: 1.15rem;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .ctai-cloud-bots__card-head { align-items: center; }
+    .ctai-cloud-bots__card-head h2 { font-size: 1.35rem; }
+    .ctai-cloud-bots__card-tools { display: flex; align-items: center; gap: 0.8rem; }
+    .ctai-cloud-bots__pin { width: 1.3rem; height: 1.3rem; fill: #737d8b; }
+    .ctai-cloud-bots__account-pill { padding: 0.3rem 0.8rem; border: 1px solid #d9dee5; border-radius: 999px; background: #f2f4f7; color: #4e5969; font-size: 0.9rem; line-height: 1.2; }
+
+    .ctai-cloud-bots__strategy-line { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
+    .ctai-cloud-bots__run-state { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 0.45rem; color: #667386; font-size: 0.95rem; }
+    .ctai-cloud-bots__run-state i { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #8b95a2; }
+    .ctai-cloud-bots__run-state.is-running { color: #14854f; font-weight: 650; }
+    .ctai-cloud-bots__run-state.is-running i { background: #118b52; }
+    .ctai-cloud-bots__strategy { min-width: 0; overflow: hidden; margin: 0; color: #8993a1; font-size: 0.9rem; text-overflow: ellipsis; white-space: nowrap; }
+    .ctai-cloud-bots__description { display: -webkit-box; min-height: 2.8rem; overflow: hidden; margin: 0; color: #69778a; font-size: 0.93rem; line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+    .ctai-cloud-bots__metrics {
+        padding: 0.75rem 0;
+        border-top-color: #e6e9ed;
+        border-bottom-color: #e6e9ed;
+    }
+    .ctai-cloud-bots__metrics span { gap: 0.3rem; color: #8792a0; font-size: 0.86rem; }
+    .ctai-cloud-bots__metrics b { color: #263447; font-size: 1rem; }
+    .ctai-cloud-bots__metrics b i { color: #13854f; font-style: normal; }
+    .ctai-cloud-bots__metrics b.is-negative { color: #c23442; }
+    .ctai-cloud-bots__metrics b.is-positive { color: #11854e; }
+
+    .ctai-cloud-bots__risk { padding: 0.85rem; border-radius: 0.85rem; background: #f1f3f6; }
+    .ctai-cloud-bots__risk span { font-size: 0.82rem; }
+    .ctai-cloud-bots__risk b { font-size: 0.95rem; }
+    .ctai-cloud-bots__actions { grid-template-columns: minmax(8rem, 0.8fr) minmax(11rem, 1fr); gap: 0.8rem; }
+    .ctai-cloud-bots__actions button { min-height: 3.7rem; border-radius: 0.8rem; font-size: 0.95rem; }
+    .ctai-cloud-bots__actions .ctai-cloud-bots__start { border-color: #0c8a51; background: #0c8a51; color: #fff; }
+    .ctai-cloud-bots__actions .ctai-cloud-bots__details { border-color: #cbd8eb; background: #f2f6fc; color: #315c96; }
+
     :focus-visible { outline-color: rgba(53, 108, 243, 0.52); }
 
     @media (max-width: 900px) {
@@ -141,4 +205,15 @@
         .ctai-nav { height: 6.8rem; min-height: 6.8rem; flex-basis: 6.8rem; }
         padding-bottom: 6.8rem;
     }
+}
+
+@media (max-width: 900px) {
+    .ctai-layout .ctai-cloud-bots__grid { max-width: none; }
+}
+
+@media (max-width: 700px) {
+    .ctai-layout .ctai-cloud-bots__toolbar { align-items: stretch; flex-direction: column; }
+    .ctai-layout .ctai-cloud-bots__search { width: auto; }
+    .ctai-layout .ctai-cloud-bots__grid { grid-template-columns: minmax(0, 1fr); }
+    .ctai-layout .ctai-cloud-bots__actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

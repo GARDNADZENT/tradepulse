@@ -115,6 +115,20 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         expect(JSON.parse(window.localStorage.getItem('cloud_trader_saved_bots') || '[]')).toHaveLength(1);
     });
 
+    it('shows saved bots in the compact Cloud Bots reference layout with live account and risk details', () => {
+        renderStrategies();
+        fireEvent.click(screen.getAllByRole('button', { name: /Select strategy/i })[0]);
+        fireEvent.click(screen.getByRole('button', { name: /‹ Cloud Bots/ }));
+
+        expect(screen.getByTestId('cloud-bots-page')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /All \(1\)/ })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /New bot/ })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Even–Odd AI' })).toBeInTheDocument();
+        expect(screen.getByText('Settled trades')).toBeInTheDocument();
+        expect(screen.getByText('Take profit')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /View bot details/ })).toBeInTheDocument();
+    });
+
     it('reopens an existing bot when its strategy is selected again instead of creating a duplicate', () => {
         renderStrategies();
         fireEvent.click(screen.getAllByRole('button', { name: /Select strategy/i })[0]);
