@@ -1126,7 +1126,11 @@
     box-shadow: 0 1px 2px rgb(16 35 69 / 5%);
 }
 
-.cloud-trader__strategy-card--green {
+.cloud-trader__strategy-card--risk {
+    border-top-color: #8a63d2;
+}
+
+.cloud-trader__strategy-card--multi {
     border-top-color: #24a987;
 }
 
@@ -1154,6 +1158,13 @@
     line-height: 1.18;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
+}
+
+.cloud-trader__strategy-kicker {
+    color: #2f62c7;
+    font-size: 0.72rem;
+    font-weight: 750;
+    line-height: 1;
 }
 
 .cloud-trader__strategy-card > p {

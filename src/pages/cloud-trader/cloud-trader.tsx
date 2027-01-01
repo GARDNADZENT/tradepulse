@@ -24,20 +24,20 @@ const BOT_TEMPLATES = [
     { id: 'alternating-digit-pattern', name: 'Alternating Digit Pattern', accent: 'blue', category: 'digit', summary: 'Scans for repeated alternation between digit groups.', signals: 'Alternation count · sequence length', risk: 'High variance · demo first', market: 'Digit markets', detail: 'Marks alternating sequences for review; it does not predict or guarantee the next tick.' },
     { id: 'digit-momentum-exhaustion', name: 'Digit Momentum Exhaustion', accent: 'blue', category: 'digit', summary: 'Looks for a slowdown after a short burst in digit frequency.', signals: 'Momentum window · exhaustion threshold', risk: 'High variance · demo first', market: 'Derived indices', detail: 'Uses a short frequency burst and a configurable slowdown condition as a research signal.' },
     { id: 'multi-window-digit-consensus', name: 'Multi-Window Digit Consensus', accent: 'blue', category: 'digit', summary: 'Compares digit distributions across short and longer windows.', signals: 'Fast window · slow window · agreement', risk: 'High variance · demo first', market: 'Digit markets', detail: 'Shows when more than one observation window points to a similar distribution.' },
-    { id: 'statistical-regime-switcher', name: 'Statistical Regime Switcher', accent: 'blue', category: 'risk', summary: 'Separates quiet and volatile periods using a rolling measure.', signals: 'Volatility band · regime threshold', risk: 'Risk guard · demo first', market: 'Derived indices', detail: 'Changes its research state when the measured activity crosses configured bands.' },
-    { id: 'trend-ema-confirmation', name: 'Trend and EMA Confirmation', accent: 'blue', category: 'digit', summary: 'Uses moving-average direction as a second trend check.', signals: 'EMA fast/slow · direction filter', risk: 'Moderate · demo first', market: 'Synthetic indices', detail: 'Requires a directional trend and moving-average confirmation before showing a setup.' },
+    { id: 'statistical-regime-switcher', name: 'Statistical Regime Switcher', accent: 'risk', category: 'risk', summary: 'Separates quiet and volatile periods using a rolling measure.', signals: 'Volatility band · regime threshold', risk: 'Risk guard · demo first', market: 'Derived indices', detail: 'Changes its research state when the measured activity crosses configured bands.' },
+    { id: 'trend-ema-confirmation', name: 'Trend and EMA Confirmation', accent: 'risk', category: 'risk', summary: 'Uses moving-average direction as a second trend check.', signals: 'EMA fast/slow · direction filter', risk: 'Moderate · demo first', market: 'Synthetic indices', detail: 'Requires a directional trend and moving-average confirmation before showing a setup.' },
     { id: 'digit-transition-matrix', name: 'Digit Transition Matrix', accent: 'blue', category: 'digit', summary: 'Summarizes which digits followed other digits in a sample.', signals: 'Transition counts · sample window', risk: 'High variance · demo first', market: 'Digit markets', detail: 'Displays historical transition frequencies as context, not as a reliable forecast.' },
-    { id: 'cross-market-opportunity-screener', name: 'Cross-Market Opportunity Screener', accent: 'blue', category: 'multi', summary: 'Compares configured markets for simultaneous signal conditions.', signals: 'Market comparison · signal agreement', risk: 'Risk guard · demo first', market: 'Multiple markets', detail: 'Surfaces coincident conditions across markets for manual review.' },
-    { id: 'volatility-compression-breakout', name: 'Volatility Compression Breakout', accent: 'blue', category: 'risk', summary: 'Flags a range contraction followed by a possible expansion.', signals: 'Range width · volatility expansion', risk: 'Risk guard · demo first', market: 'Synthetic indices', detail: 'Looks for compressed ranges and a later move outside a defined boundary.' },
-    { id: 'mean-reversion-channel', name: 'Mean Reversion Channel', accent: 'blue', category: 'risk', summary: 'Tracks distance from a rolling center line and channel.', signals: 'Rolling mean · channel width', risk: 'Risk guard · demo first', market: 'Derived indices', detail: 'Highlights when price moves far from a rolling center; reversals are not assured.' },
-    { id: 'adaptive-ensemble-strategy', name: 'Adaptive Ensemble Strategy', accent: 'green', category: 'multi', summary: 'Combines several configurable signals into one review score.', signals: 'Weighted signals · agreement score', risk: 'Risk guard · demo first', market: 'Multiple markets', detail: 'Combines selected indicators as a research aid; it does not auto-select a safe trade.' },
+    { id: 'cross-market-opportunity-scanner', name: 'Cross-Market Opportunity Scanner', accent: 'multi', category: 'multi', summary: 'Compares configured markets for simultaneous signal conditions.', signals: 'Market comparison · signal agreement', risk: 'Risk guard · demo first', market: 'Multiple markets', detail: 'Surfaces coincident conditions across markets for manual review.' },
+    { id: 'volatility-compression-breakout', name: 'Volatility Compression Breakout', accent: 'risk', category: 'risk', summary: 'Flags a range contraction followed by a possible expansion.', signals: 'Range width · volatility expansion', risk: 'Risk guard · demo first', market: 'Synthetic indices', detail: 'Looks for compressed ranges and a later move outside a defined boundary.' },
+    { id: 'mean-reversion-channel', name: 'Mean Reversion Channel', accent: 'risk', category: 'risk', summary: 'Tracks distance from a rolling center line and channel.', signals: 'Rolling mean · channel width', risk: 'Risk guard · demo first', market: 'Derived indices', detail: 'Highlights when price moves far from a rolling center; reversals are not assured.' },
+    { id: 'adaptive-ensemble-strategy', name: 'Adaptive Ensemble Strategy', accent: 'multi', category: 'multi', summary: 'Combines several configurable signals into one review score.', signals: 'Weighted signals · agreement score', risk: 'Risk guard · demo first', market: 'Multiple markets', detail: 'Combines selected indicators as a research aid; it does not auto-select a safe trade.' },
 ];
 
 const STRATEGY_FILTERS: Array<{ id: StrategyFilter; label: string }> = [
-    { id: 'all', label: 'All' },
-    { id: 'digit', label: 'Digit patterns' },
-    { id: 'risk', label: 'Risk guard' },
-    { id: 'multi', label: 'Multi-market & correlation' },
+    { id: 'all', label: 'All · 12' },
+    { id: 'digit', label: 'Digit patterns · 6' },
+    { id: 'risk', label: 'Risk guard · 4' },
+    { id: 'multi', label: 'Multi-market & ensemble · 2' },
 ];
 
 const COPIED_BOTS_STORAGE_KEY = 'tradepulse-cloud-trader-copied-bots';
@@ -229,10 +229,11 @@ const CloudTrader = () => {
                     {strategies.map(strategy => (
                         <article className={`cloud-trader__strategy-card cloud-trader__strategy-card--${strategy.accent}`} key={strategy.id}>
                             <header><span>{String(BOT_TEMPLATES.indexOf(strategy) + 1).padStart(2, '0')}.</span><h3>{strategy.name}</h3></header>
+                            <span className='cloud-trader__strategy-kicker'>How it works</span>
                             <p>{strategy.summary}</p>
-                            <div className='cloud-trader__strategy-detail'><b>Signal inputs</b><span>{strategy.signals}</span></div>
-                            <div className='cloud-trader__strategy-detail'><b>Market scope</b><span>{strategy.market}</span></div>
-                            <div className='cloud-trader__strategy-detail'><b>Risk profile</b><span>{strategy.risk}</span></div>
+                            <div className='cloud-trader__strategy-detail'><b>Signals</b><span>{strategy.signals}</span></div>
+                            <div className='cloud-trader__strategy-detail'><b>Market</b><span>{strategy.market}</span></div>
+                            <div className='cloud-trader__strategy-detail'><b>Risk guard</b><span>{strategy.risk}</span></div>
                             <p className='cloud-trader__strategy-description'>{strategy.detail}</p>
                             <button type='button' className='cloud-trader__load-button' onClick={() => copyBot(strategy.id)}>
                                 <span aria-hidden='true'>▣</span> Load strategy

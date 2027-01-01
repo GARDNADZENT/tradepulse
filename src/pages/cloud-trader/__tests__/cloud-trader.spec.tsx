@@ -26,8 +26,8 @@ describe('Cloud Trader strategy catalog', () => {
     it('filters strategies and loads a selected strategy to browser-only My Bots', () => {
         render(<CloudTrader />);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Risk guard' }));
-        expect(screen.getAllByRole('button', { name: /Load strategy/i })).toHaveLength(3);
+        fireEvent.click(screen.getByRole('button', { name: /Risk guard/ }));
+        expect(screen.getAllByRole('button', { name: /Load strategy/i })).toHaveLength(4);
         fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[0]);
         expect(screen.getByRole('status')).toHaveTextContent(/loaded to My Bots preview/i);
         fireEvent.click(screen.getByRole('button', { name: 'View My Bots' }));
