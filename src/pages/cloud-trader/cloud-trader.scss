@@ -1261,9 +1261,25 @@
     text-align: start;
 }
 
-.cloud-trader__load-button:hover {
+.cloud-trader__load-button:hover:not(:disabled) {
     border-color: #7297dc;
     background: #eaf1ff;
+}
+
+.cloud-trader__load-button:disabled {
+    cursor: progress;
+    opacity: 0.7;
+}
+
+.cloud-trader__remove-button {
+    align-self: flex-start;
+    padding: 0.25rem 0;
+    border: 0;
+    background: transparent;
+    color: #6b7280;
+    cursor: pointer;
+    font-size: 0.78rem;
+    text-decoration: underline;
 }
 
 .cloud-trader__load-arrow {

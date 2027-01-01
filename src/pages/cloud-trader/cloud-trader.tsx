@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { generateOAuthURL } from '@/components/shared';
+import { loadXmlIntoBotBuilder, compileAIBotToXml } from '@/utils/ai-bot-xml-builder';
+import { getCloudStrategyBotSpec } from './cloud-trader-strategy-bots';
 import { useStore } from '@/hooks/useStore';
 import { DBOT_TABS } from '@/constants/bot-contents';
 import CloudTradingGuide from '../tutorials/cloud-trading-guide';
@@ -20,18 +22,18 @@ const NAV_ITEMS: Array<{ id: CloudSection; label: string; icon: string }> = [
 ];
 
 const BOT_TEMPLATES = [
-    { id: 'extreme-digit-reversal', name: 'Extreme Digit Reversal', accent: 'blue', category: 'digit', summary: 'Looks for a snapback after a digit becomes unusually common or rare.', signals: 'Recent digit frequency · reversal threshold', risk: 'High variance · demo first', market: 'Derived indices', detail: 'Waits for an extreme digit distribution before flagging a possible reversal setup.' },
-    { id: 'digit-frequency-imbalance', name: 'Digit Frequency Imbalance', accent: 'blue', category: 'digit', summary: 'Compares recent digit counts with a rolling baseline.', signals: 'Frequency window · deviation score', risk: 'High variance · demo first', market: 'Digit markets', detail: 'Highlights when the latest digit mix departs from its recent rolling average.' },
-    { id: 'alternating-digit-pattern', name: 'Alternating Digit Pattern', accent: 'blue', category: 'digit', summary: 'Scans for repeated alternation between digit groups.', signals: 'Alternation count · sequence length', risk: 'High variance · demo first', market: 'Digit markets', detail: 'Marks alternating sequences for review; it does not predict or guarantee the next tick.' },
-    { id: 'digit-momentum-exhaustion', name: 'Digit Momentum Exhaustion', accent: 'blue', category: 'digit', summary: 'Looks for a slowdown after a short burst in digit frequency.', signals: 'Momentum window · exhaustion threshold', risk: 'High variance · demo first', market: 'Derived indices', detail: 'Uses a short frequency burst and a configurable slowdown condition as a research signal.' },
-    { id: 'multi-window-digit-consensus', name: 'Multi-Window Digit Consensus', accent: 'blue', category: 'digit', summary: 'Compares digit distributions across short and longer windows.', signals: 'Fast window · slow window · agreement', risk: 'High variance · demo first', market: 'Digit markets', detail: 'Shows when more than one observation window points to a similar distribution.' },
-    { id: 'statistical-regime-switcher', name: 'Statistical Regime Switcher', accent: 'risk', category: 'risk', summary: 'Separates quiet and volatile periods using a rolling measure.', signals: 'Volatility band · regime threshold', risk: 'Risk guard · demo first', market: 'Derived indices', detail: 'Changes its research state when the measured activity crosses configured bands.' },
-    { id: 'trend-ema-confirmation', name: 'Trend and EMA Confirmation', accent: 'risk', category: 'risk', summary: 'Uses moving-average direction as a second trend check.', signals: 'EMA fast/slow · direction filter', risk: 'Moderate · demo first', market: 'Synthetic indices', detail: 'Requires a directional trend and moving-average confirmation before showing a setup.' },
-    { id: 'digit-transition-matrix', name: 'Digit Transition Matrix', accent: 'blue', category: 'digit', summary: 'Summarizes which digits followed other digits in a sample.', signals: 'Transition counts · sample window', risk: 'High variance · demo first', market: 'Digit markets', detail: 'Displays historical transition frequencies as context, not as a reliable forecast.' },
-    { id: 'cross-market-opportunity-scanner', name: 'Cross-Market Opportunity Scanner', accent: 'multi', category: 'multi', summary: 'Compares configured markets for simultaneous signal conditions.', signals: 'Market comparison · signal agreement', risk: 'Risk guard · demo first', market: 'Multiple markets', detail: 'Surfaces coincident conditions across markets for manual review.' },
-    { id: 'volatility-compression-breakout', name: 'Volatility Compression Breakout', accent: 'risk', category: 'risk', summary: 'Flags a range contraction followed by a possible expansion.', signals: 'Range width · volatility expansion', risk: 'Risk guard · demo first', market: 'Synthetic indices', detail: 'Looks for compressed ranges and a later move outside a defined boundary.' },
-    { id: 'mean-reversion-channel', name: 'Mean Reversion Channel', accent: 'risk', category: 'risk', summary: 'Tracks distance from a rolling center line and channel.', signals: 'Rolling mean · channel width', risk: 'Risk guard · demo first', market: 'Derived indices', detail: 'Highlights when price moves far from a rolling center; reversals are not assured.' },
-    { id: 'adaptive-ensemble-strategy', name: 'Adaptive Ensemble Strategy', accent: 'multi', category: 'multi', summary: 'Combines several configurable signals into one review score.', signals: 'Weighted signals · agreement score', risk: 'Risk guard · demo first', market: 'Multiple markets', detail: 'Combines selected indicators as a research aid; it does not auto-select a safe trade.' },
+    { id: 'extreme-digit-reversal', name: 'Extreme Digit Reversal', accent: 'blue', category: 'digit', summary: 'Fades short high- or low-digit streaks with the opposite digit contract.', signals: '2-digit ≥7/≤2 streaks · Under 5 / Over 4', risk: 'High variance · demo first', market: 'Derived indices', detail: 'Waits for an extreme digit distribution before flagging a possible reversal setup.' },
+    { id: 'digit-frequency-imbalance', name: 'Digit Frequency Imbalance', accent: 'blue', category: 'digit', summary: 'Waits for digits over 4 to dominate the recent 80-tick sample.', signals: '80 ticks · over-4 share ≥62% · Under 4', risk: 'High variance · demo first', market: 'Digit markets', detail: 'Highlights when the latest digit mix departs from its recent rolling average.' },
+    { id: 'alternating-digit-pattern', name: 'Alternating Digit Pattern', accent: 'blue', category: 'digit', summary: 'Chooses the opposite parity after two consecutive digits of one parity.', signals: '2-digit even/odd streak · opposite parity', risk: 'High variance · demo first', market: 'Digit markets', detail: 'Marks alternating sequences for review; it does not predict or guarantee the next tick.' },
+    { id: 'digit-momentum-exhaustion', name: 'Digit Momentum Exhaustion', accent: 'blue', category: 'digit', summary: 'Fades a run of three digits at or above 6 with an Under 6 contract.', signals: '3 digits ≥6 · Under 6', risk: 'High variance · demo first', market: 'Derived indices', detail: 'Uses a short frequency burst and a configurable slowdown condition as a research signal.' },
+    { id: 'multi-window-digit-consensus', name: 'Multi-Window Digit Consensus', accent: 'blue', category: 'digit', summary: 'Requires over-4 digits to clear thresholds in both short and long samples.', signals: '20t ≥60% + 80t ≥58% over 4 · Under 4', risk: 'High variance · demo first', market: 'Digit markets', detail: 'Shows when more than one observation window points to a similar distribution.' },
+    { id: 'statistical-regime-switcher', name: 'Statistical Regime Switcher', accent: 'risk', category: 'risk', summary: 'Uses a three-tick rise or fall to choose CALL or PUT; this draft does not measure volatility.', signals: '3-tick rising/falling run · CALL/PUT', risk: 'Risk guard · demo first', market: 'Derived indices', detail: 'Changes its research state when the measured activity crosses configured bands.' },
+    { id: 'trend-ema-confirmation', name: 'Trend and EMA Confirmation', accent: 'risk', category: 'risk', summary: 'Uses a two-tick rise or fall to choose CALL or PUT; this draft does not calculate an EMA.', signals: '2-tick rising/falling run · CALL/PUT', risk: 'Moderate · demo first', market: 'Synthetic indices', detail: 'Requires a directional trend and moving-average confirmation before showing a setup.' },
+    { id: 'digit-transition-matrix', name: 'Digit Transition Matrix', accent: 'blue', category: 'digit', summary: 'Chooses the opposite parity after a three-digit even or odd streak; no full transition matrix is calculated.', signals: '3-digit parity streak · opposite parity', risk: 'High variance · demo first', market: 'Digit markets', detail: 'Displays historical transition frequencies as context, not as a reliable forecast.' },
+    { id: 'cross-market-opportunity-scanner', name: 'Cross-Market Opportunity Scanner', accent: 'multi', category: 'multi', summary: 'Rotates the configured markets after trades on a rising-run signal; this draft does not scan simultaneously.', signals: '2-tick rising run · R_50/R_75/R_100 rotation', risk: 'Risk guard · demo first', market: 'Multiple markets', detail: 'Surfaces coincident conditions across markets for manual review.' },
+    { id: 'volatility-compression-breakout', name: 'Volatility Compression Breakout', accent: 'risk', category: 'risk', summary: 'Uses a three-tick rise or fall to choose CALL or PUT; this draft has no volatility-compression filter.', signals: '3-tick rising/falling run · CALL/PUT', risk: 'Risk guard · demo first', market: 'Synthetic indices', detail: 'Looks for compressed ranges and a later move outside a defined boundary.' },
+    { id: 'mean-reversion-channel', name: 'Mean Reversion Channel', accent: 'risk', category: 'risk', summary: 'Uses three low digits as an inverse entry; this draft does not calculate a price channel.', signals: '3 digits ≤2 · Over 4', risk: 'Risk guard · demo first', market: 'Derived indices', detail: 'Highlights when price moves far from a rolling center; reversals are not assured.' },
+    { id: 'adaptive-ensemble-strategy', name: 'Adaptive Ensemble Strategy', accent: 'multi', category: 'multi', summary: 'Combines a high-digit share with an even streak, plus a rising-run rule.', signals: 'Over-4 share + even streak · rising-run rule', risk: 'Risk guard · demo first', market: 'Multiple markets', detail: 'Combines selected indicators as a research aid; it does not auto-select a safe trade.' },
 ];
 
 const STRATEGY_FILTERS: Array<{ id: StrategyFilter; label: string }> = [
@@ -42,12 +44,22 @@ const STRATEGY_FILTERS: Array<{ id: StrategyFilter; label: string }> = [
 ];
 
 const COPIED_BOTS_STORAGE_KEY = 'tradepulse-cloud-trader-copied-bots';
+const CLOUD_BOT_LOAD_ERROR_KEY = 'tradepulse-cloud-trader-load-error';
 
 const CloudTrader = () => {
-    const { client, dashboard } = useStore();
+    const { client, dashboard, load_modal, run_panel } = useStore();
     const [section, setSection] = useState<CloudSection>('strategies');
     const [strategyFilter, setStrategyFilter] = useState<StrategyFilter>('all');
-    const [copiedNotice, setCopiedNotice] = useState('');
+    const [copiedNotice, setCopiedNotice] = useState(() => {
+        try {
+            const notice = window.sessionStorage.getItem(CLOUD_BOT_LOAD_ERROR_KEY) || '';
+            window.sessionStorage.removeItem(CLOUD_BOT_LOAD_ERROR_KEY);
+            return notice;
+        } catch {
+            return '';
+        }
+    });
+    const [loadingStrategyId, setLoadingStrategyId] = useState('');
     const [isSigningIn, setIsSigningIn] = useState(false);
     const [signInError, setSignInError] = useState('');
     const [copiedBots, setCopiedBots] = useState<string[]>(() => {
@@ -70,10 +82,59 @@ const CloudTrader = () => {
         }
     }, [copiedBots]);
 
-    const copyBot = (templateId: string) => {
+    const loadStrategyIntoBuilder = async (templateId: string) => {
         const strategy = BOT_TEMPLATES.find(bot => bot.id === templateId);
-        setCopiedBots(current => [...current, `${templateId}-${Date.now()}`]);
-        setCopiedNotice(`${strategy?.name || 'Strategy'} loaded to My Bots preview. It has not been deployed or started.`);
+        const spec = getCloudStrategyBotSpec(templateId);
+        if (!strategy || !spec) {
+            setCopiedNotice('This strategy does not have a working Bot Builder draft yet.');
+            return;
+        }
+        if (run_panel?.is_running || run_panel?.has_open_contract) {
+            setCopiedNotice('Stop the current bot and wait for open contracts to settle before loading another draft.');
+            return;
+        }
+        if (typeof load_modal?.loadStrategyToBuilder !== 'function') {
+            setCopiedNotice('Bot Builder is unavailable right now. Please try again.');
+            return;
+        }
+
+        setLoadingStrategyId(templateId);
+        setCopiedNotice('');
+        try {
+            const xml = compileAIBotToXml({ ...spec, virtualHookEnabled: false });
+            const parsedXml = new DOMParser().parseFromString(xml, 'application/xml');
+            if (parsedXml.querySelector('parsererror')) throw new Error('Generated bot XML is invalid.');
+
+            const savedCopyId = `${templateId}-${Date.now()}`;
+            const nextSavedBots = copiedBots.some(id => id.startsWith(`${templateId}-`))
+                ? copiedBots
+                : [...copiedBots, savedCopyId];
+            try {
+                window.localStorage.setItem(COPIED_BOTS_STORAGE_KEY, JSON.stringify(nextSavedBots));
+            } catch {
+                // The current draft still loads into Bot Builder if browser storage is unavailable.
+            }
+            setCopiedBots(nextSavedBots);
+
+            await loadXmlIntoBotBuilder({
+                xml,
+                name: strategy.name,
+                dashboard,
+                load_modal,
+                run_panel,
+                runNow: false,
+            });
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Unable to load this bot into Bot Builder.';
+            try {
+                window.sessionStorage.setItem(CLOUD_BOT_LOAD_ERROR_KEY, `${strategy.name} could not be loaded: ${message}`);
+                dashboard.setActiveTab(DBOT_TABS.CLOUD_TRADER);
+            } catch {
+                setCopiedNotice(`${strategy.name} could not be loaded: ${message}`);
+            }
+        } finally {
+            setLoadingStrategyId('');
+        }
     };
 
     const startDerivSignIn = async () => {
@@ -186,7 +247,8 @@ const CloudTrader = () => {
 
     const renderMyBots = () => (
         <div className='cloud-trader__catalog'>
-            <div className='cloud-trader__catalog-notice' role='note'>Preview workspace · these saved strategy cards are local only and do not launch a cloud bot.</div>
+            <div className='cloud-trader__catalog-notice' role='note'>Saved drafts are stored in this browser. Open one in Bot Builder to edit it; drafts are never started or deployed automatically.</div>
+            {copiedNotice && <div className='cloud-trader__catalog-success' role='alert'>{copiedNotice}</div>}
             {copiedBots.length ? (
                 <div className='cloud-trader__strategy-grid'>
                     {copiedBots.map((copyId, index) => {
@@ -198,7 +260,15 @@ const CloudTrader = () => {
                                 <p>{strategy.summary}</p>
                                 <div className='cloud-trader__strategy-detail'><b>Signal inputs</b><span>{strategy.signals}</span></div>
                                 <div className='cloud-trader__strategy-detail'><b>Risk profile</b><span>{strategy.risk}</span></div>
-                                <button type='button' className='cloud-trader__load-button' onClick={() => setCopiedBots(current => current.filter(id => id !== copyId))}>
+                                <button
+                                    type='button'
+                                    className='cloud-trader__load-button'
+                                    onClick={() => void loadStrategyIntoBuilder(strategy.id)}
+                                    disabled={loadingStrategyId === strategy.id}
+                                >
+                                    {loadingStrategyId === strategy.id ? 'Opening Bot Builder…' : 'Open in Bot Builder'}
+                                </button>
+                                <button type='button' className='cloud-trader__remove-button' onClick={() => setCopiedBots(current => current.filter(id => id !== copyId))}>
                                     Remove from My Bots
                                 </button>
                             </article>
@@ -207,8 +277,8 @@ const CloudTrader = () => {
                 </div>
             ) : (
                 <div className='cloud-trader__catalog-empty'>
-                    <h2>No strategies loaded</h2>
-                    <p>Choose a strategy from the catalog. Loading only saves a preview card in this browser; it does not create a bot.</p>
+                    <h2>No strategy drafts yet</h2>
+                    <p>Choose a strategy from the catalog to create an editable Blockly draft in Bot Builder.</p>
                     <button type='button' className='cloud-trader__load-button' onClick={() => setSection('strategies')}>Browse strategies</button>
                 </div>
             )}
@@ -235,6 +305,7 @@ const CloudTrader = () => {
                         </button>
                     ))}
                 </div>
+                <div className='cloud-trader__catalog-notice' role='note'>Load creates an editable local Bot Builder draft from this app’s supported digit/tick rules; it does not reproduce Binarytool’s private bot logic. It never starts automatically. Defaults: 1-unit fixed stake, 5-unit take profit, 10-unit stop loss, 30-trade cap. Review the blocks and test in demo mode; manually starting a draft can place trades on the selected account.</div>
                 {copiedNotice && (
                     <div className='cloud-trader__catalog-success' role='status'>
                         <span>{copiedNotice}</span>
@@ -252,8 +323,14 @@ const CloudTrader = () => {
                             <div className='cloud-trader__strategy-detail'><b>Risk</b><span>{strategy.risk}</span></div>
                             <div className='cloud-trader__strategy-rule' />
                             <p className='cloud-trader__strategy-description'>Experimental strategy; historical patterns are not guarantees. Review risk and test in demo mode.</p>
-                            <button type='button' className='cloud-trader__load-button' onClick={() => copyBot(strategy.id)}>
-                                <span aria-hidden='true'>▣</span> Load strategy <span className='cloud-trader__load-arrow' aria-hidden='true'>›</span>
+                            <button
+                                type='button'
+                                className='cloud-trader__load-button'
+                                onClick={() => void loadStrategyIntoBuilder(strategy.id)}
+                                disabled={loadingStrategyId === strategy.id}
+                                title='Creates an editable draft in Bot Builder; it does not start the bot.'
+                            >
+                                <span aria-hidden='true'>▣</span> {loadingStrategyId === strategy.id ? 'Opening Bot Builder…' : 'Load strategy'} <span className='cloud-trader__load-arrow' aria-hidden='true'>›</span>
                             </button>
                         </article>
                     ))}

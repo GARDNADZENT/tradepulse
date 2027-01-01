@@ -680,6 +680,9 @@ export async function loadXmlIntoBotBuilder(options: {
     run_panel?: any;
 }) {
     const { xml, name, dashboard, load_modal, runNow, run_panel } = options;
+    if (typeof load_modal?.loadStrategyToBuilder !== 'function') {
+        throw new Error('Bot Builder load service is unavailable.');
+    }
     dashboard?.setActiveTab?.(DBOT_TABS.BOT_BUILDER);
 
     for (let attempt = 0; attempt < 25; attempt++) {
@@ -688,14 +691,17 @@ export async function loadXmlIntoBotBuilder(options: {
     }
 
     await new Promise(resolve => setTimeout(resolve, 80));
-    const id = `ai-bot-${Date.now()}`;
-    await load_modal?.loadStrategyToBuilder?.({ id, xml, name, save_type: 'local' }, true);
-
     const ws = (window as any).Blockly?.derivWorkspace;
-    if (ws) {
+    if (!ws) throw new Error('Bot Builder workspace did not become ready.');
+
+    const id = `ai-bot-${Date.now()}`;
+    await load_modal.loadStrategyToBuilder({ id, xml, name, save_type: 'local' }, true);
+
+    const activeWorkspace = (window as any).Blockly?.derivWorkspace;
+    if (activeWorkspace) {
         try {
-            ws.getAllBlocks?.().forEach((b: any) => b.setErrorHighlighted?.(false));
-            (window as any).Blockly?.svgResize?.(ws);
+            activeWorkspace.getAllBlocks?.().forEach((b: any) => b.setErrorHighlighted?.(false));
+            (window as any).Blockly?.svgResize?.(activeWorkspace);
         } catch {}
     }
 
