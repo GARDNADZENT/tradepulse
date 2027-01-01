@@ -58,6 +58,7 @@ const TradePulse = React.lazy(() =>
     import('../tradepulse').then(mod => ({ default: mod.TradePulse }))
 );
 const MarketScanner = React.lazy(() => import('../market-scanner/market-scanner'));
+const CloudTraderV2 = React.lazy(() => import('../cloud-trader-v2'));
 
 const MAIN_TAB_DOM_IDS = [
     'id-dbot-dashboard',
@@ -75,6 +76,7 @@ const MAIN_TAB_DOM_IDS = [
     'id-digits-analysis',
     'id-tradepulse',
     'id-market-scanner',
+    'id-cloud-trader-v2',
 ];
 
 const AppWrapper = observer(() => {
@@ -123,6 +125,7 @@ const AppWrapper = observer(() => {
         'digits_analysis',
         'tradepulse',
         'market_scanner',
+        'cloud_trader_v2',
     ];
 
     const { isDesktop } = useDevice();
@@ -641,6 +644,22 @@ const AppWrapper = observer(() => {
                                 id='id-market-scanner'
                             >
                                 <MarketScanner />
+                            </div>
+
+                            {/* 15: Cloud Trader V2 workspace; existing tabs remain unchanged. */}
+                            <div
+                                label={
+                                    <>
+                                        <svg width='15' height='15' viewBox='0 0 24 24' fill='none' aria-hidden='true'>
+                                            <path d='M7 18a4 4 0 1 1 .7-7.94A5.5 5.5 0 0 1 18.2 9 4.5 4.5 0 1 1 18 18H7Z' stroke='currentColor' strokeWidth='1.8' strokeLinejoin='round' />
+                                            <path d='m9 14 2 2 4-4' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round' />
+                                        </svg>
+                                        Cloud Trader V2
+                                    </>
+                                }
+                                id='id-cloud-trader-v2'
+                            >
+                                <CloudTraderV2 />
                             </div>
 
                         </Tabs>
