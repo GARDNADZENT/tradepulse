@@ -30,6 +30,7 @@ import './cloud-bots.scss';
 import CloudTraderHome from './cloud-trader-home';
 import CloudTraderHistory from './cloud-trader-history';
 import './cloud-trader-layout.scss';
+import './cloud-trader-theme.scss';
 
 type CloudTraderTelegramDetails = {
     strategy: string;

@@ -32,7 +32,6 @@ export const DBOT_TABS: TDashboardTabIndex = Object.freeze({
     DIGITS_ANALYSIS: 12,
     TRADEPULSE: 13,
     MARKET_SCANNER: 14,
-    CLOUD_TRADER_V2: 15,
     TUTORIAL: 99,
 });
 
