@@ -10,13 +10,12 @@ import Tabs from '@/components/shared_ui/tabs/tabs';
 import TradeTypeConfirmationModal from '@/components/trade-type-confirmation-modal';
 import TradingViewComponent from '@/components/trading-view-chart/trading-view';
 import TradingViewModal from '@/components/trading-view-chart/trading-view-modal';
-import { DBOT_TABS, TAB_IDS } from '@/constants/bot-contents';
+import { DBOT_TABS } from '@/constants/bot-contents';
 import { api_base, updateWorkspaceName } from '@/external/bot-skeleton';
 import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
 import { isDbotRTL } from '@/external/bot-skeleton/utils/workspace';
 import { useApiBase } from '@/hooks/useApiBase';
 import { useStore } from '@/hooks/useStore';
-import { getEffectiveEnabledTabs, subscribeEnabledTabs } from '@/services/site-config/site-runtime-config';
 import {
     disableUrlParameterApplication,
     enableUrlParameterApplication,
@@ -59,6 +58,24 @@ const TradePulse = React.lazy(() =>
     import('../tradepulse').then(mod => ({ default: mod.TradePulse }))
 );
 const MarketScanner = React.lazy(() => import('../market-scanner/market-scanner'));
+
+const MAIN_TAB_DOM_IDS = [
+    'id-dbot-dashboard',
+    'id-bot-builder',
+    'id-ai-developer',
+    'id-trading-bots',
+    'id-dtrader',
+    'id-ai-bots',
+    'id-auto-trades',
+    'id-tick-pulse',
+    'id-trading-view',
+    'id-copy-trading',
+    'id-calculator',
+    'id-analysis-tool',
+    'id-digits-analysis',
+    'id-tradepulse',
+    'id-market-scanner',
+];
 
 const AppWrapper = observer(() => {
     const { connectionStatus } = useApiBase();
@@ -113,15 +130,6 @@ const AppWrapper = observer(() => {
     const [left_tab_shadow, setLeftTabShadow] = useState<boolean>(false);
     const [right_tab_shadow, setRightTabShadow] = useState<boolean>(false);
     const [tradeTypeModalState, setTradeTypeModalState] = useState(getModalState());
-    const [enabledTabs, setEnabledTabs] = useState(getEffectiveEnabledTabs);
-
-    useEffect(() => subscribeEnabledTabs(setEnabledTabs), []);
-    useEffect(() => {
-        if (TAB_IDS[active_tab] && !enabledTabs.includes(TAB_IDS[active_tab])) {
-            const firstEnabledTab = TAB_IDS.findIndex(tabId => enabledTabs.includes(tabId));
-            setActiveTab(firstEnabledTab >= 0 ? firstEnabledTab : DASHBOARD);
-        }
-    }, [enabledTabs, active_tab, setActiveTab, DASHBOARD]);
 
     const getTradeTypeModalProps = () => {
         const { tradeTypeData } = tradeTypeModalState;
@@ -270,10 +278,8 @@ const AppWrapper = observer(() => {
 
         if (init_render.current) {
             const requestedTab = Number(active_hash_tab);
-            const permittedTab = TAB_IDS[requestedTab] && !enabledTabs.includes(TAB_IDS[requestedTab])
-                ? DASHBOARD : requestedTab;
-            setActiveTab(permittedTab);
-            if (!isDesktop) handleTabChange(permittedTab);
+            setActiveTab(requestedTab);
+            if (!isDesktop) handleTabChange(requestedTab);
             init_render.current = false;
         } else {
             const targetHash = hash[active_tab] || hash[0];
@@ -336,11 +342,10 @@ const AppWrapper = observer(() => {
 
     const handleTabChange = React.useCallback(
         (tab_index: number) => {
-            if (TAB_IDS[tab_index] && !enabledTabs.includes(TAB_IDS[tab_index])) return;
             React.startTransition(() => {
                 setActiveTab(tab_index);
             });
-            const el_id = TAB_IDS[tab_index];
+            const el_id = MAIN_TAB_DOM_IDS[tab_index];
             if (el_id) {
                 requestAnimationFrame(() => {
                     const el_tab = document.getElementById(el_id);
@@ -348,7 +353,7 @@ const AppWrapper = observer(() => {
                 });
             }
         },
-        [setActiveTab, enabledTabs]
+        [setActiveTab]
     );
 
     const handleLoginGeneration = async () => {
@@ -399,7 +404,6 @@ const AppWrapper = observer(() => {
                             active_index={active_tab}
                             className='main__tabs'
                             header_fit_content
-                            enabled_tab_ids={enabledTabs}
                             onTabItemClick={handleTabChange}
                             top
                         >
@@ -638,6 +642,7 @@ const AppWrapper = observer(() => {
                             >
                                 <MarketScanner />
                             </div>
+
                         </Tabs>
                         {isDesktop && (
                             <button

@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
 import { observer } from 'mobx-react-lite';
 import ErrorBoundary from '@/components/error-component/error-boundary';
 import ErrorComponent from '@/components/error-component/error-component';
@@ -9,7 +8,6 @@ import { localize } from '@deriv-com/translations';
 import './app-root.scss';
 
 const AppContent = lazy(() => import('./app-content'));
-const AdminCenter = lazy(() => import('@/pages/admin/admin-center'));
 
 const AppRootLoader = () => {
     return <div className='app-root__loading'>Loading...</div>;
@@ -36,8 +34,6 @@ const ErrorComponentWrapper = observer(() => {
 
 const AppRoot = () => {
     const store = useStore();
-    const location = useLocation();
-    const isAdminRoute = /\/admin\/?$/.test(location.pathname);
     const api_base_initialized = useRef(false);
     const [is_api_initialized, setIsApiInitialized] = useState(false);
 
@@ -74,7 +70,7 @@ const AppRoot = () => {
         <Suspense fallback={<AppRootLoader />}>
             <ErrorBoundary root_store={store}>
                 <ErrorComponentWrapper />
-                {isAdminRoute ? <AdminCenter /> : <AppContent />}
+                <AppContent />
             </ErrorBoundary>
         </Suspense>
     );
