@@ -1719,26 +1719,17 @@ const AIBots = observer(() => {
                         <CloudTraderHistory onBack={() => setActiveSection('home')} />
                     ) : activeSection === 'cloud-bots' ? (
                         <div className='rm-ai-bots rm-ai-bots--catalog ctai-cloud-bots' data-testid='cloud-bots-page'>
-                            <header className='rm-ai-bots__page-header'>
-                                {savedBotDetails && savedBotDetailsPreset ? <>
-                                    <div>
-                                        <button type='button' className='ctai-cloud-bots__back' onClick={() => setSelectedSavedBotDetailsId(null)}>‹ Cloud Bots</button>
-                                        <h1 className='rm-ai-bots__page-title'>{savedBotDetails.name}</h1>
-                                        <p className='rm-ai-bots__page-subtitle'>{savedBotDetailsPreset.title} · {isRunning && activeSavedBotId === savedBotDetails.id ? 'Running' : 'Paused'} · {client?.is_logged_in ? 'Account connected' : 'Sign in required'}</p>
-                                    </div>
-                                    <div className='ctai-cloud-bots__detail-actions'>
-                                        <button type='button' className='ctai-cloud-bots__start' onClick={() => isRunning && activeSavedBotId === savedBotDetails.id ? handleToggleScanner() : handleOpenSavedCloudBot(savedBotDetails, true)}>{isRunning && activeSavedBotId === savedBotDetails.id ? 'Ⅱ Pause' : '▶ Start'}</button>
-                                        <button type='button' className='ctai-cloud-bots__details' onClick={() => setSavedBotDetailsTab('settings')}>⚙ Edit settings</button>
-                                    </div>
-                                </> : <>
-                                    <div>
-                                        <span className='rm-ai-bots__eyebrow'>TRADESPULSE · BOT LIBRARY</span>
-                                        <h1 className='rm-ai-bots__page-title'>Cloud Bots</h1>
-                                        <p className='rm-ai-bots__page-subtitle'>Your saved strategy setups. Bots stay stopped until you start them.</p>
-                                    </div>
-                                    <button type='button' className='ctai-cloud-bots__new' onClick={() => { setSelectedSavedBotDetailsId(null); setActiveSection('strategies'); setIsStrategyWorkspaceOpen(false); }}>＋ New bot</button>
-                                </>}
-                            </header>
+                            {savedBotDetails && savedBotDetailsPreset && <header className='rm-ai-bots__page-header'>
+                                <div>
+                                    <button type='button' className='ctai-cloud-bots__back' onClick={() => setSelectedSavedBotDetailsId(null)}>‹ Cloud Bots</button>
+                                    <h1 className='rm-ai-bots__page-title'>{savedBotDetails.name}</h1>
+                                    <p className='rm-ai-bots__page-subtitle'>{savedBotDetailsPreset.title} · {isRunning && activeSavedBotId === savedBotDetails.id ? 'Running' : 'Paused'} · {client?.is_logged_in ? 'Account connected' : 'Sign in required'}</p>
+                                </div>
+                                <div className='ctai-cloud-bots__detail-actions'>
+                                    <button type='button' className='ctai-cloud-bots__start' onClick={() => isRunning && activeSavedBotId === savedBotDetails.id ? handleToggleScanner() : handleOpenSavedCloudBot(savedBotDetails, true)}>{isRunning && activeSavedBotId === savedBotDetails.id ? 'Ⅱ Pause' : '▶ Start'}</button>
+                                    <button type='button' className='ctai-cloud-bots__details' onClick={() => setSavedBotDetailsTab('settings')}>⚙ Edit settings</button>
+                                </div>
+                            </header>}
                             {savedBotDetails && savedBotDetailsPreset ? <>
                                 <div className='ctai-cloud-bots__summary'>
                                     <div className='ctai-cloud-bots__profit'><span>Cumulative profit</span><strong>{savedBotDetails.profit.toFixed(2)} <small>{currency}</small></strong></div>
@@ -1781,22 +1772,42 @@ const AIBots = observer(() => {
                                     <button type='button' aria-pressed={cloudBotStatusFilter === 'stopped'} className={cloudBotStatusFilter === 'stopped' ? 'is-active' : ''} onClick={() => setCloudBotStatusFilter('stopped')}>Not running ({savedCloudBots.length - (isRunning && activeSavedBotId ? 1 : 0)})</button>
                                 </div>
                                 <label className='ctai-cloud-bots__search'><span aria-hidden='true'>⌕</span><input type='search' aria-label='Search saved bots' placeholder='Search bots' value={cloudBotSearch} onChange={event => setCloudBotSearch(event.target.value)} /></label>
+                                <button type='button' className='ctai-cloud-bots__new' onClick={() => { setSelectedSavedBotDetailsId(null); setActiveSection('strategies'); setIsStrategyWorkspaceOpen(false); }}>＋ New bot</button>
                             </div>
                             {visibleCloudBots.length ? (
                                 <div className='ctai-cloud-bots__grid'>
                                     {visibleCloudBots.map(savedBot => {
                                         const preset = RISK_MANAGER_AI_BOTS.find(bot => bot.id === savedBot.strategyId)!;
                                         const running = isRunning && activeSavedBotId === savedBot.id;
+                                        const marketLabel = savedBot.marketScope === 'ALL' ? 'All markets' : marketsForBot(savedBot.strategyId).find(market => market.symbol === savedBot.marketScope)?.label || savedBot.marketScope;
+                                        const profitLabel = `${savedBot.profit > 0 ? '+' : savedBot.profit < 0 ? '−' : ''}${Math.abs(savedBot.profit).toFixed(2)} ${currency}`;
                                         return <article className='ctai-cloud-bots__card' key={savedBot.id}>
-                                            <div className='ctai-cloud-bots__card-head'><h2>{savedBot.name}</h2><span className={running ? 'is-running' : ''}><i />{running ? 'Running' : 'Not running'}</span></div>
-                                            <p className='ctai-cloud-bots__strategy'>{preset.title} · {savedBot.marketScope === 'ALL' ? 'All markets' : marketsForBot(savedBot.strategyId).find(market => market.symbol === savedBot.marketScope)?.label || savedBot.marketScope}</p>
+                                            <div className='ctai-cloud-bots__card-head'>
+                                                <h2>{savedBot.name}</h2>
+                                                <div className='ctai-cloud-bots__card-tools'>
+                                                    <svg className='ctai-cloud-bots__pin' viewBox='0 0 20 20' aria-hidden='true'><path d='M13.7 2.5 17.5 6l-2 1.3-.6 4.2-2.2 2.2-2.6-2.4-4.8 5.2-.8-.8 5.1-4.9-2.4-2.4 2.2-2.3 4.1-.6z' /></svg>
+                                                    <span className='ctai-cloud-bots__account-pill'>{client?.is_virtual === true ? 'Demo' : client?.is_virtual === false ? 'Real' : 'Account'}</span>
+                                                </div>
+                                            </div>
+                                            <div className='ctai-cloud-bots__strategy-line'>
+                                                <span className={running ? 'ctai-cloud-bots__run-state is-running' : 'ctai-cloud-bots__run-state'}><i />{running ? 'Running' : 'Paused'}</span>
+                                                <span className='ctai-cloud-bots__strategy'>{preset.title} · {marketLabel}</span>
+                                            </div>
                                             <p className='ctai-cloud-bots__description'>{preset.description}</p>
-                                            <div className='ctai-cloud-bots__metrics'><span>Trades <b>{savedBot.trades}</b></span><span>Win/Loss <b>{savedBot.wins}/{savedBot.losses}</b></span><span>Profit <b className={savedBot.profit < 0 ? 'is-negative' : ''}>{savedBot.profit.toFixed(2)} {currency}</b></span></div>
-                                            <div className='ctai-cloud-bots__risk'><span>TP <b>{savedBot.takeProfit} {currency}</b></span><span>SL <b>{savedBot.stopLoss} {currency}</b></span><span>Stake <b>{savedBot.stake} {currency}</b></span><span>After loss <b>{savedBot.martingale}× stake</b></span></div>
+                                            <div className='ctai-cloud-bots__metrics'>
+                                                <span>Settled trades <b>{savedBot.trades}</b></span>
+                                                <span>Win/Loss <b><i>{savedBot.wins}</i>/{savedBot.losses}</b></span>
+                                                <span>Profit <b className={savedBot.profit < 0 ? 'is-negative' : savedBot.profit > 0 ? 'is-positive' : ''}>{profitLabel}</b></span>
+                                            </div>
+                                            <div className='ctai-cloud-bots__risk'>
+                                                <span>Take profit <b>{savedBot.takeProfit} {currency}</b></span>
+                                                <span>Stop loss <b>{savedBot.stopLoss} {currency}</b></span>
+                                                <span>Stake <b>{savedBot.stake} {currency}</b></span>
+                                                <span>After loss <b>{savedBot.martingale}× stake</b></span>
+                                            </div>
                                             <div className='ctai-cloud-bots__actions'>
-                                                <button type='button' className='ctai-cloud-bots__start' onClick={() => running ? handleToggleScanner() : handleOpenSavedCloudBot(savedBot, true)}>{running ? 'Ⅱ Pause' : '▶ Start'}</button>
+                                                <button type='button' className='ctai-cloud-bots__start' onClick={() => running ? handleToggleScanner() : handleOpenSavedCloudBot(savedBot, true)}>{running ? '■ Stop' : '▶ Start'}</button>
                                                 <button type='button' className='ctai-cloud-bots__details' onClick={() => handleShowSavedBotDetails(savedBot)}>ⓘ View bot details</button>
-                                                <button type='button' className='ctai-cloud-bots__delete' aria-label={`Delete ${savedBot.name}`} onClick={() => handleDeleteCloudBot(savedBot.id)}>Delete</button>
                                             </div>
                                         </article>;
                                     })}
