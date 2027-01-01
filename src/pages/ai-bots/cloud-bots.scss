@@ -54,3 +54,30 @@
         &__settings-values { grid-template-columns: repeat(2, 1fr); }
     }
 }
+
+.ctai-cloud-bots {
+    &__overview { display: flex; flex-direction: column; gap: 1.3rem; }
+    &__overview-card { padding: 1.6rem; border: 1px solid #dce2e8; border-radius: 1.1rem; background: #fff; }
+    &__overview-card h2 { margin: 0; color: #17212f; font-size: 1.3rem; }
+    &__overview-card > p { margin: 0.4rem 0 1rem; color: #8792a0; font-size: 0.98rem; }
+    &__readiness-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 1rem 0; }
+    &__readiness-grid > div { display: flex; min-height: 7rem; flex-direction: column; justify-content: center; gap: 0.65rem; padding: 1.2rem; border: 1px solid #e0e5eb; border-radius: 0.9rem; background: #f0f3f7; }
+    &__readiness-grid strong { color: #243248; font-size: 1.05rem; }
+    &__readiness-grid span, &__overview-card small { color: #8491a2; font-size: 0.92rem; line-height: 1.45; }
+    &__overview-card small { display: block; margin-top: 1rem; }
+    &__no-results { margin: 1.5rem 0 0 !important; padding: 1rem; border-radius: 0.8rem; background: #f4f7fa; color: #617086 !important; }
+    &__session-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.3rem; }
+    &__session-stats > div { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.6rem 0; }
+    &__session-stats span { color: #8792a0; font-size: 0.92rem; }
+    &__session-stats b { color: #243248; font-size: 1.15rem; }
+    &__session-stats b.is-positive { color: #07834d; }
+    &__session-stats b.is-negative { color: #be3d3d; }
+    &__session-stats i { color: #07834d; font-style: normal; }
+    &__session-stats em { color: #be3d3d; font-style: normal; }
+    &__settings-values label { display: flex; flex-direction: column; gap: 0.35rem; color: #718096; font-size: 0.92rem; }
+    &__settings-values input, &__settings-values select { width: 100%; height: 3.6rem; padding: 0 0.8rem; border: 1px solid #cbd3dd; border-radius: 0.65rem; background: #fff; color: #243248; font: inherit; box-sizing: border-box; }
+    &__settings-values input:disabled, &__settings-card > input:disabled { background: #f0f3f7; color: #7b8795; }
+    @media (max-width: 700px) {
+        &__readiness-grid, &__session-stats { grid-template-columns: 1fr; }
+    }
+}
