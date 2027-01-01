@@ -1,226 +1,520 @@
-// Scoped adaptation of the supplied TradersPulse CSS starter for the existing
-// Cloud Trader AI tab. Keep all tokens and selectors local to this workspace.
+// Light TradersHub-inspired workspace theme, scoped to the existing AI Bots tab.
+// This stylesheet is imported last by ai-bots.tsx to override the legacy dark
+// AI Scanner styles without affecting any other TraderPulse tool.
 .ctai-layout {
-    --ctai-font-sans: 'Inter', 'Segoe UI', sans-serif;
-    --ctai-navy-950: #07162f;
-    --ctai-navy-900: #0b1f4b;
-    --ctai-navy-800: #12305f;
-    --ctai-blue-700: #1d4ed8;
-    --ctai-blue-600: #2855df;
-    --ctai-blue-500: #356cf3;
-    --ctai-blue-100: #dce7ff;
-    --ctai-blue-50: #f2f6ff;
-    --ctai-slate-950: #0f172a;
-    --ctai-slate-700: #334155;
-    --ctai-slate-500: #64748b;
-    --ctai-slate-300: #cbd5e1;
-    --ctai-slate-200: #e2e8f0;
-    --ctai-slate-100: #f1f5f9;
-    --ctai-white: #fff;
-    --ctai-green-700: #09864b;
-    --ctai-green-100: #dcfce7;
-    --ctai-red-700: #b91c1c;
-    --ctai-red-100: #fee2e2;
-    --ctai-amber-700: #b45309;
-    --ctai-amber-100: #fef3c7;
-    --ctai-radius-sm: 0.8rem;
-    --ctai-radius-md: 1.2rem;
-    --ctai-radius-lg: 1.8rem;
-    --ctai-radius-xl: 2.4rem;
-    --ctai-shadow-sm: 0 2px 8px rgba(7, 22, 47, 0.06);
-    --ctai-shadow-md: 0 12px 32px rgba(7, 22, 47, 0.1);
+    --page-bg: #f5f7fb;
+    --surface: #ffffff;
+    --text: #0b1f4b;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    --border: #e1e8f2;
+    --primary: #2855df;
+    --primary-hover: #1d4ed8;
+    --soft-blue: #f2f6ff;
+    --success: #08784b;
+    --success-bg: #e7f7ee;
+    --warning: #a15c10;
+    --warning-bg: #fff0d4;
+    --danger: #b91c1c;
+    --danger-bg: #fee2e2;
+    --radius: 12px;
+    --ctai-shadow: 0 1px 3px rgba(11, 31, 75, 0.06);
 
-    background: var(--ctai-white);
-    color: var(--ctai-slate-950);
-    font-family: var(--ctai-font-sans);
+    display: flex;
+    align-items: stretch;
+    width: 100%;
+    min-height: calc(100vh - 7.2rem);
+    background: var(--page-bg);
+    color: var(--text);
+    font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    line-height: 1.45;
+
+    *,
+    *::before,
+    *::after { box-sizing: border-box; }
+
+    :focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+    }
+
+    button,
+    input,
+    select,
+    textarea { font: inherit; }
+
+    button {
+        color: var(--text-secondary);
+        transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    button:disabled,
+    input:disabled,
+    select:disabled,
+    textarea:disabled {
+        cursor: not-allowed;
+        opacity: 0.58;
+    }
+
+    input,
+    select,
+    textarea {
+        color: var(--text);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+    }
+
+    input::placeholder,
+    textarea::placeholder { color: var(--text-muted); opacity: 1; }
+
+    input:focus,
+    select:focus,
+    textarea:focus {
+        border-color: var(--primary);
+        outline: 2px solid rgba(40, 85, 223, 0.16);
+        outline-offset: 0;
+    }
 
     &__main {
+        align-self: stretch;
+        flex: 1 1 auto;
         min-width: 0;
-        padding: 1.8rem 1.6rem;
-        background: var(--ctai-white);
+        min-height: calc(100vh - 7.2rem);
+        padding: 24px;
+        background: var(--page-bg);
     }
 
     .ctai-nav {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        display: flex;
         flex: 0 0 19rem;
+        flex-direction: column;
+        gap: 14px;
         width: 19rem;
-        min-height: calc(100vh - 9.6rem);
-        height: auto;
-        padding: 1.8rem 1.2rem;
-        border-right-color: var(--ctai-slate-200);
-        background: var(--ctai-white);
-        box-shadow: var(--ctai-shadow-sm);
+        height: calc(100vh - 7.2rem);
+        min-height: 0;
+        padding: 16px 12px;
+        overflow-y: auto;
+        border-right: 1px solid var(--border);
+        background: var(--surface);
+        box-shadow: none;
 
-        &__brand { gap: 1rem; padding: 0.8rem 1rem 1.6rem; color: var(--ctai-navy-900); font-size: 1.35rem; }
-        &__brand-mark { width: 3.8rem; height: 3.8rem; border-radius: 1.1rem; background: linear-gradient(135deg, var(--ctai-blue-700), #42a5ff); color: #fff; box-shadow: 0 8px 20px rgba(29, 78, 216, 0.2); }
-        nav { gap: 0.45rem; }
-        nav button { min-height: 4.4rem; border-radius: var(--ctai-radius-sm); padding: 0 1.2rem; color: var(--ctai-slate-700); font-size: 1.25rem; font-weight: 650; }
-        nav button:hover { background: var(--ctai-slate-100); }
-        nav button.is-active { background: var(--ctai-blue-50); color: var(--ctai-blue-700); }
+        &__brand {
+            gap: 10px;
+            padding: 8px 10px 18px;
+            color: var(--text);
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        &__brand-mark {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: var(--primary);
+            color: #fff;
+            box-shadow: none;
+        }
+
+        &__brand-mark .rm-ai-bots__robot-icon { width: 18px; height: 18px; margin: 0; }
+        nav { display: flex; flex-direction: column; gap: 4px; }
+        nav button {
+            min-height: 42px;
+            gap: 10px;
+            padding: 0 12px;
+            border: 0;
+            border-radius: 9px;
+            background: transparent;
+            color: var(--text-secondary);
+            font-size: 13px;
+            font-weight: 550;
+            text-align: left;
+        }
+        nav button:hover { background: #f6f8fc; color: var(--text); }
+        nav button.is-active { background: var(--soft-blue); color: var(--primary); font-weight: 650; }
+        nav svg { width: 16px; height: 16px; }
     }
 
-    .rm-ai-bots--catalog {
-        color: var(--ctai-slate-950);
-
-        .rm-ai-bots__page-title { color: var(--ctai-slate-950); letter-spacing: -0.035em; }
-        .rm-ai-bots__page-subtitle { color: var(--ctai-slate-500); }
-        .rm-ai-bots__eyebrow { color: var(--ctai-blue-700); }
-        .rm-ai-bots__session-note { border-color: #c9d8f4; border-radius: var(--ctai-radius-sm); background: var(--ctai-blue-50); color: var(--ctai-slate-700); }
-        .rm-ai-bots__filter { border-radius: var(--ctai-radius-sm); transition: background 160ms ease, border-color 160ms ease, color 160ms ease; }
-        .rm-ai-bots__filter--active { border-color: var(--ctai-blue-500); background: var(--ctai-blue-50); color: var(--ctai-blue-700); }
-        .rm-ai-bots__card { border-radius: var(--ctai-radius-md); box-shadow: var(--ctai-shadow-sm); }
-        .rm-ai-bots__card:hover { box-shadow: var(--ctai-shadow-md); }
-        .rm-ai-bots__load-btn { border-radius: var(--ctai-radius-sm); }
+    // Reset the old dark scanner/catalog base only inside this page.
+    .rm-ai-bots {
+        width: 100%;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        overflow: visible;
+        background: transparent;
+        color: var(--text);
+        font-family: inherit;
     }
 
-    .ctai-home {
-        --ctai-border: var(--ctai-slate-200);
-        --ctai-muted: var(--ctai-slate-500);
-        --ctai-text: var(--ctai-slate-950);
-        --ctai-blue: var(--ctai-navy-900);
+    .rm-ai-bots--catalog,
+    .rm-ai-bots--scanner { min-height: 0; padding: 0; overflow: visible; background: transparent; color: var(--text); }
+
+    .rm-ai-bots__page-header {
+        align-items: center;
+        max-width: none;
+        margin: 0 0 20px;
+        color: var(--text);
     }
 
-    .ctai-history {
-        max-width: 124rem;
-        color: var(--ctai-slate-950);
-
-        &__panel { border-color: var(--ctai-slate-200); border-radius: var(--ctai-radius-md); box-shadow: var(--ctai-shadow-sm); }
-        &__ranges { background: var(--ctai-slate-100); }
-        &__ranges button.is-active { color: var(--ctai-blue-700); }
-        &__search { border-color: var(--ctai-slate-300); border-radius: var(--ctai-radius-sm); }
+    .rm-ai-bots__eyebrow { margin-bottom: 5px; color: var(--primary); font-size: 11px; letter-spacing: 0.08em; }
+    .rm-ai-bots__page-title { color: var(--text); font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; }
+    .rm-ai-bots__page-subtitle { margin-top: 6px; color: var(--text-muted); font-size: 14px; }
+    .rm-ai-bots__session-pill { padding: 7px 10px; border: 1px solid #bfe5d0; border-radius: 999px; background: var(--success-bg); color: var(--success); font-size: 12px; }
+    .rm-ai-bots__session-pill i { background: #19a568; box-shadow: none; }
+    .rm-ai-bots__session-note { margin: 0 0 20px; padding: 10px 12px; border: 1px solid #d7e4fb; border-radius: 9px; background: var(--soft-blue); color: var(--text-secondary); font-size: 13px; }
+    .rm-ai-bots__strategies { max-width: none; margin: 0; }
+    .rm-ai-bots__section-heading { align-items: center; gap: 12px; margin: 0 0 12px; }
+    .rm-ai-bots__section-heading h2 { margin: 0; color: var(--text); font-size: 18px; }
+    .rm-ai-bots__section-heading p { margin: 4px 0 0; color: var(--text-muted); font-size: 13px; }
+    .rm-ai-bots__strategy-count { color: var(--text-muted); font-size: 12px; }
+    .rm-ai-bots__catalog-toolbar { gap: 10px; margin: 0 0 16px; padding: 0; border: 0; background: transparent; }
+    .rm-ai-bots__filters { gap: 6px; }
+    .rm-ai-bots__filter {
+        min-height: 36px;
+        padding: 0 12px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--surface);
+        color: var(--text-secondary);
+        font-size: 12px;
     }
+    .rm-ai-bots__filter:hover,
+    .rm-ai-bots__filter--active { border-color: #c8d7fb; background: var(--soft-blue); color: var(--primary); }
+    .rm-ai-bots__search { width: min(280px, 100%); border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-muted); }
+    .rm-ai-bots__search input { height: 38px; border: 0; background: transparent; color: var(--text); font-size: 13px; outline: 0; }
+    .rm-ai-bots__search:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(40, 85, 223, 0.12); }
+    .rm-ai-bots__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; max-width: none; }
+    .rm-ai-bots__card {
+        min-width: 0;
+        padding: 16px;
+        border: 1px solid var(--border);
+        border-top: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--surface);
+        box-shadow: var(--ctai-shadow);
+        color: var(--text);
+    }
+    .rm-ai-bots__card:hover { transform: translateY(-1px); border-color: #cbd8eb; box-shadow: 0 4px 12px rgba(11, 31, 75, 0.08); }
+    .rm-ai-bots__card-body { gap: 10px; }
+    .rm-ai-bots__card-head { gap: 8px; }
+    .rm-ai-bots__title-wrap { align-items: baseline; gap: 6px; }
+    .rm-ai-bots__title { color: var(--text); font-size: 16px; line-height: 1.3; }
+    .rm-ai-bots__number { color: var(--primary); font-size: 13px; }
+    .rm-ai-bots__desc { min-height: 42px; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+    .rm-ai-bots__card-meta { gap: 6px; }
+    .rm-ai-bots__card-meta span { padding: 4px 8px; border: 1px solid var(--border); border-radius: 999px; background: #f8faff; color: var(--text-muted); font-size: 11px; }
+    .rm-ai-bots__how-it-works { color: var(--text-secondary); font-size: 12px; }
+    .rm-ai-bots__how-it-works summary { color: var(--primary); cursor: pointer; }
+    .rm-ai-bots__how-it-works p { color: var(--text-secondary); }
+    .rm-ai-bots__load-btn {
+        min-height: 40px;
+        margin-top: 8px;
+        padding: 0 12px;
+        border: 1px solid var(--primary);
+        border-radius: 8px;
+        background: var(--primary);
+        color: #fff;
+        font-size: 13px;
+        font-weight: 650;
+    }
+    .rm-ai-bots__load-btn:hover:not(:disabled) { border-color: var(--primary-hover); background: var(--primary-hover); color: #fff; }
+    .rm-ai-bots__arrow { color: inherit; }
+    .rm-ai-bots__empty { border: 1px dashed var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text-muted); }
 
+    // Saved bots: keep the existing controls, but unify their surface and state colors.
+    .ctai-cloud-bots__toolbar { min-height: 56px; margin: 0 0 18px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--ctai-shadow); }
+    .ctai-cloud-bots__tabs { background: #f1f4f9; }
+    .ctai-cloud-bots__tabs button { min-height: 34px; color: var(--text-secondary); }
+    .ctai-cloud-bots__tabs button.is-active { color: var(--primary); }
+    .ctai-cloud-bots__search { border-color: var(--border); background: var(--surface); }
+    .ctai-cloud-bots__search input { height: 36px; color: var(--text); }
+    .ctai-cloud-bots__grid { max-width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
     .ctai-cloud-bots__card,
     .ctai-cloud-bots__settings-card,
-    .ctai-cloud-bots__overview-card {
-        border-color: var(--ctai-slate-200);
-        border-radius: var(--ctai-radius-md);
-        box-shadow: var(--ctai-shadow-sm);
+    .ctai-cloud-bots__overview-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--ctai-shadow); color: var(--text); }
+    .ctai-cloud-bots__card { gap: 12px; padding: 16px; }
+    .ctai-cloud-bots__card-head h2,
+    .ctai-cloud-bots__settings-card h2,
+    .ctai-cloud-bots__overview-card h2 { color: var(--text); }
+    .ctai-cloud-bots__account-pill { border-color: #d9e3f3; background: var(--soft-blue); color: var(--text-secondary); }
+    .ctai-cloud-bots__strategy,
+    .ctai-cloud-bots__description,
+    .ctai-cloud-bots__metrics span,
+    .ctai-cloud-bots__risk span { color: var(--text-muted); }
+    .ctai-cloud-bots__metrics b,
+    .ctai-cloud-bots__risk b { color: var(--text); }
+    .ctai-cloud-bots__metrics b.is-positive { color: var(--success); }
+    .ctai-cloud-bots__metrics b.is-negative { color: var(--danger); }
+    .ctai-cloud-bots__risk { background: #f5f7fb; }
+    .ctai-cloud-bots__actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .ctai-cloud-bots__actions button,
+    .ctai-cloud-bots__detail-actions button,
+    .ctai-cloud-bots__settings-side .ctai-cloud-bots__details {
+        min-height: 38px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--surface);
+        color: var(--text-secondary);
     }
-
-    .ctai-cloud-bots__note,
-    .ctai-cloud-bots__empty {
-        border-radius: var(--ctai-radius-sm);
+    .ctai-cloud-bots__actions .ctai-cloud-bots__start,
+    .ctai-cloud-bots__detail-actions .ctai-cloud-bots__start,
+    .ctai-cloud-bots__new,
+    .ctai-cloud-bots__empty .ctai-cloud-bots__start {
+        border: 1px solid var(--primary);
+        border-radius: 8px;
+        background: var(--primary);
+        color: #fff;
+        font-weight: 650;
     }
+    .ctai-cloud-bots__actions .ctai-cloud-bots__start:hover,
+    .ctai-cloud-bots__detail-actions .ctai-cloud-bots__start:hover,
+    .ctai-cloud-bots__new:hover,
+    .ctai-cloud-bots__empty .ctai-cloud-bots__start:hover { border-color: var(--primary-hover); background: var(--primary-hover); }
+    .ctai-cloud-bots__actions .ctai-cloud-bots__details { border-color: #cbd8eb; background: var(--soft-blue); color: var(--primary); }
+    .ctai-cloud-bots__delete,
+    .ctai-cloud-bots__remove { border-color: #f0caca !important; background: #fffafa !important; color: var(--danger) !important; }
+    .ctai-cloud-bots__empty { border-color: var(--border); background: var(--surface); }
+    .ctai-cloud-bots__empty h2 { color: var(--text); }
+    .ctai-cloud-bots__empty p,
+    .ctai-cloud-bots__note { color: var(--text-secondary); }
+    .ctai-cloud-bots__note { border-color: #d7e4fb; border-radius: 9px; background: var(--soft-blue); }
+    .ctai-cloud-bots__run-state { color: var(--text-muted); }
+    .ctai-cloud-bots__run-state.is-running { color: var(--success); }
+    .ctai-cloud-bots__run-state.is-running i { background: var(--success); }
+    .ctai-cloud-bots__summary { border-color: var(--border); border-radius: var(--radius); background: var(--surface); }
+    .ctai-cloud-bots__summary span,
+    .ctai-cloud-bots__profit span { color: var(--text-muted); }
+    .ctai-cloud-bots__summary b,
+    .ctai-cloud-bots__profit strong { color: var(--text); }
+    .ctai-cloud-bots__detail-tabs { border-color: var(--border); border-radius: var(--radius); background: var(--surface); }
+    .ctai-cloud-bots__detail-tabs button { color: var(--text-secondary); }
+    .ctai-cloud-bots__detail-tabs button.is-active { background: var(--soft-blue); color: var(--primary); }
+    .ctai-cloud-bots__settings-grid input,
+    .ctai-cloud-bots__settings-grid select { min-height: 38px; padding: 8px 10px; border-color: var(--border); background: var(--surface); color: var(--text); }
+    .ctai-cloud-bots__settings-card > p,
+    .ctai-cloud-bots__settings-card small,
+    .ctai-cloud-bots__overview-card > p { color: var(--text-muted); }
+    .ctai-cloud-bots__account-status { border-color: #c8e8d5; background: var(--success-bg); }
+    .ctai-cloud-bots__account-status strong { color: var(--success); }
 
-    // Keep the Cloud Bots screen close to the supplied reference: a compact
-    // filter strip above two restrained cards, not a stretched dashboard grid.
-    .ctai-cloud-bots__toolbar {
-        min-height: 5.6rem;
-        margin: 0 0 1.8rem;
-        padding: 0.55rem;
-        border-color: #dce2e8;
-        border-radius: 1rem;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    // Home summary and performance panels.
+    .ctai-home { width: min(100%, 1240px); margin: 0; color: var(--text); }
+    .ctai-home__header h1 { color: var(--text); }
+    .ctai-home__header p,
+    .ctai-home__today-stat span,
+    .ctai-home__kpi > small,
+    .ctai-home__panel-heading p { color: var(--text-muted); }
+    .ctai-home__today,
+    .ctai-home__kpi,
+    .ctai-home__panel,
+    .ctai-home__telegram { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--ctai-shadow); }
+    .ctai-home__today-result strong,
+    .ctai-home__today-stat strong,
+    .ctai-home__kpi > strong { color: var(--text); }
+    .ctai-home__kpi > span { color: var(--text-secondary); }
+    .ctai-home__panel-heading h2,
+    .ctai-home__telegram-copy strong { color: var(--text); }
+    .ctai-home__button,
+    .ctai-home__text-button,
+    .ctai-history button { min-height: 36px; border-radius: 8px; }
+    .ctai-home__button--primary { border-color: var(--primary); background: var(--primary); color: #fff; }
+    .ctai-home__button--primary:hover { border-color: var(--primary-hover); background: var(--primary-hover); }
+    .ctai-home__button--quiet { border-color: var(--border); background: var(--surface); color: var(--text-secondary); }
+    .ctai-home__button--quiet:hover { border-color: #c7d4e8; background: #f8faff; color: var(--text); }
+    .ctai-home__telegram { padding: 14px; }
+    .ctai-home__telegram-message[role='status'] { color: var(--text-secondary); }
+    .ctai-home__connection-badge { border-color: #f2d8a7; background: var(--warning-bg); color: var(--warning); }
+    .ctai-home__connection-badge--connected { border-color: #bfe5d0; background: var(--success-bg); color: var(--success); }
+    .ctai-home__chart-empty,
+    .ctai-home__recent-empty,
+    .ctai-home__table-empty { color: var(--text-muted); }
+    .ctai-home__table-wrap th { color: var(--text-muted); }
+    .ctai-home__table-wrap td { color: var(--text-secondary); }
+
+    // Trade history.
+    .ctai-history { max-width: 1240px; margin: 0; color: var(--text); }
+    .ctai-history h1 { color: var(--text); }
+    .ctai-history__header p,
+    .ctai-history__summary span,
+    .ctai-history__note { color: var(--text-muted); }
+    .ctai-history__summary,
+    .ctai-history__panel { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--ctai-shadow); }
+    .ctai-history__summary strong { color: var(--text); }
+    .ctai-history__toolbar { border-color: var(--border); }
+    .ctai-history__ranges { background: #f1f4f9; }
+    .ctai-history__ranges button { color: var(--text-secondary); }
+    .ctai-history__ranges button.is-active { background: var(--surface); color: var(--primary); }
+    .ctai-history__search { border-color: var(--border); background: var(--surface); }
+    .ctai-history__search input { border: 0; background: transparent; }
+    .ctai-history__table-wrap th,
+    .ctai-history__table-wrap td { border-color: var(--border); }
+    .ctai-history__table-wrap th { color: var(--text-muted); }
+    .ctai-history__table-wrap td { color: var(--text-secondary); }
+    .ctai-history__empty { color: var(--text-muted); }
+    .ctai-history__back,
+    .ctai-home__text-button { color: var(--primary); }
+
+    // Strategy scanner and bot setup, replacing the old near-black panels.
+    .rm-ai-bots--scanner { color: var(--text); }
+    .rm-ai-scanner { gap: 16px; color: var(--text); }
+    .rm-ai-scanner__topbar,
+    .rm-ai-scanner__setup-card,
+    .rm-ai-scanner__live-card,
+    .rm-ai-scanner__footer {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--surface);
+        box-shadow: var(--ctai-shadow);
+        color: var(--text);
     }
+    .rm-ai-scanner__topbar { padding: 16px 20px; }
+    .rm-ai-scanner__topbar-title,
+    .rm-ai-scanner__setup-title,
+    .rm-ai-scanner__live-title { color: var(--text); }
+    .rm-ai-scanner__topbar-desc,
+    .rm-ai-scanner__setup-sub,
+    .rm-ai-scanner__rule-note,
+    .rm-ai-scanner__row-quote,
+    .rm-ai-scanner__row-sub,
+    .rm-ai-scanner__footer-msg { color: var(--text-muted); }
+    .rm-ai-scanner__back-btn { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-secondary); }
+    .rm-ai-scanner__back-btn:hover { border-color: #c7d4e8; background: #f8faff; color: var(--text); }
+    .rm-ai-scanner__status-pill { border: 1px solid var(--border); background: #f5f7fb; color: var(--text-secondary); }
+    .rm-ai-scanner__status-pill--active { border-color: #bfe5d0; background: var(--success-bg); color: var(--success); }
+    .rm-ai-scanner__status-pill--recovery { border-color: #f3d39e; background: var(--warning-bg); color: var(--warning); }
+    .rm-ai-scanner__main { grid-template-columns: minmax(0, 38rem) minmax(0, 1fr); gap: 16px; }
+    .rm-ai-scanner__setup-card { gap: 14px; padding: 18px; }
+    .rm-ai-scanner__setup-icon,
+    .rm-ai-scanner__live-icon { color: var(--primary); }
+    .rm-ai-scanner__start-btn { border: 1px solid var(--primary); border-radius: 9px; background: var(--primary); color: #fff; font-weight: 650; }
+    .rm-ai-scanner__start-btn:hover:not(:disabled) { background: var(--primary-hover); filter: none; }
+    .rm-ai-scanner__start-btn--running { border-color: var(--danger); background: var(--danger); color: #fff; }
+    .rm-ai-scanner__rule-box { border: 1px solid var(--border); border-radius: 10px; background: var(--soft-blue); }
+    .rm-ai-scanner__rule-heading,
+    .rm-ai-scanner__label { color: var(--text-secondary); font-size: 12px; letter-spacing: 0.02em; }
+    .rm-ai-scanner__rule-line { color: var(--text); }
+    .rm-ai-scanner__rule-select,
+    .rm-ai-scanner__select,
+    .rm-ai-scanner__input { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+    .rm-ai-scanner__rule-select:focus,
+    .rm-ai-scanner__select:focus,
+    .rm-ai-scanner__input:focus { border-color: var(--primary); }
+    .rm-ai-scanner__badge--green { border: 1px solid #bfe5d0; background: var(--success-bg); color: var(--success); }
+    .rm-ai-scanner__badge--red { border: 1px solid #f2c4c4; background: var(--danger-bg); color: var(--danger); }
+    .rm-ai-scanner__badge--amber { border: 1px solid #f3d39e; background: var(--warning-bg); color: var(--warning); }
+    .rm-ai-scanner__live-head { border-color: var(--border); }
+    .rm-ai-scanner__signals-pill { border: 1px solid var(--border); background: #f5f7fb; color: var(--text-muted); }
+    .rm-ai-scanner__signals-pill--ready { border-color: #bfe5d0; background: var(--success-bg); color: var(--success); }
+    .rm-ai-scanner__row { border-color: var(--border); }
+    .rm-ai-scanner__row--matched { border-left-color: var(--success); background: #f1fbf5; }
+    .rm-ai-scanner__row-name,
+    .rm-ai-scanner__row-action { color: var(--text); }
+    .rm-ai-scanner__row--matched .rm-ai-scanner__row-action { color: var(--success); }
+    .rm-ai-scanner__digit-box { border: 1px solid var(--border); border-radius: 7px; background: #f8faff; color: var(--text-secondary); }
+    .rm-ai-scanner__digit-box--matched { border-color: #bfe5d0; background: var(--success-bg); color: var(--success); }
+    .rm-ai-scanner__footer-pl { color: var(--success); }
+    .rm-ai-scanner__footer-pl--neg { color: var(--danger); }
+    .rm-ai-scanner__link-button { color: var(--primary); }
 
-    .ctai-cloud-bots__tabs { background: #f1f3f6; }
-    .ctai-cloud-bots__tabs button { min-height: 3.3rem; color: #505969; font-size: 1rem; }
-    .ctai-cloud-bots__tabs button.is-active { color: #2855a0; }
-    .ctai-cloud-bots__search { width: min(17.5rem, 100%); border-radius: 0.8rem; }
-    .ctai-cloud-bots__search input { height: 3.6rem; }
-    .ctai-cloud-bots__new { min-height: 3.8rem; white-space: nowrap; }
+    [role='alert'],
+    .is-error,
+    .has-error { color: var(--danger); }
+    [aria-busy='true'] { cursor: progress; }
+    .is-positive { color: var(--success); }
+    .is-negative { color: var(--danger); }
 
-    .ctai-cloud-bots__grid {
-        max-width: 76rem;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 1.2rem;
+    @media (max-width: 1100px) {
+        .rm-ai-bots__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .ctai-home__main-grid { grid-template-columns: minmax(0, 1fr); }
+        .rm-ai-scanner__main { grid-template-columns: minmax(0, 1fr); }
     }
-
-    .ctai-cloud-bots__card {
-        gap: 0.85rem;
-        padding: 1.3rem;
-        border-radius: 1.15rem;
-        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-    }
-
-    .ctai-cloud-bots__card-head { align-items: center; }
-    .ctai-cloud-bots__card-head h2 { font-size: 1.35rem; }
-    .ctai-cloud-bots__card-tools { display: flex; align-items: center; gap: 0.8rem; }
-    .ctai-cloud-bots__pin { width: 1.3rem; height: 1.3rem; fill: #737d8b; }
-    .ctai-cloud-bots__account-pill { padding: 0.3rem 0.8rem; border: 1px solid #d9dee5; border-radius: 999px; background: #f2f4f7; color: #4e5969; font-size: 0.9rem; line-height: 1.2; }
-
-    .ctai-cloud-bots__strategy-line { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
-    .ctai-cloud-bots__run-state { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 0.45rem; color: #667386; font-size: 0.95rem; }
-    .ctai-cloud-bots__run-state i { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #8b95a2; }
-    .ctai-cloud-bots__run-state.is-running { color: #14854f; font-weight: 650; }
-    .ctai-cloud-bots__run-state.is-running i { background: #118b52; }
-    .ctai-cloud-bots__strategy { min-width: 0; overflow: hidden; margin: 0; color: #8993a1; font-size: 0.9rem; text-overflow: ellipsis; white-space: nowrap; }
-    .ctai-cloud-bots__description { display: -webkit-box; min-height: 2.8rem; overflow: hidden; margin: 0; color: #69778a; font-size: 0.93rem; line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-
-    .ctai-cloud-bots__metrics {
-        padding: 0.75rem 0;
-        border-top-color: #e6e9ed;
-        border-bottom-color: #e6e9ed;
-    }
-    .ctai-cloud-bots__metrics span { gap: 0.3rem; color: #8792a0; font-size: 0.86rem; }
-    .ctai-cloud-bots__metrics b { color: #263447; font-size: 1rem; }
-    .ctai-cloud-bots__metrics b i { color: #13854f; font-style: normal; }
-    .ctai-cloud-bots__metrics b.is-negative { color: #c23442; }
-    .ctai-cloud-bots__metrics b.is-positive { color: #11854e; }
-
-    .ctai-cloud-bots__risk { padding: 0.85rem; border-radius: 0.85rem; background: #f1f3f6; }
-    .ctai-cloud-bots__risk span { font-size: 0.82rem; }
-    .ctai-cloud-bots__risk b { font-size: 0.95rem; }
-    .ctai-cloud-bots__actions { grid-template-columns: minmax(8rem, 0.8fr) minmax(11rem, 1fr); gap: 0.8rem; }
-    .ctai-cloud-bots__actions button { min-height: 3.7rem; border-radius: 0.8rem; font-size: 0.95rem; }
-    .ctai-cloud-bots__actions .ctai-cloud-bots__start { border-color: #0c8a51; background: #0c8a51; color: #fff; }
-    .ctai-cloud-bots__actions .ctai-cloud-bots__details { border-color: #cbd8eb; background: #f2f6fc; color: #315c96; }
-
-    :focus-visible { outline-color: rgba(53, 108, 243, 0.52); }
 
     @media (max-width: 900px) {
-        flex-direction: column;
-        padding-bottom: 7.2rem;
+        min-height: calc(100vh - 7.2rem);
+        padding-bottom: 76px;
 
-        &__main { padding: 1.6rem 1.4rem 2rem; }
+        &__main { min-height: 0; padding: 18px 16px 24px; }
 
         .ctai-nav {
             position: fixed;
             inset: auto 0 0;
             z-index: 40;
             display: flex;
-            flex: 0 0 7.2rem;
+            flex: 0 0 68px;
             flex-direction: row;
             width: 100%;
-            min-height: 7.2rem;
-            height: 7.2rem;
+            height: 68px;
+            min-height: 68px;
             justify-content: center;
-            padding: 0.6rem 0.8rem;
+            padding: 5px 8px;
             overflow-x: auto;
+            overflow-y: hidden;
             border: 0;
-            border-top: 1px solid var(--ctai-slate-200);
-            box-shadow: 0 -4px 18px rgba(7, 22, 47, 0.08);
+            border-top: 1px solid var(--border);
+            box-shadow: 0 -2px 8px rgba(11, 31, 75, 0.06);
 
             &__brand { display: none; }
-            nav { width: 100%; flex-direction: row; justify-content: space-around; gap: 0.35rem; }
-            nav button { min-width: 6.4rem; min-height: 5.7rem; flex: 1 0 auto; flex-direction: column; justify-content: center; gap: 0.35rem; padding: 0.4rem; font-size: 1.05rem; }
-            nav svg { width: 1.8rem; height: 1.8rem; }
+            nav { width: 100%; flex-direction: row; justify-content: space-around; gap: 4px; }
+            nav button { min-width: 64px; min-height: 54px; flex: 1 0 auto; flex-direction: column; justify-content: center; gap: 3px; padding: 4px; font-size: 11px; }
+            nav svg { width: 17px; height: 17px; }
         }
 
-        .rm-ai-bots--scanner { width: 100%; padding: 1rem; }
+        .rm-ai-bots--catalog .rm-ai-bots__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .rm-ai-bots--scanner { width: 100%; padding: 0; }
     }
 
     @media (max-width: 640px) {
-        &__main { padding: 1.2rem 1.2rem 1.6rem; }
-        .ctai-nav { height: 6.8rem; min-height: 6.8rem; flex-basis: 6.8rem; }
-        padding-bottom: 6.8rem;
+        &__main { padding: 14px 12px 20px; }
+        .rm-ai-bots__page-header { align-items: flex-start; flex-direction: column; gap: 12px; }
+        .rm-ai-bots__grid,
+        .rm-ai-bots--catalog .rm-ai-bots__grid,
+        .ctai-cloud-bots__grid { grid-template-columns: minmax(0, 1fr); }
+        .rm-ai-bots__catalog-toolbar,
+        .ctai-cloud-bots__toolbar,
+        .ctai-history__toolbar { align-items: stretch; flex-direction: column; }
+        .rm-ai-bots__filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .rm-ai-bots__filter { padding-inline: 8px; }
+        .rm-ai-bots__search,
+        .ctai-cloud-bots__search,
+        .ctai-history__search { width: 100%; }
+        .ctai-home__header,
+        .ctai-home__today { align-items: flex-start; flex-direction: column; }
+        .ctai-home__header-actions { width: 100%; }
+        .ctai-home__header-actions .ctai-home__button { flex: 1; }
+        .ctai-home__kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .ctai-home__main-grid { grid-template-columns: minmax(0, 1fr); }
+        .ctai-home__range { max-width: 100%; overflow-x: auto; }
+        .ctai-history__header { align-items: flex-start; flex-direction: column; }
+        .ctai-history__summary { width: 100%; flex-wrap: wrap; gap: 10px; }
+        .ctai-history__summary > div + div { padding-left: 10px; }
+        .ctai-history__table-wrap { overflow-x: auto; }
+        .ctai-history__table-wrap table { min-width: 640px; }
+        .ctai-cloud-bots__actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .ctai-cloud-bots__summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .ctai-cloud-bots__settings-grid { grid-template-columns: minmax(0, 1fr); }
+        .rm-ai-scanner__topbar { align-items: flex-start; flex-direction: column; padding: 14px; }
+        .rm-ai-scanner__topbar-actions { width: 100%; flex-wrap: wrap; }
+        .rm-ai-scanner__inputs-grid { grid-template-columns: minmax(0, 1fr); }
+        .rm-ai-scanner__row { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px; }
+        .rm-ai-scanner__row-digits { justify-content: flex-start; }
+        .rm-ai-scanner__row-status { display: flex; align-items: center; justify-content: space-between; text-align: left; }
+        .rm-ai-scanner__footer { align-items: flex-start; flex-direction: column; gap: 8px; }
     }
 }
 
-// The application gives every full-page tab panel a column flex direction.
-// Cloud Trader itself needs a row for its own sidebar and content pane; because
-// it is the direct tab child, this selector must outrank that shared panel rule.
+// main.scss makes the direct content child of all full-page tabs a column. The
+// AI Bots tab owns a horizontal sidebar/content layout on desktop; restore it
+// with enough specificity, while allowing the compact phone layout below.
 .main--full-page-tab .main__container .dc-tabs__content > .ctai-layout {
     flex-direction: row;
 }
 
 @media (max-width: 900px) {
-    .ctai-layout .ctai-cloud-bots__grid { max-width: none; }
-}
-
-@media (max-width: 700px) {
-    .ctai-layout .ctai-cloud-bots__toolbar { align-items: stretch; flex-direction: column; }
-    .ctai-layout .ctai-cloud-bots__search { width: auto; }
-    .ctai-layout .ctai-cloud-bots__grid { grid-template-columns: minmax(0, 1fr); }
-    .ctai-layout .ctai-cloud-bots__actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .main--full-page-tab .main__container .dc-tabs__content > .ctai-layout {
+        flex-direction: column;
+    }
 }
