@@ -94,6 +94,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         mockTickListener = null;
         mockLoginId = `VRTC_TEST_${++mockAccountSerial}`;
         window.localStorage.removeItem('cloud_trader_saved_bots');
+        window.localStorage.removeItem('cloud_trader_telegram_chat_id');
         Object.keys(mockTickBuffers).forEach(k => delete mockTickBuffers[k]);
     });
 
@@ -109,6 +110,25 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         expect(screen.getByRole('heading', { name: 'My digit bot' })).toBeInTheDocument();
         expect(screen.getByText('Not running')).toBeInTheDocument();
         expect(JSON.parse(window.localStorage.getItem('cloud_trader_saved_bots') || '[]')).toHaveLength(1);
+    });
+
+    it('puts the Telegram connection entry point in the saved bot settings and routes to Telegram management', async () => {
+        renderStrategies();
+        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[0]);
+        fireEvent.change(screen.getByLabelText('Bot name'), { target: { value: 'Alerts bot' } });
+        fireEvent.click(screen.getByRole('button', { name: /Create bot/i }));
+        fireEvent.click(screen.getByRole('button', { name: /View bot details/i }));
+
+        expect(screen.getByRole('heading', { name: 'Trade alerts' })).toBeInTheDocument();
+        const alertToggle = screen.getByRole('checkbox', { name: /Send this bot’s trades to Telegram/i });
+        expect(alertToggle).toBeChecked();
+        fireEvent.click(alertToggle);
+        expect(alertToggle).not.toBeChecked();
+        fireEvent.click(alertToggle);
+        expect(alertToggle).toBeChecked();
+        fireEvent.click(screen.getByRole('button', { name: 'Connect Telegram' }));
+        await waitFor(() => expect(screen.getByRole('heading', { name: 'Trading overview' })).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument());
     });
 
     it('renders the Home overview first and shows all 10 strategy cards in the Strategies section', () => {
