@@ -26,6 +26,8 @@ import {
 } from './virtual-gate';
 import { clearVirtualGate, readVirtualGate, writeVirtualGate } from './virtual-gate-storage';
 import './ai-bots.scss';
+import CloudTraderHome from './cloud-trader-home';
+import './cloud-trader-layout.scss';
 
 const RobotIcon: React.FC = () => (
     <svg
@@ -298,24 +300,49 @@ const TradingRuleBox: React.FC<{
     );
 };
 
+const CloudTraderSideNav: React.FC<{
+    activeSection: 'home' | 'strategies';
+    onNavigate: (section: 'home' | 'strategies') => void;
+}> = ({ activeSection, onNavigate }) => (
+    <aside className='ctai-nav' aria-label='Cloud Trader AI navigation'>
+        <div className='ctai-nav__brand'>
+            <span className='ctai-nav__brand-mark' aria-hidden='true'><RobotIcon /></span>
+            <span>Cloud Trader AI</span>
+        </div>
+        <nav>
+            <button type='button' className={activeSection === 'home' ? 'is-active' : ''} aria-current={activeSection === 'home' ? 'page' : undefined} onClick={() => onNavigate('home')}>
+                <svg viewBox='0 0 24 24' aria-hidden='true'><path d='m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1z' /></svg><span>Home</span>
+            </button>
+            <button type='button' className={activeSection === 'strategies' ? 'is-active' : ''} aria-current={activeSection === 'strategies' ? 'page' : undefined} onClick={() => onNavigate('strategies')}>
+                <svg viewBox='0 0 24 24' aria-hidden='true'><circle cx='12' cy='12' r='8.5' /><path d='m14.8 9.2-1.7 4-3.9 1.6 1.7-3.9z' /></svg><span>Strategies</span>
+            </button>
+        </nav>
+    </aside>
+);
+
 const AIBots = observer(() => {
     const { client, journal, transactions, summary_card, run_panel } = useStore();
     const currency = client?.currency || 'USD';
 
     const [selectedBotId, setSelectedBotId] = useState<RiskManagerAIBotId | null>(null);
+    const [activeSection, setActiveSection] = useState<'home' | 'strategies'>('home');
+    const [isStrategyWorkspaceOpen, setIsStrategyWorkspaceOpen] = useState(false);
     const selectedBot = useMemo(
         () => RISK_MANAGER_AI_BOTS.find(b => b.id === selectedBotId) || null,
         [selectedBotId]
     );
-    const [strategyFilter, setStrategyFilter] = useState<'all' | 'recovery' | 'multi'>('all');
+    const [strategyFilter, setStrategyFilter] = useState<'all' | 'digits' | 'price' | 'multi'>('all');
     const [strategySearch, setStrategySearch] = useState('');
     const visibleStrategies = useMemo(() => {
         const query = strategySearch.trim().toLowerCase();
         return RISK_MANAGER_AI_BOTS.filter(bot => {
-            const matchesFilter =
-                strategyFilter === 'all' ||
-                (strategyFilter === 'recovery' && bot.hasRecovery) ||
-                (strategyFilter === 'multi' && bot.id === 'top-digit-matches');
+            const category =
+                bot.id === 'same-digit-differ' || bot.id === 'top-digit-matches'
+                    ? 'multi'
+                    : bot.id === 'rise-fall-ai'
+                      ? 'price'
+                      : 'digits';
+            const matchesFilter = strategyFilter === 'all' || category === strategyFilter;
             const matchesSearch =
                 !query || `${bot.title} ${bot.description}`.toLowerCase().includes(query);
             return matchesFilter && matchesSearch;
@@ -436,6 +463,8 @@ const AIBots = observer(() => {
 
     const handleOpenBot = (bot: RiskManagerAIBotCard) => {
         stopScannerInternal();
+        setActiveSection('strategies');
+        setIsStrategyWorkspaceOpen(true);
         setSelectedBotId(bot.id);
         // A scope from the previous preset may not exist on this bot's board
         // (e.g. R_10 is not on bot 09's board). Left alone it would silently block
@@ -491,6 +520,8 @@ const AIBots = observer(() => {
 
     const handleBackToStrategies = () => {
         stopScannerInternal('Scanner stopped.');
+        setActiveSection('strategies');
+        setIsStrategyWorkspaceOpen(false);
         setSelectedBotId(null);
     };
 
@@ -1274,101 +1305,127 @@ const AIBots = observer(() => {
         [marketRows, marketScope]
     );
 
-    if (!selectedBot) {
+    const handleNavigateSection = (section: 'home' | 'strategies') => {
+        setActiveSection(section);
+        if (section === 'strategies') setIsStrategyWorkspaceOpen(isRunning);
+    };
+    const handleOpenStrategiesFromHome = () => {
+        setActiveSection('strategies');
+        setIsStrategyWorkspaceOpen(isRunning);
+    };
+
+    if (!selectedBot || activeSection === 'home' || !isStrategyWorkspaceOpen) {
         return (
-            <div className='rm-ai-bots' data-testid='rm-ai-bots-page'>
-                <header className='rm-ai-bots__page-header'>
-                    <div>
-                        <span className='rm-ai-bots__eyebrow'>TRADESPULSE · AI STRATEGY DESK</span>
-                        <h1 className='rm-ai-bots__page-title'>Cloud Trader AI</h1>
-                        <p className='rm-ai-bots__page-subtitle'>Choose a strategy, review its rules, then start it when you are ready.</p>
-                    </div>
-                    <span className='rm-ai-bots__session-pill' title='Strategies use the Deriv session in this browser'>
-                        <i /> {client?.is_logged_in ? 'Deriv session ready' : 'Sign in to run strategies'}
-                    </span>
-                </header>
-
-                <div className='rm-ai-bots__session-note' role='note'>
-                    Strategy execution stays in this app’s browser session while connected; this is not a persistent 24/7 cloud runner.
-                </div>
-
-                <section className='rm-ai-bots__strategies' aria-labelledby='rm-ai-bots-strategies-title'>
-                    <div className='rm-ai-bots__section-heading'>
-                        <div>
-                            <h2 id='rm-ai-bots-strategies-title'>Strategies</h2>
-                            <p>Ready-to-configure strategies for digit and tick markets.</p>
-                        </div>
-                        <span className='rm-ai-bots__strategy-count'>{visibleStrategies.length} strategies</span>
-                    </div>
-
-                    <div className='rm-ai-bots__catalog-toolbar'>
-                        <div className='rm-ai-bots__filters' role='group' aria-label='Filter strategies'>
-                            {([
-                                ['all', 'All strategies'],
-                                ['recovery', 'Recovery'],
-                                ['multi', 'Multi-contract'],
-                            ] as const).map(([filter, label]) => (
-                                <button
-                                    key={filter}
-                                    type='button'
-                                    className={`rm-ai-bots__filter${strategyFilter === filter ? ' rm-ai-bots__filter--active' : ''}`}
-                                    aria-pressed={strategyFilter === filter}
-                                    onClick={() => setStrategyFilter(filter)}
-                                >
-                                    {label}
-                                </button>
-                            ))}
-                        </div>
-                        <label className='rm-ai-bots__search'>
-                            <svg viewBox='0 0 24 24' aria-hidden='true'><circle cx='10.8' cy='10.8' r='6.8' /><path d='m16 16 5 5' /></svg>
-                            <input
-                                type='search'
-                                aria-label='Search strategies'
-                                placeholder='Search strategies'
-                                value={strategySearch}
-                                onChange={event => setStrategySearch(event.target.value)}
-                            />
-                        </label>
-                    </div>
-
-                    {visibleStrategies.length > 0 ? (
-                        <div className='rm-ai-bots__grid'>
-                            {visibleStrategies.map(bot => (
-                                <article
-                                    key={bot.id}
-                                    className={`rm-ai-bots__card rm-ai-bots__card--${bot.accent}`}
-                                    data-testid={`ai-bot-card-${bot.number}`}
-                                >
-                                    <div className='rm-ai-bots__card-body'>
-                                        <div className='rm-ai-bots__card-head'>
-                                            <div className='rm-ai-bots__title-wrap'>
-                                                <RobotIcon />
-                                                <h3 className='rm-ai-bots__title'>{bot.title}</h3>
-                                            </div>
-                                            <span className='rm-ai-bots__number'>{bot.number}</span>
-                                        </div>
-                                        <p className='rm-ai-bots__desc'>{bot.description}</p>
-                                        <div className='rm-ai-bots__card-meta'>
-                                            <span>{bot.hasRecovery ? 'Recovery rules' : 'Entry rules'}</span>
-                                            <span>{bot.id === 'top-digit-matches' ? 'Multi-contract' : 'Volatility markets'}</span>
-                                        </div>
-                                    </div>
-
-                                    <button
-                                        type='button'
-                                        className='rm-ai-bots__load-btn'
-                                        onClick={() => handleOpenBot(bot)}
-                                    >
-                                        <span>Open strategy</span>
-                                        <span className='rm-ai-bots__arrow' aria-hidden='true'>→</span>
-                                    </button>
-                                </article>
-                            ))}
-                        </div>
+            <div className='ctai-layout' data-testid='rm-ai-bots-page'>
+                <CloudTraderSideNav activeSection={activeSection} onNavigate={handleNavigateSection} />
+                <main className='ctai-layout__main'>
+                    {activeSection === 'home' ? (
+                        <CloudTraderHome
+                            isBotRunning={isRunning}
+                            activeBotName={isRunning ? selectedBot?.title ?? null : null}
+                            onOpenStrategies={handleOpenStrategiesFromHome}
+                        />
                     ) : (
-                        <div className='rm-ai-bots__empty'>No strategies match that search.</div>
+                        <div className='rm-ai-bots rm-ai-bots--catalog'>
+                            <header className='rm-ai-bots__page-header'>
+                                <div>
+                                    <span className='rm-ai-bots__eyebrow'>TRADESPULSE · AI STRATEGY DESK</span>
+                                    <h1 className='rm-ai-bots__page-title'>Strategies</h1>
+                                    <p className='rm-ai-bots__page-subtitle'>Choose one of your strategies, review its rules, then load it into the scanner.</p>
+                                </div>
+                                <span className='rm-ai-bots__session-pill' title='Strategies use the Deriv session in this browser'>
+                                    <i /> {client?.is_logged_in ? 'Deriv session ready' : 'Sign in to run strategies'}
+                                </span>
+                            </header>
+
+                            <div className='rm-ai-bots__session-note' role='note'>
+                                Strategy execution stays in this app’s browser session while connected; this is not a persistent 24/7 cloud runner.
+                            </div>
+
+                            <section className='rm-ai-bots__strategies' aria-labelledby='rm-ai-bots-strategies-title'>
+                                <div className='rm-ai-bots__section-heading'>
+                                    <div>
+                                        <h2 id='rm-ai-bots-strategies-title'>Your strategies</h2>
+                                        <p>Ready-to-configure strategies for digit and tick markets.</p>
+                                    </div>
+                                    <span className='rm-ai-bots__strategy-count'>{visibleStrategies.length} strategies</span>
+                                </div>
+
+                                <div className='rm-ai-bots__catalog-toolbar'>
+                                    <div className='rm-ai-bots__filters' role='group' aria-label='Filter strategies'>
+                                        {([
+                                            ['all', `All ${RISK_MANAGER_AI_BOTS.length}`],
+                                            ['digits', `Digit patterns ${RISK_MANAGER_AI_BOTS.filter(bot => !['rise-fall-ai', 'same-digit-differ', 'top-digit-matches'].includes(bot.id)).length}`],
+                                            ['price', `Price & digit ${RISK_MANAGER_AI_BOTS.filter(bot => bot.id === 'rise-fall-ai').length}`],
+                                            ['multi', `Multi-market & ensemble ${RISK_MANAGER_AI_BOTS.filter(bot => ['same-digit-differ', 'top-digit-matches'].includes(bot.id)).length}`],
+                                        ] as const).map(([filter, label]) => (
+                                            <button
+                                                key={filter}
+                                                type='button'
+                                                className={`rm-ai-bots__filter${strategyFilter === filter ? ' rm-ai-bots__filter--active' : ''}`}
+                                                aria-pressed={strategyFilter === filter}
+                                                onClick={() => setStrategyFilter(filter)}
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <label className='rm-ai-bots__search'>
+                                        <svg viewBox='0 0 24 24' aria-hidden='true'><circle cx='10.8' cy='10.8' r='6.8' /><path d='m16 16 5 5' /></svg>
+                                        <input
+                                            type='search'
+                                            aria-label='Search strategies'
+                                            placeholder='Search strategies'
+                                            value={strategySearch}
+                                            onChange={event => setStrategySearch(event.target.value)}
+                                        />
+                                    </label>
+                                </div>
+
+                                {visibleStrategies.length > 0 ? (
+                                    <div className='rm-ai-bots__grid'>
+                                        {visibleStrategies.map(bot => (
+                                            <article
+                                                key={bot.id}
+                                                className={`rm-ai-bots__card rm-ai-bots__card--${bot.accent}`}
+                                                data-testid={`ai-bot-card-${bot.number}`}
+                                            >
+                                                <div className='rm-ai-bots__card-body'>
+                                                    <div className='rm-ai-bots__card-head'>
+                                                        <div className='rm-ai-bots__title-wrap'>
+                                                            <span className='rm-ai-bots__number'>{bot.number}.</span>
+                                                            <h3 className='rm-ai-bots__title'>{bot.title}</h3>
+                                                        </div>
+                                                    </div>
+                                                    <p className='rm-ai-bots__desc'>{bot.description}</p>
+                                                    <div className='rm-ai-bots__card-meta'>
+                                                        <span>{bot.hasRecovery ? 'Recovery rules' : 'Entry rules'}</span>
+                                                        <span>{bot.id === 'top-digit-matches' || bot.id === 'same-digit-differ' ? 'Multi-market' : bot.id === 'rise-fall-ai' ? 'Price & digit' : 'Digit pattern'}</span>
+                                                    </div>
+                                                    <details className='rm-ai-bots__how-it-works'>
+                                                        <summary>How it trades</summary>
+                                                        <p>{bot.description} Review the market scope and risk settings before starting.</p>
+                                                    </details>
+                                                </div>
+
+                                                <button
+                                                    type='button'
+                                                    className='rm-ai-bots__load-btn'
+                                                    onClick={() => handleOpenBot(bot)}
+                                                >
+                                                    <span>Load strategy</span>
+                                                    <span className='rm-ai-bots__arrow' aria-hidden='true'>→</span>
+                                                </button>
+                                            </article>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className='rm-ai-bots__empty'>No strategies match that search.</div>
+                                )}
+                            </section>
+                        </div>
                     )}
-                </section>
+                </main>
             </div>
         );
     }
@@ -1380,8 +1437,11 @@ const AIBots = observer(() => {
           : 'SCANNER IDLE';
 
     return (
-        <div className='rm-ai-bots rm-ai-bots--scanner' data-testid='rm-ai-scanner-workspace'>
-            <div className='rm-ai-scanner'>
+        <div className='ctai-layout' data-testid='rm-ai-scanner-workspace'>
+            <CloudTraderSideNav activeSection={activeSection} onNavigate={handleNavigateSection} />
+            <main className='ctai-layout__main'>
+                <div className='rm-ai-bots rm-ai-bots--scanner'>
+                    <div className='rm-ai-scanner'>
                 {/* Top Strategy Header Bar */}
                 <header className='rm-ai-scanner__topbar'>
                     <div className='rm-ai-scanner__topbar-info'>
@@ -1392,6 +1452,7 @@ const AIBots = observer(() => {
                         <button
                             type='button'
                             className='rm-ai-scanner__back-btn'
+                            aria-label='Back to strategies'
                             onClick={handleBackToStrategies}
                         >
                             <span aria-hidden='true'>←</span>
@@ -1706,7 +1767,9 @@ const AIBots = observer(() => {
                         Total P/L {totalPL > 0 ? `+${totalPL.toFixed(2)}` : totalPL.toFixed(2)}
                     </div>
                 </footer>
-            </div>
+                    </div>
+                </div>
+            </main>
         </div>
     );
 });
