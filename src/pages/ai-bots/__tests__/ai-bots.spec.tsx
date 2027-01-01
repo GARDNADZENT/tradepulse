@@ -103,7 +103,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         expect(screen.getByText('Telegram notifications')).toBeInTheDocument();
         expect(screen.getByText('Not connected')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
-        expect(screen.getByText(/No alerts are being sent/i)).toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent(/Telegram bot connection is not configured/i);
         fireEvent.click(screen.getByRole('button', { name: 'Close' }));
         fireEvent.click(screen.getByRole('button', { name: 'Strategies' }));
 

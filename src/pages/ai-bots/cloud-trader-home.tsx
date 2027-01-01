@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { useStore } from '@/hooks/useStore';
 import './cloud-trader-home.scss';
@@ -53,6 +53,19 @@ const money = (value: number, currency: string, showSign = false) => {
     return `${sign}${formatted} ${currency}`;
 };
 
+const telegramApi = async (body?: Record<string, unknown>) => {
+    const response = await fetch('/api/telegram', body ? {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    } : { method: 'GET' });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || 'Telegram could not complete that request.');
+    return result;
+};
+
+type TelegramChat = { chatId: string; title: string; username: string };
+
 const TelegramIcon = () => (
     <span className='ctai-home__telegram-icon' aria-hidden='true'>
         <svg viewBox='0 0 24 24' fill='currentColor'><path d='M21.4 4.2 18.2 20c-.2 1.1-.8 1.3-1.7.8l-4.7-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.4-4.8 8.7-7.9c.4-.4-.1-.6-.6-.2L6.3 14 1.7 12.5c-1-.3-1-1 .2-1.5L19.8 4c.8-.3 1.7.2 1.6.2Z' /></svg>
@@ -69,6 +82,78 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategie
     const [range, setRange] = useState<RangeKey>('7d');
     const [showAllTrades, setShowAllTrades] = useState(false);
     const [showTelegramDetails, setShowTelegramDetails] = useState(false);
+    const [telegramConfigured, setTelegramConfigured] = useState(false);
+    const [telegramBotName, setTelegramBotName] = useState('');
+    const [telegramChatId, setTelegramChatId] = useState('');
+    const [telegramChat, setTelegramChat] = useState<TelegramChat | null>(null);
+    const [telegramChats, setTelegramChats] = useState<TelegramChat[]>([]);
+    const [telegramBusy, setTelegramBusy] = useState(false);
+    const [telegramMessage, setTelegramMessage] = useState('');
+
+    useEffect(() => {
+        let active = true;
+        const savedChatId = window.localStorage.getItem('cloud_trader_telegram_chat_id') || '';
+        setTelegramChatId(savedChatId);
+        telegramApi().then(async status => {
+            if (!active) return;
+            setTelegramConfigured(Boolean(status.configured));
+            setTelegramBotName(status.bot?.username || '');
+            if (!status.configured || !savedChatId) return;
+            try {
+                const result = await telegramApi({ action: 'status', chatId: savedChatId });
+                if (!active) return;
+                setTelegramChat(result.chat);
+            } catch {
+                if (active) window.localStorage.removeItem('cloud_trader_telegram_chat_id');
+            }
+        }).catch(() => {
+            if (active) setTelegramConfigured(false);
+        });
+        return () => { active = false; };
+    }, []);
+
+    const discoverTelegramChats = async () => {
+        setTelegramBusy(true);
+        setTelegramMessage('');
+        try {
+            const result = await telegramApi({ action: 'discover' });
+            const chats = (result.chats || []) as TelegramChat[];
+            setTelegramChats(chats);
+            if (chats.length) {
+                setTelegramChatId(chats[chats.length - 1].chatId);
+                setTelegramMessage('Select the chat where Cloud Trader AI should send alerts.');
+            } else {
+                setTelegramMessage('No recent chats found. Open the bot and send /start, then try again.');
+            }
+        } catch (error) {
+            setTelegramMessage(error instanceof Error ? error.message : 'Could not find Telegram chats.');
+        } finally {
+            setTelegramBusy(false);
+        }
+    };
+
+    const connectTelegramChat = async () => {
+        setTelegramBusy(true);
+        setTelegramMessage('');
+        try {
+            const result = await telegramApi({ action: 'connect', chatId: telegramChatId });
+            window.localStorage.setItem('cloud_trader_telegram_chat_id', telegramChatId);
+            setTelegramChat(result.chat);
+            setTelegramMessage('Connection test sent. Trade settlement alerts are enabled.');
+        } catch (error) {
+            setTelegramMessage(error instanceof Error ? error.message : 'Could not connect this Telegram chat.');
+        } finally {
+            setTelegramBusy(false);
+        }
+    };
+
+    const disconnectTelegramChat = () => {
+        window.localStorage.removeItem('cloud_trader_telegram_chat_id');
+        setTelegramChatId('');
+        setTelegramChat(null);
+        setTelegramChats([]);
+        setTelegramMessage('Telegram alerts are disconnected in this browser.');
+    };
 
     const closedTrades = useMemo<Trade[]>(() => {
         const rawTransactions = Array.isArray(transactions?.transactions) ? transactions.transactions : [];
@@ -181,12 +266,36 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategie
                 <TelegramIcon />
                 <div className='ctai-home__telegram-copy'>
                     <strong>Telegram notifications</strong>
-                    <span>{showTelegramDetails ? 'Telegram delivery is not configured in this app yet. No alerts are being sent.' : 'Connect a Telegram bot to receive trade alerts.'}</span>
+                    <span>{telegramChat ? `Trade alerts go to ${telegramChat.username || telegramChat.title}` : telegramConfigured ? `Connect ${telegramBotName || 'your Telegram bot'} to receive trade alerts.` : 'Telegram bot connection is not configured.'}</span>
                 </div>
-                <span className='ctai-home__connection-badge'><i /> Not connected</span>
+                <span className={`ctai-home__connection-badge${telegramChat ? ' ctai-home__connection-badge--connected' : ''}`}>
+                    <i /> {telegramChat ? 'Connected' : 'Not connected'}
+                </span>
                 <button type='button' className='ctai-home__button ctai-home__button--quiet' onClick={() => setShowTelegramDetails(value => !value)} aria-expanded={showTelegramDetails}>
                     {showTelegramDetails ? 'Close' : 'Manage'}
                 </button>
+                {showTelegramDetails && <div className='ctai-home__telegram-settings'>
+                    {telegramChat ? <>
+                        <div><strong>Connected chat</strong><span>{telegramChat.username || telegramChat.title} · {telegramChat.chatId}</span></div>
+                        <button type='button' className='ctai-home__text-button' onClick={disconnectTelegramChat}>Disconnect Telegram</button>
+                    </> : telegramConfigured ? <>
+                        <p>Open your bot, send <code>/start</code>, then find your chat below. We will send a test message before enabling trade alerts.</p>
+                        {telegramBotName && <a href={`https://t.me/${telegramBotName.replace(/^@/, '')}`} target='_blank' rel='noreferrer'>Open {telegramBotName} in Telegram ↗</a>}
+                        <label className='ctai-home__chat-id'>Chat ID
+                            <input type='text' inputMode='numeric' value={telegramChatId} onChange={event => setTelegramChatId(event.target.value)} placeholder='Your Telegram chat ID' />
+                        </label>
+                        {telegramChats.length > 0 && <label className='ctai-home__chat-id'>Recent bot chats
+                            <select aria-label='Choose a Telegram chat' value={telegramChatId} onChange={event => setTelegramChatId(event.target.value)}>
+                                {telegramChats.map(chat => <option key={chat.chatId} value={chat.chatId}>{chat.title}{chat.username ? ` (${chat.username})` : ''} · {chat.chatId}</option>)}
+                            </select>
+                        </label>}
+                        <div className='ctai-home__telegram-actions'>
+                            <button type='button' className='ctai-home__button ctai-home__button--quiet' disabled={telegramBusy} onClick={discoverTelegramChats}>{telegramBusy ? 'Checking…' : 'Find my chats'}</button>
+                            <button type='button' className='ctai-home__button ctai-home__button--primary' disabled={telegramBusy || !telegramChatId.trim()} onClick={connectTelegramChat}>{telegramBusy ? 'Connecting…' : 'Connect & send test'}</button>
+                        </div>
+                        {telegramMessage && <p className='ctai-home__telegram-message' role='status'>{telegramMessage}</p>}
+                    </> : <p className='ctai-home__telegram-message' role='status'>Telegram bot connection is not configured for this deployment.</p>}
+                </div>}
             </section>
 
             <section className='ctai-home__kpis' aria-label='Trading summary'>

@@ -29,6 +29,23 @@ import './ai-bots.scss';
 import CloudTraderHome from './cloud-trader-home';
 import './cloud-trader-layout.scss';
 
+const sendCloudTraderTelegramAlert = (details: {
+    strategy: string;
+    market: string;
+    contract: string;
+    profit: number;
+    currency: string;
+}) => {
+    if (typeof window === 'undefined') return;
+    const chatId = window.localStorage.getItem('cloud_trader_telegram_chat_id');
+    if (!chatId) return;
+    void fetch('/api/telegram', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'trade-settled', chatId, ...details }),
+    }).catch(() => undefined);
+};
+
 const RobotIcon: React.FC = () => (
     <svg
         className='rm-ai-bots__robot-icon'
@@ -748,6 +765,13 @@ const AIBots = observer(() => {
 
                     // A refused buy is not a loss and never moves the stake.
                     if (opened) {
+                        sendCloudTraderTelegramAlert({
+                            strategy: RISK_MANAGER_AI_BOTS.find(bot => bot.id === cfg.selectedBotId)?.title || 'Cloud Trader AI strategy',
+                            market: marketLabel,
+                            contract: String(signalContract || 'Trade'),
+                            profit,
+                            currency: cfg.currency,
+                        });
                         const nextPL = Number((totalPLRef.current + profit).toFixed(2));
                         totalPLRef.current = nextPL;
                         setTotalPL(nextPL);
@@ -836,6 +860,15 @@ const AIBots = observer(() => {
 
                 if (settledHandled) return;
                 settledHandled = true;
+                if (opened) {
+                    sendCloudTraderTelegramAlert({
+                        strategy: RISK_MANAGER_AI_BOTS.find(bot => bot.id === cfg.selectedBotId)?.title || 'Cloud Trader AI strategy',
+                        market: marketLabel,
+                        contract: String(signalContract || 'Trade'),
+                        profit,
+                        currency: cfg.currency,
+                    });
+                }
                 if (safetyTimer !== undefined) clearTimeout(safetyTimer);
 
                 if (isVirtualBot) {
