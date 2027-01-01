@@ -1,0 +1,144 @@
+// Scoped adaptation of the supplied TradersPulse CSS starter for the existing
+// Cloud Trader AI tab. Keep all tokens and selectors local to this workspace.
+.ctai-layout {
+    --ctai-font-sans: 'Inter', 'Segoe UI', sans-serif;
+    --ctai-navy-950: #07162f;
+    --ctai-navy-900: #0b1f4b;
+    --ctai-navy-800: #12305f;
+    --ctai-blue-700: #1d4ed8;
+    --ctai-blue-600: #2855df;
+    --ctai-blue-500: #356cf3;
+    --ctai-blue-100: #dce7ff;
+    --ctai-blue-50: #f2f6ff;
+    --ctai-slate-950: #0f172a;
+    --ctai-slate-700: #334155;
+    --ctai-slate-500: #64748b;
+    --ctai-slate-300: #cbd5e1;
+    --ctai-slate-200: #e2e8f0;
+    --ctai-slate-100: #f1f5f9;
+    --ctai-white: #fff;
+    --ctai-green-700: #09864b;
+    --ctai-green-100: #dcfce7;
+    --ctai-red-700: #b91c1c;
+    --ctai-red-100: #fee2e2;
+    --ctai-amber-700: #b45309;
+    --ctai-amber-100: #fef3c7;
+    --ctai-radius-sm: 0.8rem;
+    --ctai-radius-md: 1.2rem;
+    --ctai-radius-lg: 1.8rem;
+    --ctai-radius-xl: 2.4rem;
+    --ctai-shadow-sm: 0 2px 8px rgba(7, 22, 47, 0.06);
+    --ctai-shadow-md: 0 12px 32px rgba(7, 22, 47, 0.1);
+
+    background: var(--ctai-slate-100);
+    color: var(--ctai-slate-950);
+    font-family: var(--ctai-font-sans);
+
+    &__main {
+        min-width: 0;
+        padding: 2.4rem;
+        background: var(--ctai-slate-100);
+    }
+
+    .ctai-nav {
+        flex: 0 0 23.2rem;
+        width: 23.2rem;
+        min-height: calc(100vh - 9.6rem);
+        height: auto;
+        padding: 1.8rem 1.2rem;
+        border-right-color: var(--ctai-slate-200);
+        background: var(--ctai-white);
+        box-shadow: var(--ctai-shadow-sm);
+
+        &__brand { gap: 1rem; padding: 0.8rem 1rem 1.6rem; color: var(--ctai-navy-900); font-size: 1.35rem; }
+        &__brand-mark { width: 3.8rem; height: 3.8rem; border-radius: 1.1rem; background: linear-gradient(135deg, var(--ctai-blue-700), #42a5ff); color: #fff; box-shadow: 0 8px 20px rgba(29, 78, 216, 0.2); }
+        nav { gap: 0.45rem; }
+        nav button { min-height: 4.4rem; border-radius: var(--ctai-radius-sm); padding: 0 1.2rem; color: var(--ctai-slate-700); font-size: 1.25rem; font-weight: 650; }
+        nav button:hover { background: var(--ctai-slate-100); }
+        nav button.is-active { background: var(--ctai-blue-50); color: var(--ctai-blue-700); }
+    }
+
+    .rm-ai-bots--catalog {
+        color: var(--ctai-slate-950);
+
+        .rm-ai-bots__page-title { color: var(--ctai-slate-950); letter-spacing: -0.035em; }
+        .rm-ai-bots__page-subtitle { color: var(--ctai-slate-500); }
+        .rm-ai-bots__eyebrow { color: var(--ctai-blue-700); }
+        .rm-ai-bots__session-note { border-color: #c9d8f4; border-radius: var(--ctai-radius-sm); background: var(--ctai-blue-50); color: var(--ctai-slate-700); }
+        .rm-ai-bots__filter { border-radius: var(--ctai-radius-sm); transition: background 160ms ease, border-color 160ms ease, color 160ms ease; }
+        .rm-ai-bots__filter--active { border-color: var(--ctai-blue-500); background: var(--ctai-blue-50); color: var(--ctai-blue-700); }
+        .rm-ai-bots__card { border-radius: var(--ctai-radius-md); box-shadow: var(--ctai-shadow-sm); }
+        .rm-ai-bots__card:hover { box-shadow: var(--ctai-shadow-md); }
+        .rm-ai-bots__load-btn { border-radius: var(--ctai-radius-sm); }
+    }
+
+    .ctai-home {
+        --ctai-border: var(--ctai-slate-200);
+        --ctai-muted: var(--ctai-slate-500);
+        --ctai-text: var(--ctai-slate-950);
+        --ctai-blue: var(--ctai-navy-900);
+    }
+
+    .ctai-history {
+        max-width: 124rem;
+        color: var(--ctai-slate-950);
+
+        &__panel { border-color: var(--ctai-slate-200); border-radius: var(--ctai-radius-md); box-shadow: var(--ctai-shadow-sm); }
+        &__ranges { background: var(--ctai-slate-100); }
+        &__ranges button.is-active { color: var(--ctai-blue-700); }
+        &__search { border-color: var(--ctai-slate-300); border-radius: var(--ctai-radius-sm); }
+    }
+
+    .ctai-cloud-bots__card,
+    .ctai-cloud-bots__settings-card,
+    .ctai-cloud-bots__overview-card {
+        border-color: var(--ctai-slate-200);
+        border-radius: var(--ctai-radius-md);
+        box-shadow: var(--ctai-shadow-sm);
+    }
+
+    .ctai-cloud-bots__note,
+    .ctai-cloud-bots__empty {
+        border-radius: var(--ctai-radius-sm);
+    }
+
+    :focus-visible { outline-color: rgba(53, 108, 243, 0.52); }
+
+    @media (max-width: 900px) {
+        flex-direction: column;
+        padding-bottom: 7.2rem;
+
+        &__main { padding: 1.6rem 1.4rem 2rem; }
+
+        .ctai-nav {
+            position: fixed;
+            inset: auto 0 0;
+            z-index: 40;
+            display: flex;
+            flex: 0 0 7.2rem;
+            flex-direction: row;
+            width: 100%;
+            min-height: 7.2rem;
+            height: 7.2rem;
+            justify-content: center;
+            padding: 0.6rem 0.8rem;
+            overflow-x: auto;
+            border: 0;
+            border-top: 1px solid var(--ctai-slate-200);
+            box-shadow: 0 -4px 18px rgba(7, 22, 47, 0.08);
+
+            &__brand { display: none; }
+            nav { width: 100%; flex-direction: row; justify-content: space-around; gap: 0.35rem; }
+            nav button { min-width: 6.4rem; min-height: 5.7rem; flex: 1 0 auto; flex-direction: column; justify-content: center; gap: 0.35rem; padding: 0.4rem; font-size: 1.05rem; }
+            nav svg { width: 1.8rem; height: 1.8rem; }
+        }
+
+        .rm-ai-bots--scanner { width: 100%; padding: 1rem; }
+    }
+
+    @media (max-width: 640px) {
+        &__main { padding: 1.2rem 1.2rem 1.6rem; }
+        .ctai-nav { height: 6.8rem; min-height: 6.8rem; flex-basis: 6.8rem; }
+        padding-bottom: 6.8rem;
+    }
+}
