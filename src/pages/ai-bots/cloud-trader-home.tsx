@@ -132,7 +132,7 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategie
                 setTelegramChatId(chats[chats.length - 1].chatId);
                 setTelegramMessage('Select the chat where Cloud Trader AI should send alerts.');
             } else {
-                setTelegramMessage('No recent chats found. Open the bot and send /start, then try again.');
+                setTelegramMessage('No recent chats found. Send /start to your bot, then click Find my chats again.');
             }
         } catch (error) {
             setTelegramMessage(error instanceof Error ? error.message : 'Could not find Telegram chats.');
@@ -288,7 +288,7 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategie
                         <div><strong>Connected chat</strong><span>{telegramChat.username || telegramChat.title} · {telegramChat.chatId}</span></div>
                         <button type='button' className='ctai-home__text-button' onClick={disconnectTelegramChat}>Disconnect Telegram</button>
                     </> : telegramConfigured ? <>
-                        <p>Open your bot, send <code>/start</code>, then find your chat below. We will send a test message before enabling trade alerts.</p>
+                        <p>Open your bot and send <code>/start</code>, then click <strong>Find my chats</strong>. The bot will confirm when Tradepulse checks for your message.</p>
                         {telegramBotName && <a href={`https://t.me/${telegramBotName.replace(/^@/, '')}`} target='_blank' rel='noreferrer'>Open {telegramBotName} in Telegram ↗</a>}
                         <label className='ctai-home__chat-id'>Chat ID
                             <input type='text' inputMode='numeric' value={telegramChatId} onChange={event => setTelegramChatId(event.target.value)} placeholder='Your Telegram chat ID' />
@@ -303,12 +303,7 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategie
                             <button type='button' className='ctai-home__button ctai-home__button--primary' disabled={telegramBusy || !telegramChatId.trim()} onClick={connectTelegramChat}>{telegramBusy ? 'Connecting…' : 'Connect & send test'}</button>
                         </div>
                         {telegramMessage && <p className='ctai-home__telegram-message' role='status'>{telegramMessage}</p>}
-                    </> : <div className='ctai-home__telegram-setup' role='status'>
-                        <p><strong>Server setup required.</strong> Add <code>TELEGRAM_BOT_TOKEN</code> as a Sensitive environment variable in Vercel for Production (and Preview if you test there), then redeploy.</p>
-                        <p>Keep the token server-side only. Never paste it into this page, source code, or browser storage.</p>
-                        <p>After redeploying, open your bot in Telegram and send <code>/start</code>. Refresh this page, then use <strong>Find my chats</strong> and <strong>Connect &amp; send test</strong>.</p>
-                        <p>This app uses Telegram polling to discover chats; do not configure a webhook for this bot.</p>
-                    </div>}
+                    </> : <p className='ctai-home__telegram-message' role='status'>Telegram notifications are currently unavailable.</p>}
                 </div>}
             </section>
 
