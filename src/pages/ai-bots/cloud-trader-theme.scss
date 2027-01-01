@@ -207,6 +207,13 @@
     }
 }
 
+// The application gives every full-page tab panel a column flex direction.
+// Cloud Trader itself needs a row for its own sidebar and content pane; because
+// it is the direct tab child, this selector must outrank that shared panel rule.
+.main--full-page-tab .main__container .dc-tabs__content > .ctai-layout {
+    flex-direction: row;
+}
+
 @media (max-width: 900px) {
     .ctai-layout .ctai-cloud-bots__grid { max-width: none; }
 }
