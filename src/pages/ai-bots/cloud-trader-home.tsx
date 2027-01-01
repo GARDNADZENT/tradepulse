@@ -281,7 +281,7 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategie
                     <i /> {telegramChat ? 'Connected' : 'Not connected'}
                 </span>
                 <button type='button' className='ctai-home__button ctai-home__button--quiet' onClick={() => setShowTelegramDetails(value => !value)} aria-expanded={showTelegramDetails}>
-                    {showTelegramDetails ? 'Close' : 'Manage'}
+                    {showTelegramDetails ? 'Close' : telegramConfigured ? 'Manage Telegram' : 'Configure Telegram'}
                 </button>
                 {showTelegramDetails && <div className='ctai-home__telegram-settings'>
                     {telegramChat ? <>
@@ -303,7 +303,12 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategie
                             <button type='button' className='ctai-home__button ctai-home__button--primary' disabled={telegramBusy || !telegramChatId.trim()} onClick={connectTelegramChat}>{telegramBusy ? 'Connecting…' : 'Connect & send test'}</button>
                         </div>
                         {telegramMessage && <p className='ctai-home__telegram-message' role='status'>{telegramMessage}</p>}
-                    </> : <p className='ctai-home__telegram-message' role='status'>Telegram bot connection is not configured for this deployment.</p>}
+                    </> : <div className='ctai-home__telegram-setup' role='status'>
+                        <p><strong>Server setup required.</strong> Add <code>TELEGRAM_BOT_TOKEN</code> as a Sensitive environment variable in Vercel for Production (and Preview if you test there), then redeploy.</p>
+                        <p>Keep the token server-side only. Never paste it into this page, source code, or browser storage.</p>
+                        <p>After redeploying, open your bot in Telegram and send <code>/start</code>. Refresh this page, then use <strong>Find my chats</strong> and <strong>Connect &amp; send test</strong>.</p>
+                        <p>This app uses Telegram polling to discover chats; do not configure a webhook for this bot.</p>
+                    </div>}
                 </div>}
             </section>
 

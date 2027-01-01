@@ -2,18 +2,25 @@ const rateLimits = new Map();
 
 const json = (res, status, payload) => res.status(status).setHeader('Cache-Control', 'no-store').json(payload);
 const safeText = (value, max = 80) => String(value ?? '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, max);
+const html = value => safeText(value, 180).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const validChatId = value => /^-?\d{5,20}$/.test(String(value ?? '').trim());
+const validMoney = value => Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 1_000_000;
+const CONTRACT_TYPES = new Set(['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD', 'DIGITMATCH', 'DIGITDIFF', 'CALL', 'PUT']);
 
 const telegramCall = async (method, payload = {}) => {
     const token = process.env.TELEGRAM_BOT_TOKEN;
     if (!token) return { ok: false, missingConfiguration: true };
-    const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-    });
-    const result = await response.json().catch(() => null);
-    return response.ok && result?.ok ? { ok: true, result: result.result } : { ok: false, description: safeText(result?.description, 180) };
+    try {
+        const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const result = await response.json().catch(() => null);
+        return response.ok && result?.ok ? { ok: true, result: result.result } : { ok: false, description: safeText(result?.description, 180) };
+    } catch {
+        return { ok: false, description: 'Telegram is temporarily unreachable.' };
+    }
 };
 
 const isSameOrigin = req => {
@@ -43,6 +50,108 @@ const chatLabel = chat => ({
     title: safeText(chat.title || [chat.first_name, chat.last_name].filter(Boolean).join(' ') || chat.username || 'Telegram chat', 80),
     username: chat.username ? `@${safeText(chat.username, 50)}` : '',
 });
+
+const conditionFor = (contract, barrier) => {
+    const digit = safeText(barrier, 4);
+    switch (contract) {
+        case 'DIGITUNDER': return `the last digit is strictly lower than ${digit}`;
+        case 'DIGITOVER': return `the last digit is strictly higher than ${digit}`;
+        case 'DIGITMATCH': return `the last digit matches ${digit}`;
+        case 'DIGITDIFF': return `the last digit differs from ${digit}`;
+        case 'DIGITEVEN': return 'the last digit is even';
+        case 'DIGITODD': return 'the last digit is odd';
+        case 'CALL': return 'the exit spot is above the entry spot';
+        case 'PUT': return 'the exit spot is below the entry spot';
+        default: return 'the contract meets its selected condition';
+    }
+};
+
+const contractLabel = (contract, barrier) => {
+    const digit = safeText(barrier, 4);
+    switch (contract) {
+        case 'DIGITUNDER': return `Under ${digit}`;
+        case 'DIGITOVER': return `Over ${digit}`;
+        case 'DIGITMATCH': return `Matches ${digit}`;
+        case 'DIGITDIFF': return `Differs ${digit}`;
+        case 'DIGITEVEN': return 'Even';
+        case 'DIGITODD': return 'Odd';
+        case 'CALL': return 'Rise';
+        case 'PUT': return 'Fall';
+        default: return safeText(contract, 20) || 'Trade';
+    }
+};
+
+const formatMoney = value => Number(value).toFixed(2);
+const lastDigitOf = value => {
+    const digits = String(value ?? '').replace(/[^0-9]/g, '');
+    return digits ? digits[digits.length - 1] : '';
+};
+
+const validateAlertBase = body => {
+    const strategy = safeText(body.strategy, 80);
+    const market = safeText(body.market, 60);
+    const contract = safeText(body.contract, 20).toUpperCase();
+    const currency = safeText(body.currency, 12);
+    const account = body.account === 'REAL' ? 'REAL' : 'DEMO';
+    if (!strategy || !market || !currency || !CONTRACT_TYPES.has(contract)) return null;
+    return { strategy, market, contract, currency, account };
+};
+
+const makePurchaseText = (body, base) => {
+    const duration = Number(body.duration);
+    const stake = Number(body.stake);
+    const payout = Number(body.payout);
+    const barrier = body.barrier == null ? '' : safeText(body.barrier, 4);
+    const contractId = safeText(body.contractId, 40);
+    if (!Number.isInteger(duration) || duration < 1 || duration > 1000 || !validMoney(stake) || stake <= 0 || !validMoney(payout) || !contractId) return null;
+    if (['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(base.contract) && !/^\d$/.test(barrier)) return null;
+    const label = contractLabel(base.contract, barrier);
+    const ticks = `${duration} tick${duration === 1 ? '' : 's'}`;
+    return [
+        `🔵 <b>Contract purchased</b> · ${base.account}`,
+        `<b>${html(base.strategy)}</b>`,
+        '',
+        `📈 <b>${html(base.market)}</b>`,
+        `🎯 ${html(label)} · ${ticks}`,
+        `💵 Stake <b>${formatMoney(stake)} ${html(base.currency)}</b> · Payout <b>${formatMoney(payout)} ${html(base.currency)}</b>`,
+        '',
+        `🏆 <b>Win if</b> ${html(conditionFor(base.contract, barrier))} on ${html(base.market)} after ${ticks}.`,
+        `🆔 <code>${html(contractId)}</code>`,
+    ].join('\n');
+};
+
+const makeSettlementText = (body, base) => {
+    const profit = Number(body.profit);
+    const stake = Number(body.stake);
+    const payout = Number(body.payout);
+    const contractId = safeText(body.contractId, 40);
+    if (!Number.isFinite(profit) || Math.abs(profit) > 1_000_000 || !validMoney(stake) || !validMoney(payout) || !contractId) return null;
+    const barrier = body.barrier == null ? '' : safeText(body.barrier, 4);
+    const label = contractLabel(base.contract, barrier);
+    const result = profit > 0 ? `Won +${formatMoney(profit)}` : profit < 0 ? `Lost −${formatMoney(Math.abs(profit))}` : 'Even 0.00';
+    const icon = profit > 0 ? '🟢' : profit < 0 ? '🔴' : '⚪';
+    const lines = [
+        `${icon} <b>${result} ${html(base.currency)}</b> · ${base.account}`,
+        `<b>${html(base.strategy)}</b>`,
+        '',
+        `📈 ${html(base.market)} · ${html(label)}`,
+    ];
+    const exitSpot = safeText(body.exitSpot, 40);
+    if (exitSpot) {
+        const lastDigit = lastDigitOf(exitSpot);
+        lines.push(`🔚 Exit spot ${html(exitSpot)}${lastDigit ? ` · last digit ${lastDigit}` : ''}`);
+    }
+    lines.push(`💵 Stake ${formatMoney(stake)} ${html(base.currency)} → Payout ${formatMoney(payout)} ${html(base.currency)}`);
+    const dayProfit = Number(body.dayProfit);
+    const dayWins = Number(body.dayWins);
+    const dayLosses = Number(body.dayLosses);
+    if (Number.isFinite(dayProfit) && Number.isInteger(dayWins) && Number.isInteger(dayLosses) && dayWins >= 0 && dayLosses >= 0) {
+        const dailySign = dayProfit > 0 ? '+' : dayProfit < 0 ? '−' : '';
+        lines.push(`📊 <b>Today</b> ${dailySign}${formatMoney(Math.abs(dayProfit))} ${html(base.currency)} · ${dayWins} won · ${dayLosses} lost`);
+    }
+    lines.push(`🆔 <code>${html(contractId)}</code>`);
+    return lines.join('\n');
+};
 
 module.exports = async function handler(req, res) {
     if (!isSameOrigin(req)) return json(res, 403, { error: 'Request origin rejected.' });
@@ -90,26 +199,22 @@ module.exports = async function handler(req, res) {
         if (!chat.ok) return json(res, 404, { error: 'Open the bot and send /start first, then connect again.' });
         const confirmation = await telegramCall('sendMessage', {
             chat_id: chatId,
-            text: 'Cloud Trader AI is connected. Trade settlement alerts are enabled for this chat.',
+            text: 'Cloud Trader AI is connected. Contract purchase and settlement alerts are enabled for this chat.',
             disable_web_page_preview: true,
         });
         if (!confirmation.ok) return json(res, 502, { error: 'Telegram could not send the connection test. Check the chat permissions and retry.' });
         return json(res, 200, { connected: true, chat: chatLabel(chat.result) });
     }
 
-    if (action === 'trade-settled') {
-        const strategy = safeText(req.body?.strategy, 80);
-        const market = safeText(req.body?.market, 40);
-        const contract = safeText(req.body?.contract, 40);
-        const currency = safeText(req.body?.currency, 12);
-        const profit = Number(req.body?.profit);
-        if (!strategy || !market || !contract || !currency || !Number.isFinite(profit) || Math.abs(profit) > 1_000_000) {
-            return json(res, 400, { error: 'Trade alert details are invalid.' });
-        }
-        const sign = profit > 0 ? '+' : '';
+    if (action === 'trade-purchased' || action === 'trade-settled') {
+        const base = validateAlertBase(req.body || {});
+        if (!base) return json(res, 400, { error: 'Trade alert details are invalid.' });
+        const text = action === 'trade-purchased' ? makePurchaseText(req.body || {}, base) : makeSettlementText(req.body || {}, base);
+        if (!text) return json(res, 400, { error: 'Trade alert details are invalid.' });
         const alert = await telegramCall('sendMessage', {
             chat_id: chatId,
-            text: `Cloud Trader AI · Trade settled\n${strategy}\n${market} · ${contract}\nResult: ${sign}${profit.toFixed(2)} ${currency}`,
+            text,
+            parse_mode: 'HTML',
             disable_web_page_preview: true,
         });
         if (alert.missingConfiguration) return json(res, 503, { error: 'Telegram is not configured on the server.' });

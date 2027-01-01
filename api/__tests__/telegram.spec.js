@@ -75,23 +75,49 @@ describe('Telegram serverless API', () => {
 
         expect(res.body).toEqual({ connected: true, chat: { chatId: '123456', title: 'Ada', username: '@ada' } });
         const [, options] = global.fetch.mock.calls[1];
-        expect(JSON.parse(options.body).text).toMatch(/trade settlement alerts are enabled/i);
+        expect(JSON.parse(options.body).text).toMatch(/contract purchase and settlement alerts are enabled/i);
     });
 
-    it('formats trade-settlement alerts from validated fields, not arbitrary message text', async () => {
+    it('formats purchase alerts with the strategy, contract terms, and win condition', async () => {
         global.fetch.mockResolvedValue(telegramResponse({ message_id: 9 }));
         const res = responseMock();
 
         await handler(requestMock('POST', {
-            action: 'trade-settled', chatId: '123456', strategy: 'Even Odd', market: 'Volatility 10',
-            contract: 'DIGITEVEN', profit: 1.25, currency: 'USD', message: 'ignored user content',
+            action: 'trade-purchased', chatId: '123456', strategy: 'Extreme Digit Reversal',
+            market: 'Volatility 25 Index', contract: 'DIGITUNDER', barrier: 8, duration: 1,
+            stake: 0.5, payout: 0.6, currency: 'USD', account: 'DEMO', contractId: '25848934059',
         }), res);
 
         expect(res.body).toEqual({ sent: true });
         const [, options] = global.fetch.mock.calls[0];
         const payload = JSON.parse(options.body);
-        expect(payload.text).toContain('Even Odd');
-        expect(payload.text).toContain('Result: +1.25 USD');
+        expect(payload.parse_mode).toBe('HTML');
+        expect(payload.text).toContain('Contract purchased');
+        expect(payload.text).toContain('Under 8 · 1 tick');
+        expect(payload.text).toContain('strictly lower than 8');
+        expect(payload.text).toContain('Stake <b>0.50 USD</b> · Payout <b>0.60 USD</b>');
+        expect(payload.text).toContain('<code>25848934059</code>');
+    });
+
+    it('formats settlement alerts with outcome, exit digit, and the daily running summary', async () => {
+        global.fetch.mockResolvedValue(telegramResponse({ message_id: 10 }));
+        const res = responseMock();
+
+        await handler(requestMock('POST', {
+            action: 'trade-settled', chatId: '123456', strategy: 'Extreme Digit Reversal',
+            market: 'Volatility 25 Index', contract: 'DIGITUNDER', barrier: 8, duration: 1,
+            stake: 0.5, payout: 0.6, profit: 0.1, currency: 'USD', account: 'DEMO',
+            exitSpot: '2937.037', contractId: '25848934059', dayProfit: 0.1, dayWins: 1, dayLosses: 0,
+            message: 'ignored user content',
+        }), res);
+
+        expect(res.body).toEqual({ sent: true });
+        const [, options] = global.fetch.mock.calls[0];
+        const payload = JSON.parse(options.body);
+        expect(payload.text).toContain('Won +0.10 USD');
+        expect(payload.text).toContain('Exit spot 2937.037 · last digit 7');
+        expect(payload.text).toContain('Today</b> +0.10 USD · 1 won · 0 lost');
+        expect(payload.text).toContain('<code>25848934059</code>');
         expect(payload.text).not.toContain('ignored user content');
     });
 

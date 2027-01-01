@@ -4,7 +4,7 @@ import { api_base, MessageTypes } from '@/external/bot-skeleton';
 import { useStore } from '@/hooks/useStore';
 import { derivBus } from '@/lib/deriv/tick-bus';
 import { executeLiveDerivTrade } from '@/utils/ai-bot-xml-builder';
-import { autoDockRunPanel, triggerTpSlModal } from '@/components/tp-sl-modal';
+import { triggerTpSlModal } from '@/components/tp-sl-modal';
 import {
     AIScannerContractType,
     AIScannerRowEvaluation,
@@ -30,20 +30,58 @@ import './cloud-bots.scss';
 import CloudTraderHome from './cloud-trader-home';
 import './cloud-trader-layout.scss';
 
-const sendCloudTraderTelegramAlert = (details: {
+type CloudTraderTelegramDetails = {
     strategy: string;
     market: string;
     contract: string;
-    profit: number;
     currency: string;
-}, enabled = true) => {
+    account?: string;
+    contractId?: string | number;
+    barrier?: number | string;
+    duration?: number;
+    stake?: number;
+    payout?: number;
+    profit?: number;
+    exitSpot?: string;
+    dayProfit?: number;
+    dayWins?: number;
+    dayLosses?: number;
+};
+
+const TELEGRAM_DAILY_STATS_KEY = 'cloud_trader_telegram_daily_stats';
+const recordCloudTraderDailyResult = (contractId: string, profit: number) => {
+    const today = new Date().toISOString().slice(0, 10);
+    let stats: { date: string; profit: number; wins: number; losses: number; contractIds: string[] } = {
+        date: today, profit: 0, wins: 0, losses: 0, contractIds: [],
+    };
+    try {
+        const stored = JSON.parse(window.localStorage.getItem(TELEGRAM_DAILY_STATS_KEY) || 'null');
+        if (stored?.date === today && Array.isArray(stored.contractIds)) stats = stored;
+    } catch {
+        // Start a fresh local daily summary if stored browser data is invalid.
+    }
+    if (!stats.contractIds.includes(contractId)) {
+        stats.contractIds = [...stats.contractIds, contractId].slice(-500);
+        stats.profit = Number((stats.profit + profit).toFixed(2));
+        if (profit > 0) stats.wins += 1;
+        else if (profit < 0) stats.losses += 1;
+        try { window.localStorage.setItem(TELEGRAM_DAILY_STATS_KEY, JSON.stringify(stats)); } catch {}
+    }
+    return { dayProfit: stats.profit, dayWins: stats.wins, dayLosses: stats.losses };
+};
+
+const sendCloudTraderTelegramAlert = (
+    action: 'trade-purchased' | 'trade-settled',
+    details: CloudTraderTelegramDetails,
+    enabled = true
+) => {
     if (!enabled || typeof window === 'undefined') return;
     const chatId = window.localStorage.getItem('cloud_trader_telegram_chat_id');
     if (!chatId) return;
     void fetch('/api/telegram', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'trade-settled', chatId, ...details }),
+        body: JSON.stringify({ action, chatId, ...details }),
     }).catch(() => undefined);
 };
 
@@ -974,7 +1012,48 @@ const AIBots = observer(() => {
 
             // `opened` is false when Deriv refused the buy: no money moved, so the
             // result must not touch the P/L, the stake or the win/loss count.
-            const finalizeSettlement = (profit: number, legSymbol = signalSymbol, opened = true, key = '') => {
+            const notifyContractPurchased = (purchase: {
+                contractId: number; buyPrice: number; payout: number; contractType: string;
+                barrier?: number | string; duration: number; currency: string; symbol: string; longcode: string;
+            }, symbol: string) => {
+                const telegramMarket = activeMarkets.find(market => market.symbol === symbol)?.label || symbol;
+                sendCloudTraderTelegramAlert('trade-purchased', {
+                    strategy: RISK_MANAGER_AI_BOTS.find(bot => bot.id === cfg.selectedBotId)?.title || 'Cloud Trader AI strategy',
+                    market: telegramMarket,
+                    contract: purchase.contractType,
+                    barrier: purchase.barrier,
+                    duration: purchase.duration,
+                    stake: purchase.buyPrice,
+                    payout: purchase.payout,
+                    currency: purchase.currency,
+                    account: client?.is_virtual ? 'DEMO' : 'REAL',
+                    contractId: purchase.contractId,
+                }, savedBotTelegramAlertsEnabled(cfg.savedBotId));
+            };
+
+            const notifyContractSettled = (poc: any, profit: number, symbol: string, key = '') => {
+                if (!Number.isFinite(Number(poc?.profit))) return;
+                const contractId = String(poc?.contract_id || key || Date.now());
+                const daily = recordCloudTraderDailyResult(contractId, profit);
+                const telegramMarket = activeMarkets.find(market => market.symbol === symbol)?.label || symbol;
+                sendCloudTraderTelegramAlert('trade-settled', {
+                    strategy: RISK_MANAGER_AI_BOTS.find(bot => bot.id === cfg.selectedBotId)?.title || 'Cloud Trader AI strategy',
+                    market: telegramMarket,
+                    contract: String(poc?.contract_type || signalContract || 'Trade'),
+                    barrier: poc?.barrier ?? signalBarrier,
+                    duration: Number(poc?.tick_count || cfg.durationTicks),
+                    contractId,
+                    stake: Number(poc?.buy_price ?? stakeToUse),
+                    payout: Number(poc?.payout ?? 0),
+                    profit,
+                    currency: String(poc?.currency || cfg.currency),
+                    exitSpot: String(poc?.exit_spot_display_value ?? poc?.exit_tick_display_value ?? poc?.exit_spot ?? poc?.exit_tick ?? ''),
+                    account: client?.is_virtual ? 'DEMO' : 'REAL',
+                    ...daily,
+                }, savedBotTelegramAlertsEnabled(cfg.savedBotId));
+            };
+
+            const finalizeSettlement = (profit: number, legSymbol = signalSymbol, opened = true, key = '', poc: any = {}) => {
                 if (parallelSettlements) {
                     // No leg may settle twice: a duplicate terminal update or a late
                     // timer must never count the same money again.
@@ -988,13 +1067,7 @@ const AIBots = observer(() => {
                     // A refused buy is not a loss and never moves the stake.
                     if (opened) {
                         setSavedCloudBots(recordSavedCloudBotTrade(cfg.savedBotId, profit));
-                        sendCloudTraderTelegramAlert({
-                            strategy: RISK_MANAGER_AI_BOTS.find(bot => bot.id === cfg.selectedBotId)?.title || 'Cloud Trader AI strategy',
-                            market: marketLabel,
-                            contract: String(signalContract || 'Trade'),
-                            profit,
-                            currency: cfg.currency,
-                        }, savedBotTelegramAlertsEnabled(cfg.savedBotId));
+                        notifyContractSettled(poc, profit, legSymbol, key);
                         const nextPL = Number((totalPLRef.current + profit).toFixed(2));
                         totalPLRef.current = nextPL;
                         setTotalPL(nextPL);
@@ -1085,13 +1158,7 @@ const AIBots = observer(() => {
                 settledHandled = true;
                 if (opened) {
                     setSavedCloudBots(recordSavedCloudBotTrade(cfg.savedBotId, profit));
-                    sendCloudTraderTelegramAlert({
-                        strategy: RISK_MANAGER_AI_BOTS.find(bot => bot.id === cfg.selectedBotId)?.title || 'Cloud Trader AI strategy',
-                        market: marketLabel,
-                        contract: String(signalContract || 'Trade'),
-                        profit,
-                        currency: cfg.currency,
-                    }, savedBotTelegramAlertsEnabled(cfg.savedBotId));
+                    notifyContractSettled(poc, profit, legSymbol);
                 }
                 if (safetyTimer !== undefined) clearTimeout(safetyTimer);
 
@@ -1228,13 +1295,15 @@ const AIBots = observer(() => {
                             barrier: leg.barrier,
                             currency: cfg.currency,
                             stores: { journal, transactions, summary_card, run_panel },
+                            autoDockPanel: false,
+                            onContractPurchased: (purchase: any) => notifyContractPurchased(purchase, legSymbol),
                             onContractUpdate: (poc: any, isTerminal: boolean) => {
                                 if (!isTerminal) return;
                                 const profit = poc?.profit;
                                 const known = profit != null && Number.isFinite(Number(profit));
                                 // A known result is booked exactly: a winning leg must
                                 // reduce the session risk just as a losing one raises it.
-                                finalizeSettlement(known ? Number(profit) : 0, legSymbol, true, key);
+                                finalizeSettlement(known ? Number(profit) : 0, legSymbol, true, key, poc);
                                 if (!known) {
                                     // The session still closes, but the trader must check
                                     // the contract rather than trust a guessed number.
@@ -1284,6 +1353,8 @@ const AIBots = observer(() => {
                     barrier: signalBarrier,
                     currency: cfg.currency,
                     stores: { journal, transactions, summary_card, run_panel },
+                    autoDockPanel: false,
+                    onContractPurchased: (purchase: any) => notifyContractPurchased(purchase, signalSymbol),
                     onContractUpdate: (poc, isTerminal) => {
                         if (isTerminal) {
                             if (settledHandled) return;
@@ -1295,7 +1366,7 @@ const AIBots = observer(() => {
                                 }
                                 return;
                             }
-                            finalizeSettlement(Number(poc?.profit ?? 0));
+                            finalizeSettlement(Number(poc?.profit ?? 0), signalSymbol, true, '', poc);
                         }
                     },
                 });
@@ -1504,7 +1575,6 @@ const AIBots = observer(() => {
         runGenerationRef.current += 1;
         runningRef.current = true;
         setIsRunning(true);
-        autoDockRunPanel(run_panel, 1);
         setFooterMessage(saved
             ? `Resuming ${virtualModeRef.current ? 'virtual' : 'real'} recovery scanning · ${restoredGate.virtualLosses}/${restoredGate.required} virtual losses · next real stake ${saved.stake.toFixed(2)}. Waiting for a new signal.`
             : `Scanning ${marketScope === 'ALL' ? 'All Markets' : marketScope} for confirmed ${selectedBot?.title || 'AI'} signal…`

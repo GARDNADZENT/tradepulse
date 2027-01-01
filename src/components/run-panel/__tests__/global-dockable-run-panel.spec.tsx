@@ -137,7 +137,7 @@ describe('Global Dockable RunPanel (Summary / Transactions / Journal + Stats)', 
     });
 
     it('renders docked by default on non-builder tabs (AI Bots, TradePulse, Dashboard) and toggles open/closed on demand', () => {
-        for (const tab of [DBOT_TABS.DASHBOARD, DBOT_TABS.AI_BOTS, DBOT_TABS.AUTO_TRADES, DBOT_TABS.TRADEPULSE]) {
+        for (const tab of [DBOT_TABS.DASHBOARD, DBOT_TABS.AUTO_TRADES, DBOT_TABS.TRADEPULSE]) {
             runInAction(() => {
                 mockDashboard.active_tab = tab;
                 mockRunPanelState.is_drawer_open = false;
@@ -173,6 +173,18 @@ describe('Global Dockable RunPanel (Summary / Transactions / Journal + Stats)', 
 
             unmount();
         }
+    });
+
+    it('hides the global transactions drawer on AI Bots and closes an already-open drawer', () => {
+        runInAction(() => {
+            mockDashboard.active_tab = DBOT_TABS.AI_BOTS;
+            mockRunPanelState.is_drawer_open = true;
+        });
+
+        render(<RunPanel />);
+
+        expect(screen.queryByTestId('drawer')).not.toBeInTheDocument();
+        expect(mockToggleDrawer).toHaveBeenCalledWith(false);
     });
 
     it('keeps the mobile horizontal bottom control bar scoped only to Bot Builder and Free Bots', () => {

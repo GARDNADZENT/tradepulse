@@ -99,6 +99,9 @@
     &__telegram-actions .ctai-home__button { min-height: 3.4rem; }
     &__telegram-actions .ctai-home__button:disabled { cursor: wait; opacity: 0.6; }
     &__telegram-message { max-width: 60rem; color: #536174; font-size: 0.95rem; }
+    &__telegram-setup { display: flex; max-width: 72rem; flex-direction: column; gap: 0.6rem; padding: 0.9rem 1rem; border: 1px solid #f2d8a8; border-radius: 0.7rem; background: #fffaf0; color: #596779; line-height: 1.5; }
+    &__telegram-setup p { margin: 0; }
+    &__telegram-setup code { padding: 0.1rem 0.3rem; border-radius: 0.25rem; background: #f1eee7; color: #27364a; }
 
     &__kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.2rem; margin-bottom: 2rem; }
     &__kpi { display: flex; min-height: 8.8rem; flex-direction: column; align-items: flex-start; gap: 0.3rem; padding: 1.5rem; border: 1px solid var(--ctai-border); border-radius: 1rem; background: #fff; }
