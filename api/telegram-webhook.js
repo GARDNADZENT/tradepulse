@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { rest, isConfigured, hashCode, randomCode, validChatId, accountByChat, safeError, table } = require('../server/cloud-trader');
+const { runnerControlKeyboard } = require('../server/telegram-controls');
 
 const response = (res, status, body) => res.status(status).setHeader('Cache-Control', 'no-store').json(body);
 const expectedSecret = () => crypto.createHash('sha256').update(`tradepulse-telegram:${process.env.TELEGRAM_BOT_TOKEN || ''}`).digest('hex');
@@ -98,7 +99,7 @@ const handleCommand = async (message, command) => {
         if (!await workerIsOnline(account.account_type)) return sendText(chatId, account.account_type === 'REAL'
             ? 'The persistent worker is offline or REAL execution is disabled. No REAL start was queued.'
             : 'The persistent runner is offline or trading is disabled. No start was queued; check the worker deployment and retry later.');
-        if (account.runner_state === 'running' || account.desired_state === 'running') return sendText(chatId, `Already running: ${safeName(account.bot_config.name)}. Use /status for runner state.`);
+        if (account.desired_state === 'running' && ['starting', 'running'].includes(account.runner_state)) return sendText(chatId, `Already running: ${safeName(account.bot_config.name)}. Use /status for runner state.`);
         if (account.account_type === 'REAL') {
             const token = randomCode(16);
             const expires = new Date(Date.now() + 3 * 60 * 1000).toISOString();
@@ -152,6 +153,32 @@ const handleCommand = async (message, command) => {
         return sendText(chatId, 'Stop requested. No new contracts should be opened; any contract already purchased will be monitored until settlement. Check /status for the actual state.');
     }
     return sendText(chatId, 'Unknown command. Use /startbot, /pausebot, /stopbot, or /status.');
+};
+
+const handleRunnerControl = async query => {
+    const chatId = String(query.message?.chat?.id || '');
+    const senderId = String(query.from?.id || '');
+    const action = String(query.data || '').split(':')[1];
+    if (!validChatId(chatId) || query.message?.chat?.type !== 'private' || senderId !== chatId) {
+        return answerCallback(query.id, 'Use the linked private chat to control this bot.');
+    }
+    if (!['resume', 'pause'].includes(action)) return answerCallback(query.id, 'This bot control is invalid.');
+
+    try {
+        await handleCommand(query.message, action === 'resume' ? '/startbot' : '/pausebot');
+        const account = await accountByChat(chatId);
+        if (account && query.message?.message_id) {
+            await telegramCall('editMessageReplyMarkup', {
+                chat_id: chatId,
+                message_id: query.message.message_id,
+                reply_markup: runnerControlKeyboard(account),
+            }).catch(() => undefined);
+        }
+        await answerCallback(query.id, action === 'resume' ? 'Resume request checked.' : 'Pause request sent.');
+    } catch (error) {
+        await answerCallback(query.id, 'Could not process the bot control. Check /status.');
+        throw error;
+    }
 };
 
 const handleLinkConfirmation = async query => {
@@ -251,7 +278,8 @@ module.exports = async function telegramWebhook(req, res) {
         if (!isConfigured()) return response(res, 503, { error: 'Persistent runner is not configured.' });
         try {
             const query = req.body.callback_query;
-            if (/^link(?:confirm|cancel):/.test(String(query.data || ''))) await handleLinkConfirmation(query);
+            if (/^runner:(?:resume|pause)$/.test(String(query.data || ''))) await handleRunnerControl(query);
+            else if (/^link(?:confirm|cancel):/.test(String(query.data || ''))) await handleLinkConfirmation(query);
             else await handleConfirmation(query);
             return response(res, 200, { ok: true });
         } catch (error) { return response(res, 502, { error: safeError(error) }); }

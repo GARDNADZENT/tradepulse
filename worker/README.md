@@ -53,7 +53,7 @@ The process requires a numeric `DERIV_LEGACY_APP_ID` and private Supabase creden
 - `sync` is initiated by the web app and validated against Deriv OAuth; only the currently selected saved bot config is stored server-side for each Deriv login ID.
 - Telegram control linking uses a one-time, expiring inline confirmation bound to the authenticated account and same private chat. Legacy `/link CODE` replies remain supported for any unexpired preexisting request.
 - `/startbot` errors if no saved bot is selected. DEMO starts require a fresh worker heartbeat. REAL starts require a second, expiring inline confirmation; old acknowledgements cannot authorize a later start.
-- `/pausebot`, `/stopbot`, and `/status` operate on the persistent row, not browser local storage.
+- `/pausebot`, `/stopbot`, and `/status` operate on the persistent row, not browser local storage. Linked trade alerts show one state-aware Resume/Pause button plus **Open bot**; button actions use the same worker-heartbeat and REAL-risk checks as typed commands.
 - The worker preserves open contract IDs and an ambiguous-order latch in durable state. If a purchase might have reached Deriv but the result is uncertain, it stops rather than retrying automatically.
 
 This scaffold intentionally does not claim live execution until the migration is applied, secrets are installed in the correct deployments, a persistent worker is online, and the demo lifecycle has been verified.

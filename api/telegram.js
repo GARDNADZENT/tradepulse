@@ -1,5 +1,7 @@
 const rateLimits = new Map();
 let discoverOffset = 0;
+const { accountByChat, isConfigured } = require('../server/cloud-trader');
+const { runnerControlKeyboard } = require('../server/telegram-controls');
 
 const json = (res, status, payload) => res.status(status).setHeader('Cache-Control', 'no-store').json(payload);
 const safeText = (value, max = 80) => String(value ?? '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, max);
@@ -265,11 +267,22 @@ module.exports = async function handler(req, res) {
         if (!base) return json(res, 400, { error: 'Trade alert details are invalid.' });
         const text = action === 'trade-purchased' ? makePurchaseText(req.body || {}, base) : makeSettlementText(req.body || {}, base);
         if (!text) return json(res, 400, { error: 'Trade alert details are invalid.' });
+        let replyMarkup;
+        if (isConfigured()) {
+            try {
+                const account = await accountByChat(chatId);
+                if (account?.bot_config) replyMarkup = runnerControlKeyboard(account);
+            } catch {
+                // Trade notifications should still be delivered if the optional
+                // persistent-control lookup is temporarily unavailable.
+            }
+        }
         const alert = await telegramCall('sendMessage', {
             chat_id: chatId,
             text,
             parse_mode: 'HTML',
             disable_web_page_preview: true,
+            ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
         });
         if (alert.missingConfiguration) return json(res, 503, { error: 'Telegram is not configured on the server.' });
         if (!alert.ok) return json(res, 502, { error: 'Telegram could not deliver this trade alert.' });

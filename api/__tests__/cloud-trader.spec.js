@@ -26,6 +26,7 @@ describe('Persistent Cloud Trader backend safety', () => {
     let account;
     let messages;
     let patches;
+    let workerCanExecute;
 
     beforeEach(() => {
         process.env.TELEGRAM_BOT_TOKEN = 'test-telegram-token';
@@ -40,6 +41,7 @@ describe('Persistent Cloud Trader backend safety', () => {
         };
         messages = [];
         patches = [];
+        workerCanExecute = true;
         global.fetch = jest.fn(async (url, options = {}) => {
             if (String(url).includes('deriv.example.test')) return mockResponse({ data: [{ account_id: 'VRTC1234567', account_type: 'demo', currency: 'EUR' }] });
             if (String(url).includes('api.telegram.org')) {
@@ -53,7 +55,7 @@ describe('Persistent Cloud Trader backend safety', () => {
             const path = new URL(String(url)).pathname.replace('/rest/v1/', '');
             const query = new URL(String(url)).searchParams;
             if (path === 'cloud_trader_runner_workers') {
-                return mockResponse([{ last_heartbeat_at: new Date().toISOString(), can_execute_trades: true, can_execute_real_trades: true }]);
+                return mockResponse([{ last_heartbeat_at: new Date().toISOString(), can_execute_trades: workerCanExecute, can_execute_real_trades: workerCanExecute }]);
             }
             if (path === 'cloud_trader_runner_accounts' && options.method === 'PATCH') {
                 const patch = JSON.parse(options.body);
@@ -218,6 +220,52 @@ describe('Persistent Cloud Trader backend safety', () => {
         expect(account.runner_state).toBe('starting');
         expect(account.risk_acknowledged_at).toBeTruthy();
         expect(account.pending_confirmation_hash).toBeNull();
+    });
+
+    it('routes alert Resume/Pause buttons through the same safe Telegram commands and refreshes the toggle', async () => {
+        account.desired_state = 'running';
+        account.runner_state = 'running';
+        const pauseReq = {
+            method: 'POST', headers: { 'x-telegram-bot-api-secret-token': secretFor(process.env.TELEGRAM_BOT_TOKEN) },
+            body: { callback_query: {
+                id: 'runner-pause-1', from: { id: 7654321 }, data: 'runner:pause',
+                message: { message_id: 42, chat: { id: 7654321, type: 'private' } },
+            } },
+        };
+        await webhook(pauseReq, responseMock());
+        expect(account.desired_state).toBe('paused');
+        const pausedMarkup = messages.find(item => item.url.endsWith('/editMessageReplyMarkup')).payload.reply_markup;
+        expect(pausedMarkup.inline_keyboard[0][0]).toMatchObject({ text: '▶️ Resume bot', callback_data: 'runner:resume' });
+
+        messages = [];
+        const resumeReq = {
+            method: 'POST', headers: { 'x-telegram-bot-api-secret-token': secretFor(process.env.TELEGRAM_BOT_TOKEN) },
+            body: { callback_query: {
+                id: 'runner-resume-1', from: { id: 7654321 }, data: 'runner:resume',
+                message: { message_id: 42, chat: { id: 7654321, type: 'private' } },
+            } },
+        };
+        await webhook(resumeReq, responseMock());
+        expect(account.desired_state).toBe('running');
+        const resumedMarkup = messages.find(item => item.url.endsWith('/editMessageReplyMarkup')).payload.reply_markup;
+        expect(resumedMarkup.inline_keyboard[0][0]).toMatchObject({ text: '⏸ Pause bot', callback_data: 'runner:pause' });
+    });
+
+    it('does not let a Resume button bypass the offline-worker gate', async () => {
+        workerCanExecute = false;
+        account.desired_state = 'stopped';
+        account.runner_state = 'stopped';
+        const req = {
+            method: 'POST', headers: { 'x-telegram-bot-api-secret-token': secretFor(process.env.TELEGRAM_BOT_TOKEN) },
+            body: { callback_query: {
+                id: 'runner-resume-offline', from: { id: 7654321 }, data: 'runner:resume',
+                message: { message_id: 43, chat: { id: 7654321, type: 'private' } },
+            } },
+        };
+        await webhook(req, responseMock());
+        expect(account.desired_state).toBe('stopped');
+        expect(account.runner_state).toBe('stopped');
+        expect(messages.some(item => item.url.endsWith('/sendMessage') && /persistent runner is offline/i.test(item.payload.text))).toBe(true);
     });
 
     it('links a Telegram chat only when the same private chat confirms the one-time inline request', async () => {
