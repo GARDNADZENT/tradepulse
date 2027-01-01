@@ -41,8 +41,8 @@ describe('Telegram webhook endpoint', () => {
         const [url, options] = global.fetch.mock.calls[0];
         expect(url).toContain('/sendMessage');
         expect(JSON.parse(options.body)).toMatchObject({
-            chat_id: 7654321,
-            text: expect.stringContaining('Chat ID is 7654321'),
+            chat_id: '7654321',
+            text: expect.stringContaining('Chat ID: 7654321'),
         });
     });
 
