@@ -4,30 +4,49 @@ import { DBOT_TABS } from '@/constants/bot-contents';
 import CloudTradingGuide from '../tutorials/cloud-trading-guide';
 import './cloud-trader.scss';
 
-type CloudSection = 'home' | 'bots' | 'quick-bot' | 'bot-import' | 'ai-build' | 'strategies' | 'history' | 'guide';
+type CloudSection = 'home' | 'cloud-bots' | 'bots' | 'quick-bot' | 'bot-import' | 'ai-build' | 'strategies' | 'history' | 'guide';
+type StrategyFilter = 'all' | 'digit' | 'risk' | 'multi';
 
 const NAV_ITEMS: Array<{ id: CloudSection; label: string; icon: string }> = [
-    { id: 'home', label: 'Overview', icon: '⌂' },
-    { id: 'bots', label: 'My Bots', icon: '▣' },
+    { id: 'home', label: 'Home', icon: '⌂' },
+    { id: 'cloud-bots', label: 'Cloud Bots', icon: '☁' },
     { id: 'quick-bot', label: 'Quick Bot', icon: 'ϟ' },
-    { id: 'bot-import', label: 'Import Bot', icon: '↥' },
-    { id: 'ai-build', label: 'AI Builder', icon: '✦' },
-    { id: 'strategies', label: 'Bot Library', icon: '◇' },
-    { id: 'history', label: 'Trade History', icon: '⌁' },
+    { id: 'bot-import', label: 'AI Bot Import', icon: '↥' },
+    { id: 'ai-build', label: 'AI Build', icon: '✦' },
+    { id: 'bots', label: 'My Bots', icon: '▣' },
+    { id: 'strategies', label: 'Strategies', icon: '◇' },
+    { id: 'history', label: 'History', icon: '⌁' },
 ];
 
 const BOT_TEMPLATES = [
-    { id: 'even-odd', name: 'Even & Odd', accent: 'blue', description: 'Digit contract starter · demo template', tags: ['Digits', 'Even/Odd'] },
-    { id: 'over-under', name: 'Over & Under', accent: 'green', description: 'Digit contract starter · demo template', tags: ['Digits', 'Over/Under'] },
-    { id: 'digit-match', name: 'Digit Match', accent: 'violet', description: 'Digit contract starter · demo template', tags: ['Digits', 'Match'] },
-    { id: 'rise-fall', name: 'Rise & Fall', accent: 'orange', description: 'Direction contract starter · demo template', tags: ['Up/Down', 'Ticks'] },
+    { id: 'extreme-digit-reversal', name: 'Extreme Digit Reversal', accent: 'blue', category: 'digit', summary: 'Looks for a snapback after a digit becomes unusually common or rare.', signals: 'Recent digit frequency · reversal threshold', risk: 'High variance · demo first', market: 'Derived indices', detail: 'Waits for an extreme digit distribution before flagging a possible reversal setup.' },
+    { id: 'digit-frequency-imbalance', name: 'Digit Frequency Imbalance', accent: 'blue', category: 'digit', summary: 'Compares recent digit counts with a rolling baseline.', signals: 'Frequency window · deviation score', risk: 'High variance · demo first', market: 'Digit markets', detail: 'Highlights when the latest digit mix departs from its recent rolling average.' },
+    { id: 'alternating-digit-pattern', name: 'Alternating Digit Pattern', accent: 'blue', category: 'digit', summary: 'Scans for repeated alternation between digit groups.', signals: 'Alternation count · sequence length', risk: 'High variance · demo first', market: 'Digit markets', detail: 'Marks alternating sequences for review; it does not predict or guarantee the next tick.' },
+    { id: 'digit-momentum-exhaustion', name: 'Digit Momentum Exhaustion', accent: 'blue', category: 'digit', summary: 'Looks for a slowdown after a short burst in digit frequency.', signals: 'Momentum window · exhaustion threshold', risk: 'High variance · demo first', market: 'Derived indices', detail: 'Uses a short frequency burst and a configurable slowdown condition as a research signal.' },
+    { id: 'multi-window-digit-consensus', name: 'Multi-Window Digit Consensus', accent: 'blue', category: 'digit', summary: 'Compares digit distributions across short and longer windows.', signals: 'Fast window · slow window · agreement', risk: 'High variance · demo first', market: 'Digit markets', detail: 'Shows when more than one observation window points to a similar distribution.' },
+    { id: 'statistical-regime-switcher', name: 'Statistical Regime Switcher', accent: 'blue', category: 'risk', summary: 'Separates quiet and volatile periods using a rolling measure.', signals: 'Volatility band · regime threshold', risk: 'Risk guard · demo first', market: 'Derived indices', detail: 'Changes its research state when the measured activity crosses configured bands.' },
+    { id: 'trend-ema-confirmation', name: 'Trend and EMA Confirmation', accent: 'blue', category: 'digit', summary: 'Uses moving-average direction as a second trend check.', signals: 'EMA fast/slow · direction filter', risk: 'Moderate · demo first', market: 'Synthetic indices', detail: 'Requires a directional trend and moving-average confirmation before showing a setup.' },
+    { id: 'digit-transition-matrix', name: 'Digit Transition Matrix', accent: 'blue', category: 'digit', summary: 'Summarizes which digits followed other digits in a sample.', signals: 'Transition counts · sample window', risk: 'High variance · demo first', market: 'Digit markets', detail: 'Displays historical transition frequencies as context, not as a reliable forecast.' },
+    { id: 'cross-market-opportunity-screener', name: 'Cross-Market Opportunity Screener', accent: 'blue', category: 'multi', summary: 'Compares configured markets for simultaneous signal conditions.', signals: 'Market comparison · signal agreement', risk: 'Risk guard · demo first', market: 'Multiple markets', detail: 'Surfaces coincident conditions across markets for manual review.' },
+    { id: 'volatility-compression-breakout', name: 'Volatility Compression Breakout', accent: 'blue', category: 'risk', summary: 'Flags a range contraction followed by a possible expansion.', signals: 'Range width · volatility expansion', risk: 'Risk guard · demo first', market: 'Synthetic indices', detail: 'Looks for compressed ranges and a later move outside a defined boundary.' },
+    { id: 'mean-reversion-channel', name: 'Mean Reversion Channel', accent: 'blue', category: 'risk', summary: 'Tracks distance from a rolling center line and channel.', signals: 'Rolling mean · channel width', risk: 'Risk guard · demo first', market: 'Derived indices', detail: 'Highlights when price moves far from a rolling center; reversals are not assured.' },
+    { id: 'adaptive-ensemble-strategy', name: 'Adaptive Ensemble Strategy', accent: 'green', category: 'multi', summary: 'Combines several configurable signals into one review score.', signals: 'Weighted signals · agreement score', risk: 'Risk guard · demo first', market: 'Multiple markets', detail: 'Combines selected indicators as a research aid; it does not auto-select a safe trade.' },
+];
+
+const STRATEGY_FILTERS: Array<{ id: StrategyFilter; label: string }> = [
+    { id: 'all', label: 'All' },
+    { id: 'digit', label: 'Digit patterns' },
+    { id: 'risk', label: 'Risk guard' },
+    { id: 'multi', label: 'Multi-market & correlation' },
 ];
 
 const COPIED_BOTS_STORAGE_KEY = 'tradepulse-cloud-trader-copied-bots';
 
 const CloudTrader = () => {
     const { client, dashboard } = useStore();
-    const [section, setSection] = useState<CloudSection>('home');
+    const [section, setSection] = useState<CloudSection>('strategies');
+    const [strategyFilter, setStrategyFilter] = useState<StrategyFilter>('all');
+    const [copiedNotice, setCopiedNotice] = useState('');
     const [copiedBots, setCopiedBots] = useState<string[]>(() => {
         try {
             const stored = JSON.parse(window.localStorage.getItem(COPIED_BOTS_STORAGE_KEY) || '[]');
@@ -49,7 +68,9 @@ const CloudTrader = () => {
     }, [copiedBots]);
 
     const copyBot = (templateId: string) => {
+        const strategy = BOT_TEMPLATES.find(bot => bot.id === templateId);
         setCopiedBots(current => [...current, `${templateId}-${Date.now()}`]);
+        setCopiedNotice(`${strategy?.name || 'Strategy'} loaded to My Bots preview. It has not been deployed or started.`);
     };
 
     const goToLocalTab = (tab: number) => dashboard.setActiveTab(tab);
@@ -147,90 +168,95 @@ const CloudTrader = () => {
         </>
     );
 
-    const renderBotLibrary = (showCopiedBots: boolean) => (
-        <div className='cloud-trader__library'>
-            <header className='cloud-trader__library-heading'>
-                <div>
-                    <span className='cloud-trader__eyebrow'>{showCopiedBots ? 'YOUR WORKSPACE' : 'STARTER STRATEGIES'}</span>
-                    <h2>{showCopiedBots ? 'My Bots' : 'Copy a starter bot'}</h2>
-                    <p>{showCopiedBots ? 'Preview copies are saved in this browser only.' : 'Browse a template and add a preview copy to My Bots.'}</p>
-                </div>
-                {showCopiedBots && (
-                    <button type='button' className='cloud-trader__secondary-button' onClick={() => setSection('strategies')}>
-                        Browse templates
-                    </button>
-                )}
-            </header>
-
-            <div className='cloud-trader__local-copy-note' role='note'>
-                <strong>Local preview only.</strong> Copying adds an example to this browser; it does not create a cloud bot, connect a trade token, or start trading.
-            </div>
-
-            {showCopiedBots ? (
-                copiedBots.length ? (
-                    <div className='cloud-trader__template-grid'>
-                        {copiedBots.map((copyId, index) => {
-                            const template = BOT_TEMPLATES.find(bot => copyId.startsWith(`${bot.id}-`));
-                            if (!template) return null;
-                            return (
-                                <article className={`cloud-trader__template-card cloud-trader__template-card--${template.accent}`} key={copyId}>
-                                    <div className='cloud-trader__template-visual' aria-hidden='true'><span>{template.name === 'Even & Odd' ? 'E / O' : template.name === 'Over & Under' ? 'O / U' : template.name === 'Digit Match' ? '0 = ?' : '↑ / ↓'}</span></div>
-                                    <div className='cloud-trader__template-body'>
-                                        <span className='cloud-trader__template-label'>LOCAL COPY {index + 1}</span>
-                                        <h3>{template.name} (copy)</h3>
-                                        <p>Preview card only—not bot XML, and it cannot run or trade.</p>
-                                        <button
-                                            type='button'
-                                            className='cloud-trader__secondary-button'
-                                            onClick={() => setCopiedBots(current => current.filter(id => id !== copyId))}
-                                        >
-                                            Remove copy
-                                        </button>
-                                    </div>
-                                </article>
-                            );
-                        })}
-                    </div>
-                ) : (
-                    <div className='cloud-trader__library-empty'>
-                        <span aria-hidden='true'>▣</span>
-                        <h3>No copied bots yet</h3>
-                        <p>Pick a starter template from the library. The saved card is only a preview; it does not create or run a trading bot.</p>
-                        <button type='button' className='cloud-trader__primary-button' onClick={() => setSection('strategies')}>
-                            Explore bot library
-                        </button>
-                    </div>
-                )
-            ) : (
-                <div className='cloud-trader__template-grid'>
-                    {BOT_TEMPLATES.map(template => (
-                        <article className={`cloud-trader__template-card cloud-trader__template-card--${template.accent}`} key={template.id}>
-                            <div className='cloud-trader__template-visual' aria-hidden='true'>
-                                <span>{template.name === 'Even & Odd' ? 'E / O' : template.name === 'Over & Under' ? 'O / U' : template.name === 'Digit Match' ? '0 = ?' : '↑ / ↓'}</span>
-                                <i>DEMO</i>
-                            </div>
-                            <div className='cloud-trader__template-body'>
-                                <span className='cloud-trader__template-label'>STARTER TEMPLATE</span>
-                                <h3>{template.name}</h3>
-                                <p>{template.description}</p>
-                                <div className='cloud-trader__template-tags'>{template.tags.map(tag => <span key={tag}>{tag}</span>)}</div>
-                                <button type='button' className='cloud-trader__primary-button' onClick={() => copyBot(template.id)}>
-                                    Copy bot
+    const renderMyBots = () => (
+        <div className='cloud-trader__catalog'>
+            <div className='cloud-trader__catalog-notice' role='note'>Preview workspace · these saved strategy cards are local only and do not launch a cloud bot.</div>
+            {copiedBots.length ? (
+                <div className='cloud-trader__strategy-grid'>
+                    {copiedBots.map((copyId, index) => {
+                        const strategy = BOT_TEMPLATES.find(bot => copyId.startsWith(`${bot.id}-`));
+                        if (!strategy) return null;
+                        return (
+                            <article className='cloud-trader__strategy-card' key={copyId}>
+                                <header><span>{String(index + 1).padStart(2, '0')}.</span><h3>{strategy.name}</h3></header>
+                                <p>{strategy.summary}</p>
+                                <div className='cloud-trader__strategy-detail'><b>Signal inputs</b><span>{strategy.signals}</span></div>
+                                <div className='cloud-trader__strategy-detail'><b>Risk profile</b><span>{strategy.risk}</span></div>
+                                <button type='button' className='cloud-trader__load-button' onClick={() => setCopiedBots(current => current.filter(id => id !== copyId))}>
+                                    Remove from My Bots
                                 </button>
-                            </div>
-                        </article>
-                    ))}
+                            </article>
+                        );
+                    })}
+                </div>
+            ) : (
+                <div className='cloud-trader__catalog-empty'>
+                    <h2>No strategies loaded</h2>
+                    <p>Choose a strategy from the catalog. Loading only saves a preview card in this browser; it does not create a bot.</p>
+                    <button type='button' className='cloud-trader__load-button' onClick={() => setSection('strategies')}>Browse strategies</button>
                 </div>
             )}
         </div>
     );
 
+    const renderStrategyCatalog = () => {
+        const strategies = strategyFilter === 'all'
+            ? BOT_TEMPLATES
+            : BOT_TEMPLATES.filter(strategy => strategy.category === strategyFilter);
+
+        return (
+            <div className='cloud-trader__catalog'>
+                <div className='cloud-trader__filter-row' role='group' aria-label='Filter strategy catalog'>
+                    {STRATEGY_FILTERS.map(filter => (
+                        <button
+                            type='button'
+                            key={filter.id}
+                            className={`cloud-trader__filter${strategyFilter === filter.id ? ' cloud-trader__filter--active' : ''}`}
+                            aria-pressed={strategyFilter === filter.id}
+                            onClick={() => setStrategyFilter(filter.id)}
+                        >
+                            {filter.label}
+                        </button>
+                    ))}
+                </div>
+                {copiedNotice && (
+                    <div className='cloud-trader__catalog-success' role='status'>
+                        <span>{copiedNotice}</span>
+                        <button type='button' onClick={() => setSection('bots')}>View My Bots</button>
+                    </div>
+                )}
+                <div className='cloud-trader__strategy-grid'>
+                    {strategies.map(strategy => (
+                        <article className={`cloud-trader__strategy-card cloud-trader__strategy-card--${strategy.accent}`} key={strategy.id}>
+                            <header><span>{String(BOT_TEMPLATES.indexOf(strategy) + 1).padStart(2, '0')}.</span><h3>{strategy.name}</h3></header>
+                            <p>{strategy.summary}</p>
+                            <div className='cloud-trader__strategy-detail'><b>Signal inputs</b><span>{strategy.signals}</span></div>
+                            <div className='cloud-trader__strategy-detail'><b>Market scope</b><span>{strategy.market}</span></div>
+                            <div className='cloud-trader__strategy-detail'><b>Risk profile</b><span>{strategy.risk}</span></div>
+                            <p className='cloud-trader__strategy-description'>{strategy.detail}</p>
+                            <button type='button' className='cloud-trader__load-button' onClick={() => copyBot(strategy.id)}>
+                                <span aria-hidden='true'>▣</span> Load strategy
+                            </button>
+                        </article>
+                    ))}
+                </div>
+                <p className='cloud-trader__catalog-footnote'>Strategy cards are educational previews only—not performance claims or trade instructions. Test independently in demo mode and review risk before trading.</p>
+            </div>
+        );
+    };
+
     const renderSection = () => {
         switch (section) {
             case 'home':
                 return renderHome();
+            case 'cloud-bots':
+                return renderEmptyState(
+                    'Cloud Bots are not connected',
+                    'This workspace is a visual preview only. It has no cloud runner and cannot store a trade token or run server-side strategies.',
+                    { label: 'Browse strategy previews', onClick: () => setSection('strategies') }
+                );
             case 'bots':
-                return renderBotLibrary(true);
+                return renderMyBots();
             case 'quick-bot':
                 return renderEmptyState(
                     'Quick Bot is not connected to a cloud runner',
@@ -250,7 +276,7 @@ const CloudTrader = () => {
                     { label: 'Open AI Developer', onClick: () => goToLocalTab(DBOT_TABS.AI_DEVELOPER) }
                 );
             case 'strategies':
-                return renderBotLibrary(false);
+                return renderStrategyCatalog();
             case 'history':
                 return renderEmptyState(
                     'No cloud history available',
@@ -265,6 +291,11 @@ const CloudTrader = () => {
 
     return (
         <div className='cloud-trader' data-testid='cloud-trader-page'>
+            <header className='cloud-trader__globalbar'>
+                <div className='cloud-trader__global-brand'><span aria-hidden='true'>☁</span><strong>Cloud Trader</strong><small>Strategies workspace</small></div>
+                <div className='cloud-trader__global-status'><span><i /> Preview · Cloud not linked</span><strong>{accountId}</strong></div>
+            </header>
+            <div className='cloud-trader__workspace'>
             <aside className='cloud-trader__sidebar' aria-label='Cloud Trader navigation'>
                 <div className='cloud-trader__brand'>
                     <span className='cloud-trader__brand-mark' aria-hidden='true'>☁</span>
@@ -296,16 +327,23 @@ const CloudTrader = () => {
                 </div>
             </aside>
 
-            <main className='cloud-trader__main'>
+            <main className={`cloud-trader__main${section === 'strategies' ? ' cloud-trader__main--catalog' : ''}`}>
                 <header className='cloud-trader__topbar'>
                     <div><span className='cloud-trader__crumb'>CLOUD TRADER</span><h1>{sectionTitle}</h1></div>
                     <div className='cloud-trader__topbar-status'><span className='cloud-trader__status-dot' /> Cloud session not linked</div>
                 </header>
                 {section !== 'guide' && <div className='cloud-trader__account-note'>Account in main app: <strong>{accountId}</strong><span>{accountType}</span> · Cloud access is separate and not connected.</div>}
-                <div className={`cloud-trader__content${section === 'guide' ? ' cloud-trader__content--guide' : ''}`}>
+                <div className={`cloud-trader__content${section === 'guide' ? ' cloud-trader__content--guide' : section === 'strategies' || section === 'bots' ? ' cloud-trader__content--catalog' : ''}`}>
                     {renderSection()}
                 </div>
+                {section === 'strategies' && (
+                    <div className='cloud-trader__floating-tools' aria-label='Quick actions'>
+                        <button type='button' aria-label='Open Cloud Trading help' onClick={() => setSection('guide')}>?</button>
+                        <button type='button' aria-label='Open AI Builder' onClick={() => setSection('ai-build')}>AI</button>
+                    </div>
+                )}
             </main>
+            </div>
         </div>
     );
 };

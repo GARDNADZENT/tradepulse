@@ -9,36 +9,38 @@ jest.mock('@/hooks/useStore', () => ({
     }),
 }));
 
-describe('Cloud Trader workspace', () => {
+describe('Cloud Trader strategy catalog', () => {
     beforeEach(() => window.localStorage.clear());
 
-    it('shows its own navigation and clearly marks cloud execution as unavailable', () => {
+    it('opens on the reference-style Strategies screen with all twelve strategy cards', () => {
         render(<CloudTrader />);
 
         expect(screen.getByRole('navigation', { name: 'Cloud Trader sections' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'My Bots' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Quick Bot' })).toBeInTheDocument();
-        expect(screen.getByText(/Cloud execution is not connected on this site/i)).toBeInTheDocument();
-        expect(screen.getByText('No cloud trades to show.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Strategies' })).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByRole('heading', { name: 'Extreme Digit Reversal' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Adaptive Ensemble Strategy' })).toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: /Load strategy/i })).toHaveLength(12);
+        expect(screen.getByText(/Preview · Cloud not linked/i)).toBeInTheDocument();
     });
 
-    it('copies an Even & Odd starter into browser-only My Bots without starting cloud execution', () => {
+    it('filters strategies and loads a selected strategy to browser-only My Bots', () => {
         render(<CloudTrader />);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Bot Library' }));
-        expect(screen.getByRole('heading', { name: 'Even & Odd' })).toBeInTheDocument();
-        fireEvent.click(screen.getAllByRole('button', { name: 'Copy bot' })[0]);
-        fireEvent.click(screen.getByRole('button', { name: 'My Bots' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Risk guard' }));
+        expect(screen.getAllByRole('button', { name: /Load strategy/i })).toHaveLength(3);
+        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[0]);
+        expect(screen.getByRole('status')).toHaveTextContent(/loaded to My Bots preview/i);
+        fireEvent.click(screen.getByRole('button', { name: 'View My Bots' }));
 
-        expect(screen.getByRole('heading', { name: 'Even & Odd (copy)' })).toBeInTheDocument();
-        expect(screen.getByText(/Local preview only/i)).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Statistical Regime Switcher' })).toBeInTheDocument();
+        expect(screen.getByText(/local only/i)).toBeInTheDocument();
         expect(JSON.parse(window.localStorage.getItem('tradepulse-cloud-trader-copied-bots') || '[]')).toHaveLength(1);
     });
 
-    it('opens the safety guide from the sidebar', () => {
+    it('opens the safety guide from the floating help action', () => {
         render(<CloudTrader />);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Read the safety guide' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Open Cloud Trading help' }));
         expect(screen.getByTestId('cloud-trading-guide')).toBeInTheDocument();
     });
 });
