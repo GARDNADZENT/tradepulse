@@ -1,4 +1,3 @@
-import { TAB_IDS } from '@/constants/bot-contents';
 import {
     DERIV_CREATE_ACCOUNT_URL,
     SOCIAL_LINKS,
@@ -42,7 +41,6 @@ export interface TenantSiteConfig {
     oauth_callback_hub_url?: string;
     deriv_referral_link: string;
     announcement_text: string;
-    enabled_tabs: string[];
     social_links: Partial<Record<TSocialPlatformId, string>>;
     include_default_bots: boolean;
     commission_share_pct?: number;
@@ -51,10 +49,6 @@ export interface TenantSiteConfig {
 
 const TENANT_CACHE_PREFIX = 'tp_tenant_runtime_cache_v2:';
 const STICKY_SITE_SLUG_KEY = 'tp_active_tenant_slug';
-function normalizeTenantEnabledTabs(rawTabs: unknown): string[] {
-    if (!Array.isArray(rawTabs) || rawTabs.length === 0) return [...TAB_IDS];
-    return rawTabs.filter((id): id is string => typeof id === 'string');
-}
 
 const DEV_LOCAL_HOSTS = new Set([
     'localhost',
@@ -62,20 +56,12 @@ const DEV_LOCAL_HOSTS = new Set([
 ]);
 
 type Listener = (config: TenantSiteConfig | null) => void;
-type EnabledTabsListener = (tabs: string[]) => void;
 
 let activeTenantConfig: TenantSiteConfig | null = null;
-let globalEnabledTabs: string[] | null = null;
 const listeners = new Set<Listener>();
-const enabledTabsListeners = new Set<EnabledTabsListener>();
 
 const notifyListeners = () => {
     listeners.forEach(fn => fn(activeTenantConfig));
-};
-
-const notifyEnabledTabsListeners = () => {
-    const tabs = getEffectiveEnabledTabs();
-    enabledTabsListeners.forEach(fn => fn(tabs));
 };
 
 export function isMasterUntenantedHost(hostname: string): boolean {
@@ -97,33 +83,6 @@ export function subscribeActiveTenantConfig(listener: Listener): () => void {
     return () => {
         listeners.delete(listener);
     };
-}
-
-export function getEffectiveEnabledTabs(): string[] {
-    return normalizeTenantEnabledTabs(activeTenantConfig?.enabled_tabs ?? globalEnabledTabs);
-}
-
-export function subscribeEnabledTabs(listener: EnabledTabsListener): () => void {
-    enabledTabsListeners.add(listener);
-    return () => enabledTabsListeners.delete(listener);
-}
-
-export function setGlobalEnabledTabs(tabs: unknown): void {
-    globalEnabledTabs = normalizeTenantEnabledTabs(tabs);
-    applyTenantDomEffects(activeTenantConfig);
-    notifyEnabledTabsListeners();
-}
-
-/** Apply the server-resolved navigation for the actual managed-site host. */
-export function setTenantRuntimeEnabledTabs(tabs: unknown): void {
-    const enabledTabs = normalizeTenantEnabledTabs(tabs);
-    globalEnabledTabs = enabledTabs;
-    if (activeTenantConfig) {
-        activeTenantConfig = { ...activeTenantConfig, enabled_tabs: enabledTabs };
-    }
-    applyTenantDomEffects(activeTenantConfig);
-    notifyEnabledTabsListeners();
-    notifyListeners();
 }
 
 export function getTenantBrandName(): string {
@@ -189,33 +148,12 @@ export function applyTenantDomEffects(config: TenantSiteConfig | null): void {
         setPreviewLogo(resolvedLogo);
         setFaviconHref(resolvedLogo);
     }
-
-    const existingStyle = document.getElementById('tp-tenant-tabs-css');
-    const normalizedTabs = getEffectiveEnabledTabs();
-    const enabledSet = new Set(normalizedTabs);
-    const hiddenTabIds = TAB_IDS.filter(id => !enabledSet.has(id));
-
-    if (hiddenTabIds.length === 0) {
-        if (existingStyle) existingStyle.remove();
-    } else {
-        const styleEl = existingStyle || document.createElement('style');
-        styleEl.id = 'tp-tenant-tabs-css';
-        const selectors = hiddenTabIds.map(id => `#${id}`).join(', ');
-        styleEl.textContent = `${selectors} { display: none !important; }`;
-        if (!existingStyle) document.head.appendChild(styleEl);
-    }
 }
 
 export function setActiveTenantConfig(config: TenantSiteConfig | null): void {
-    activeTenantConfig = config
-        ? {
-              ...config,
-              enabled_tabs: normalizeTenantEnabledTabs(config.enabled_tabs),
-          }
-        : null;
+    activeTenantConfig = config;
     applyTenantDomEffects(activeTenantConfig);
     notifyListeners();
-    notifyEnabledTabsListeners();
 }
 
 const resolveRequestedTenantKey = (): { slug: string | null; hostname: string } => {
@@ -247,20 +185,7 @@ async function fetchSupabaseTenantSite(
     if (!supabase) return null;
 
     const isMasterHost = isMasterUntenantedHost(hostname);
-    if (!slug && isMasterHost) {
-        try {
-            const client: any = supabase;
-            const { data } = await client
-                .from('studio_platform_settings')
-                .select('enabled_tabs')
-                .eq('id', 1)
-                .maybeSingle();
-            setGlobalEnabledTabs(data?.enabled_tabs);
-        } catch {
-            setGlobalEnabledTabs(null);
-        }
-        return null;
-    }
+    if (!slug && isMasterHost) return null;
 
     try {
         const client: any = supabase;
@@ -346,7 +271,6 @@ async function fetchSupabaseTenantSite(
             oauth_callback_hub_url: String(platformRow?.oauth_callback_hub_url || ''),
             deriv_referral_link: String(siteRow.deriv_referral_link || ''),
             announcement_text: String(siteRow.announcement_text || ''),
-            enabled_tabs: normalizeTenantEnabledTabs(siteRow.enabled_tabs),
             social_links: (siteRow.social_links as Record<string, string>) || {},
             include_default_bots: siteRow.include_default_bots !== false,
             commission_share_pct: Number(siteRow.commission_share_pct ?? 50),
@@ -427,27 +351,10 @@ export async function verifyAuthorizedRelayReturnOrigin(returnTo: string): Promi
     }
 }
 
-export async function loadManagedSiteTabs(hostname: string): Promise<boolean> {
-    if (isMasterUntenantedHost(hostname)) return false;
-    try {
-        const response = await fetch('/api/public-site-tabs', {
-            headers: { Accept: 'application/json' },
-        });
-        if (!response.ok) return false;
-        const data = await response.json();
-        if (!Array.isArray(data?.enabled_tabs)) return false;
-        setTenantRuntimeEnabledTabs(data.enabled_tabs);
-        return true;
-    } catch {
-        return false;
-    }
-}
-
 export async function initializeTenantRuntime(): Promise<void> {
     if (typeof window === 'undefined') return;
 
-    // Keep the existing site settings and commission observer in place so
-    // removing the management UI does not change live trading behavior.
+    // Keep commission tracking independent of tenant branding and configuration.
     installTenantCommissionTracker();
 
     const { slug, hostname } = resolveRequestedTenantKey();
@@ -467,10 +374,4 @@ export async function initializeTenantRuntime(): Promise<void> {
     if (remoteMatch) {
         setActiveTenantConfig(remoteMatch);
     }
-
-    // Public tenant settings are stored with the server-side Site Control
-    // database, which may differ from the browser app's Supabase project. Read
-    // the safe tab allowlist from our same-origin API so production navigation
-    // always consumes the exact row Site Control saves.
-    await loadManagedSiteTabs(hostname);
 }

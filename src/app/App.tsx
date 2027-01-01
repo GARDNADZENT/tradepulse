@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import React from 'react';
-import { createBrowserRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider } from 'react-router-dom';
 import LocalStorageSyncWrapper from '@/components/localStorage-sync-wrapper';
 import RoutePromptDialog from '@/components/route-prompt-dialog';
 import InstallPrompt from '@/components/install-prompt';
@@ -60,12 +60,11 @@ const router = createBrowserRouter(
         >
             {/* All child routes will be passed as children to Layout */}
             <Route index element={<AppRoot />} />
-            {/* Owner-only tools run inside the same TradePulse app and deployment. */}
-            <Route path='admin' element={<AppRoot />} />
             {/* App Builder embeds the template at /preview — render the same app shell */}
             <Route path='preview' element={<AppRoot />} />
             {/* OAuth callback handler — Deriv redirects here after authentication */}
             <Route path='callback' element={<OAuthCallback />} />
+            <Route path='*' element={<Navigate to='/' replace />} />
         </Route>
     ),
     { basename: routerBasename }

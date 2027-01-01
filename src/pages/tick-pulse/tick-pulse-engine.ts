@@ -33,6 +33,8 @@ export interface TickPulseMarketDef {
     shortLabel: string;
 }
 
+export const DEFAULT_TICK_ANALYSIS_WINDOW = 120;
+
 export const TICKPULSE_MARKETS: TickPulseMarketDef[] = [
     { symbol: '1HZ10V', label: 'Volatility 10 (1s) Index', shortLabel: 'V10 (1s)' },
     { symbol: '1HZ15V', label: 'Volatility 15 (1s) Index', shortLabel: 'V15 (1s)' },
@@ -427,7 +429,7 @@ export function evaluateTickPulseMarket(params: {
     windowSize?: number;
 }): TickPulseMarketRanking {
     const { market, rawTicks, pipSize, contractKey, prediction } = params;
-    const windowSize = Math.max(20, params.windowSize || 100);
+    const windowSize = Math.max(20, Math.floor(params.windowSize ?? DEFAULT_TICK_ANALYSIS_WINDOW));
     const slice = rawTicks.slice(-windowSize);
 
     let wins = 0;
@@ -487,7 +489,7 @@ export function evaluateTickPulseMarket(params: {
         symbol: market.symbol,
         label: market.label,
         shortLabel: market.shortLabel,
-        tickCount: rawTicks.length,
+        tickCount: slice.length,
         hitRatePct,
         recentHitRatePct,
         edgePct,
@@ -502,6 +504,7 @@ export function rankTickPulseMarkets(params: {
     getPipSize: (symbol: string) => number;
     contractKey: TickPulseContractKey;
     prediction: number;
+    windowSize?: number;
 }): TickPulseMarketRanking[] {
     return TICKPULSE_MARKETS.map(market =>
         evaluateTickPulseMarket({
@@ -510,6 +513,7 @@ export function rankTickPulseMarkets(params: {
             pipSize: params.getPipSize(market.symbol),
             contractKey: params.contractKey,
             prediction: params.prediction,
+            windowSize: params.windowSize,
         })
     ).sort((a, b) => {
         if (b.compositeScore !== a.compositeScore) return b.compositeScore - a.compositeScore;
@@ -568,12 +572,15 @@ export function selectBestReadyTickPulseMarket(params: {
     condition: TickPulseEntryCondition;
     lastTradedEpochs?: Record<string, number>;
     pinnedSymbol?: string | null;
+    windowSize?: number;
 }): { ranking: TickPulseMarketRanking; latestEpoch: number } | null {
+    const analysisWindow = Math.max(20, Math.floor(params.windowSize ?? DEFAULT_TICK_ANALYSIS_WINDOW));
     const ranked = rankTickPulseMarkets({
         getTicks: params.getTicks,
         getPipSize: params.getPipSize,
         contractKey: params.contractKey,
         prediction: params.prediction,
+        windowSize: analysisWindow,
     });
 
     const candidates = params.pinnedSymbol
@@ -582,7 +589,7 @@ export function selectBestReadyTickPulseMarket(params: {
 
     for (const candidate of candidates) {
         const rawTicks = params.getTicks(candidate.symbol);
-        if (!rawTicks.length) continue;
+        if (candidate.tickCount < analysisWindow || rawTicks.length < analysisWindow) continue;
 
         const latestEpoch = rawTicks[rawTicks.length - 1]?.t ?? 0;
         if (

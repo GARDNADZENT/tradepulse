@@ -298,27 +298,6 @@ const DashboardComponent = observer((_props: TMobileIconGuide) => {
         });
     }
 
-    const cardTabRequirement: Record<string, string> = {
-        'load-bot': 'id-bot-builder',
-        'quick-strategy': 'id-bot-builder',
-        'auto-trades': 'id-auto-trades',
-        'tick-pulse': 'id-tick-pulse',
-        'market-scanner': 'id-market-scanner',
-        'ai-bots': 'id-ai-bots',
-        'ai-xml-bots': 'id-trading-bots',
-        'analysis-tool': 'id-analysis-tool',
-        dtrader: 'id-dtrader',
-        'google-drive': 'id-bot-builder',
-    };
-
-    const visibleActionCards =
-        tenantConfig && Array.isArray(tenantConfig.enabled_tabs) && tenantConfig.enabled_tabs.length > 0
-            ? actionCards.filter(card => {
-                  const reqTab = cardTabRequirement[card.id];
-                  return !reqTab || tenantConfig.enabled_tabs.includes(reqTab);
-              })
-            : actionCards;
-
     const activeBrandName = getTenantBrandName();
 
     return (
@@ -341,7 +320,7 @@ const DashboardComponent = observer((_props: TMobileIconGuide) => {
                         {/* Left-Accented Action Cards Grid */}
                         <section className='tp-dash__actions-section' aria-label='Quick Actions'>
                             <div className='tp-dash__actions-grid' id='tab__dashboard__table__tiles'>
-                                {visibleActionCards.map(card => (
+                                {actionCards.map(card => (
                                     <button
                                         key={card.id}
                                         id={card.id}

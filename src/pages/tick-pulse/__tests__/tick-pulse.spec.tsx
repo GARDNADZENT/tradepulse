@@ -5,6 +5,7 @@ import TickPulse from '../tick-pulse';
 import {
     checkTickPulseEntryCondition,
     clampPredictionForContract,
+    DEFAULT_TICK_ANALYSIS_WINDOW,
     computeNextTickPulseStake,
     createInitialRecoveryState,
     rankTickPulseMarkets,
@@ -62,19 +63,19 @@ jest.mock('@/lib/deriv/tick-bus', () => {
             getTicks: (sym: string) => {
                 if (sym === '1HZ75V') {
                     // Last digit 9 (odd, > 2) -> 100% Over 2, 0% Even
-                    return Array.from({ length: 40 }, (_, i) => ({
+                    return Array.from({ length: 120 }, (_, i) => ({
                         t: 1700000000000 + i * 1000 + mockTickEpochOffset,
                         price: 250.09,
                     }));
                 }
                 if (sym === '1HZ10V') {
                     // Last digit 2 (even, <= 2) -> 0% Over 2, 100% Even!
-                    return Array.from({ length: 40 }, (_, i) => ({
+                    return Array.from({ length: 120 }, (_, i) => ({
                         t: 1700000000500 + i * 1000 + mockTickEpochOffset,
                         price: 120.02,
                     }));
                 }
-                return Array.from({ length: 40 }, (_, i) => ({
+                return Array.from({ length: 120 }, (_, i) => ({
                     t: 1700000000200 + i * 1000 + mockTickEpochOffset,
                     price: 100 + ((i * 7 + 1) % 10) / 100,
                 }));
@@ -232,21 +233,22 @@ describe('TickPulse Engine, User Martingale & Zero Pre-Run KPIs', () => {
         const rankedOver = rankTickPulseMarkets({
             getTicks: s =>
                 s === '1HZ75V'
-                    ? Array.from({ length: 40 }, (_, i) => ({ t: i * 1000, price: 250.09 }))
-                    : Array.from({ length: 40 }, (_, i) => ({ t: i * 1000, price: 100.02 })),
+                    ? Array.from({ length: 150 }, (_, i) => ({ t: i * 1000, price: i < 30 ? 250.01 : 250.09 }))
+                    : Array.from({ length: 150 }, (_, i) => ({ t: i * 1000, price: 100.02 })),
             getPipSize: () => 2,
             contractKey: 'OVER',
             prediction: 2,
         });
 
         expect(rankedOver[0].symbol).toBe('1HZ75V');
+        expect(rankedOver[0].tickCount).toBe(DEFAULT_TICK_ANALYSIS_WINDOW);
         expect(rankedOver[0].hitRatePct).toBe(100);
 
         const chosenEven = selectBestReadyTickPulseMarket({
             getTicks: s =>
                 s === '1HZ10V'
-                    ? Array.from({ length: 40 }, (_, i) => ({ t: 1000 + i * 1000, price: 120.02 }))
-                    : Array.from({ length: 40 }, (_, i) => ({ t: 1000 + i * 1000, price: 250.09 })),
+                    ? Array.from({ length: DEFAULT_TICK_ANALYSIS_WINDOW }, (_, i) => ({ t: 1000 + i * 1000, price: 120.02 }))
+                    : Array.from({ length: DEFAULT_TICK_ANALYSIS_WINDOW }, (_, i) => ({ t: 1000 + i * 1000, price: 250.09 })),
             getPipSize: () => 2,
             contractKey: 'EVEN',
             prediction: 4,
@@ -255,6 +257,15 @@ describe('TickPulse Engine, User Martingale & Zero Pre-Run KPIs', () => {
 
         expect(chosenEven?.ranking.symbol).toBe('1HZ10V');
         expect(chosenEven?.ranking.hitRatePct).toBe(100);
+
+        const underfilled = selectBestReadyTickPulseMarket({
+            getTicks: () => Array.from({ length: DEFAULT_TICK_ANALYSIS_WINDOW - 1 }, (_, i) => ({ t: i, price: 120.02 })),
+            getPipSize: () => 2,
+            contractKey: 'EVEN',
+            prediction: 4,
+            condition: 'NONE',
+        });
+        expect(underfilled).toBeNull();
 
         const opposite2Ticks = [
             { t: 1, price: 100.08 },

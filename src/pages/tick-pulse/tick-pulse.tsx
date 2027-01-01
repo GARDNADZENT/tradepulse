@@ -8,6 +8,7 @@ import { getTenantBrandName, subscribeActiveTenantConfig } from '@/services/site
 import { executeLiveDerivTrade } from '@/utils/ai-bot-xml-builder';
 import {
     clampPredictionForContract,
+    DEFAULT_TICK_ANALYSIS_WINDOW,
     computeNextTickPulseStake,
     createInitialRecoveryState,
     formatTickPulseSelectionLabel,
@@ -1251,7 +1252,7 @@ const TickPulse: React.FC = observer(() => {
 
                             <div className='tp-tickpulse__radar-sub'>
                                 <span>
-                                    Ranking live edge for{' '}
+                                    Rolling analysis uses the latest {DEFAULT_TICK_ANALYSIS_WINDOW} ticks per market; contract duration is separate. Phase:{' '}
                                     <strong style={{ color: '#f8fafc' }}>{activePhaseLabel}</strong>
                                 </span>
                                 <span>
@@ -1330,7 +1331,7 @@ const TickPulse: React.FC = observer(() => {
                                                     ) : null}
                                                 </div>
                                                 <span className='tp-tickpulse__radar-quote'>
-                                                    Spot {m.lastQuote} · {m.tickCount}t
+                                                    Spot {m.lastQuote} · {m.tickCount}/{DEFAULT_TICK_ANALYSIS_WINDOW} analysis ticks
                                                 </span>
                                             </div>
 
