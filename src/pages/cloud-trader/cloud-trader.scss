@@ -935,7 +935,7 @@
     }
 }
 
-/* Screenshot-matched Cloud Trader strategy catalog skin. */
+/* Cloud Trader catalog layout translated from the zoomed-out reference to normal browser scale. */
 .cloud-trader {
     display: flex;
     min-height: calc(100vh - 8rem);
@@ -949,7 +949,7 @@
 
 .cloud-trader__globalbar {
     display: flex;
-    min-height: 1.8rem;
+    min-height: 3rem;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
@@ -1041,7 +1041,7 @@
     display: grid;
     min-height: 0;
     flex: 1;
-    grid-template-columns: 7.2rem minmax(0, 1fr);
+    grid-template-columns: 15rem minmax(0, 1fr);
     background: #fff;
 }
 
@@ -1097,11 +1097,11 @@
 .cloud-trader__content--catalog {
     display: block;
     width: 100%;
-    padding: 0.3rem 1rem 1.2rem;
+    padding: 1rem 1.5rem 2rem;
 }
 
 .cloud-trader__catalog {
-    width: min(100%, 40.5rem);
+    width: min(100%, 74rem);
     margin: 0 auto;
 }
 
@@ -1137,17 +1137,18 @@
 .cloud-trader__strategy-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.55rem;
+    gap: 1rem;
 }
 
 .cloud-trader__strategy-card {
     display: flex;
-    height: 13.25rem;
+    height: auto;
+    min-height: 23rem;
     min-width: 0;
     flex-direction: column;
-    gap: 0.32rem;
+    gap: 0.55rem;
     overflow: hidden;
-    padding: 0.55rem 0.55rem 0.45rem;
+    padding: 1rem 1rem 0.85rem;
     border: 1px solid #cbd7ea;
     border-top: 0.2rem solid #5878d6;
     border-radius: 0.55rem;
@@ -1363,6 +1364,16 @@
     background: #7650c8;
 }
 
+@media (max-width: 1000px) and (min-width: 701px) {
+    .cloud-trader__workspace {
+        grid-template-columns: 13rem minmax(0, 1fr);
+    }
+
+    .cloud-trader__strategy-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 700px) {
     .cloud-trader__workspace {
         grid-template-columns: 1fr;
@@ -1398,6 +1409,10 @@
 
     .cloud-trader__strategy-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .cloud-trader__strategy-card {
+        min-height: 19rem;
     }
 
     .cloud-trader__floating-tools {
