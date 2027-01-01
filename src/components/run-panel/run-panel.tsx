@@ -314,7 +314,11 @@ const RunPanel = observer(() => {
         return () => onUnmount();
     }, [onMount, onUnmount]);
 
-    if (active_tour === 'bot_builder') return null;
+    React.useEffect(() => {
+        if (active_tab === DBOT_TABS.AI_BOTS && is_drawer_open) toggleDrawer(false);
+    }, [active_tab, is_drawer_open, toggleDrawer]);
+
+    if (active_tab === DBOT_TABS.AI_BOTS || active_tour === 'bot_builder') return null;
 
     const showEmbeddedStatsFooter = !isDesktop || !isDesktopExecSurface;
 

@@ -877,6 +877,18 @@ export async function executeLiveDerivTrade(params: {
     currency?: string;
     tabNamespace?: TabRecordNamespace;
     stores?: LiveTradeRecordingStores;
+    autoDockPanel?: boolean;
+    onContractPurchased?: (purchase: {
+        contractId: number;
+        buyPrice: number;
+        payout: number;
+        contractType: string;
+        barrier?: number | string;
+        duration: number;
+        currency: string;
+        symbol: string;
+        longcode: string;
+    }) => void;
     onContractUpdate?: (poc: any, isTerminal: boolean) => void;
 }): Promise<{ contractId: number; buyPrice: number; payout: number; longcode: string }> {
     if (!api_base?.api || (api_base.api as any)?.connection?.readyState !== 1) {
@@ -1033,12 +1045,24 @@ export async function executeLiveDerivTrade(params: {
         });
     }
 
-    if (run_panel) {
+    if (run_panel && params.autoDockPanel !== false) {
         if (!run_panel.run_id) {
             run_panel.run_id = `manual-${Date.now()}`;
         }
         autoDockRunPanel(run_panel, 1);
     }
+
+    params.onContractPurchased?.({
+        contractId,
+        buyPrice,
+        payout,
+        contractType: spec.apiContractType,
+        barrier: spec.barrier,
+        duration: spec.duration,
+        currency: activeCurrency,
+        symbol: params.symbol,
+        longcode: resolvedLongcode,
+    });
 
     if (journal?.onLogSuccess) {
         journal.onLogSuccess({
