@@ -357,7 +357,8 @@
 
                         .tutorials-guide:nth-child(1),
                         .tutorials-faq:nth-child(2),
-                        .tutorials-qs-guide:nth-child(3) {
+                        .tutorials-qs-guide:nth-child(3),
+                        .tutorials-cloud-trading:nth-child(5) {
                             background-color: var(--sidebar-tab);
                             border-radius: 0.4rem 0.4rem 0 0;
                             transition: all 0.6s;
@@ -479,7 +480,8 @@
     &__guide,
     &__faq,
     &__qs-guide,
-    &__search {
+    &__search,
+    &__cloud-trading {
         @include mobile-or-tablet-screen {
             height: calc(100vh - 28rem);
             min-height: 100%;

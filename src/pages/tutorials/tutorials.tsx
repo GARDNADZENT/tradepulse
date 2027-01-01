@@ -8,6 +8,7 @@ import NoSearchResult from './common/no-search-result-found';
 import QuickStrategyGuides from './quick-strategy-content/quick-strategy-guides';
 import FAQContent from './faq-content';
 import GuideContent from './guide-content';
+import CloudTradingGuide from './cloud-trading-guide';
 import TutorialsTabDesktop from './tutorials-tab-desktop';
 import TutorialsTabMobile from './tutorials-tab-mobile';
 
@@ -35,7 +36,7 @@ const TutorialsTab = observer(({ handleTabChange }: TTutorialsTab) => {
     } = dashboard;
 
     React.useEffect(() => {
-        if ([0, 1, 2].includes(active_tab_tutorials)) {
+        if ([0, 1, 2, 4].includes(active_tab_tutorials)) {
             setPrevActiveTutorialsTab(active_tab_tutorials);
         }
     }, [active_tab_tutorials]);
@@ -80,6 +81,10 @@ const TutorialsTab = observer(({ handleTabChange }: TTutorialsTab) => {
             ) : (
                 <NoSearchResult />
             ),
+        },
+        {
+            label: localize('Cloud Trading'),
+            content: <CloudTradingGuide />,
         },
     ];
 

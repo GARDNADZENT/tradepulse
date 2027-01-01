@@ -87,6 +87,7 @@ const TutorialsTabDesktop = observer(({ tutorial_tabs, prev_active_tutorials }: 
                     'tutorials-faq': prev_active_tutorials === 1,
                     'tutorials-qs-guide': prev_active_tutorials === 2,
                     'tutorials-search': active_tab_tutorials === 3,
+                    'tutorials-cloud-trading': active_tab_tutorials === 4,
                 })}
                 active_index={active_tab_tutorials}
                 history={history}
