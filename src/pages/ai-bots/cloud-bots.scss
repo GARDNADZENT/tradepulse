@@ -1,5 +1,40 @@
-
 .ctai-cloud-bots {
+    &__new { min-height: 3.8rem; padding: 0 1.35rem; border: 1px solid #183b82; border-radius: 0.8rem; background: #183b82; color: #fff; font: inherit; font-size: 1rem; font-weight: 650; cursor: pointer; }
+    &__new:hover { background: #102e69; }
+    &__toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.2rem; padding: 0.65rem; border: 1px solid #dce2e8; border-radius: 0.85rem; background: #fff; }
+    &__tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.25rem; border-radius: 0.65rem; background: #f0f3f7; }
+    &__tabs button { min-height: 2.9rem; padding: 0 0.9rem; border: 0; border-radius: 0.5rem; background: transparent; color: #687588; font: inherit; font-size: 0.95rem; cursor: pointer; }
+    &__tabs button.is-active { background: #fff; color: #315e9e; font-weight: 700; box-shadow: 0 1px 3px #1422381c; }
+    &__search { display: flex; align-items: center; gap: 0.55rem; width: min(21rem, 100%); padding: 0 0.8rem; border: 1px solid #d5dce5; border-radius: 0.65rem; color: #8390a0; }
+    &__search input { width: 100%; height: 3.1rem; border: 0; outline: 0; background: transparent; color: #263447; font: inherit; font-size: 0.95rem; }
+    &__search:focus-within { border-color: #5a85c1; }
+    &__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+    &__card { display: flex; min-width: 0; flex-direction: column; gap: 0.85rem; padding: 1.35rem; border: 1px solid #dce2e8; border-radius: 0.95rem; background: #fff; box-shadow: 0 1px 2px #17212f0a; }
+    &__card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.7rem; }
+    &__card-head h2 { margin: 0; color: #17212f; font-size: 1.35rem; line-height: 1.3; }
+    &__card-head > span { display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.4rem; padding: 0.35rem 0.6rem; border: 1px solid #dce2e8; border-radius: 999px; background: #f6f8fb; color: #596779; font-size: 0.85rem; }
+    &__card-head > span i { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #8c97a5; }
+    &__card-head > span.is-running { border-color: #c8e8d2; background: #f0fbf3; color: #267046; }
+    &__card-head > span.is-running i { background: #279653; }
+    &__strategy { margin: -0.45rem 0 0; color: #667386; font-size: 0.95rem; }
+    &__description { min-height: 2.8rem; margin: 0; color: #69778a; font-size: 0.95rem; line-height: 1.45; }
+    &__metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; padding: 0.8rem 0; border-top: 1px solid #e9edf1; border-bottom: 1px solid #e9edf1; }
+    &__metrics span, &__risk span { display: flex; flex-direction: column; gap: 0.25rem; color: #8390a0; font-size: 0.82rem; }
+    &__metrics b, &__risk b { color: #263447; font-size: 0.92rem; font-weight: 650; }
+    &__metrics b.is-negative { color: #bd3441; }
+    &__risk { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.55rem; padding: 0.85rem; border-radius: 0.7rem; background: #f1f4f7; }
+    &__actions { display: grid; grid-template-columns: minmax(8rem, 0.8fr) minmax(12rem, 1fr) auto; gap: 0.55rem; }
+    &__actions button { min-height: 3.2rem; padding: 0 0.7rem; border: 1px solid #d2d9e2; border-radius: 0.65rem; background: #fff; color: #33445b; font: inherit; font-size: 0.9rem; font-weight: 650; cursor: pointer; }
+    &__actions .ctai-cloud-bots__start, &__detail-actions .ctai-cloud-bots__start { border-color: #17834f; background: #17834f; color: #fff; }
+    &__actions .ctai-cloud-bots__start:hover, &__detail-actions .ctai-cloud-bots__start:hover { background: #116b40; }
+    &__actions .ctai-cloud-bots__delete { padding: 0 0.85rem; border-color: #eed3d5; color: #ae3944; }
+    &__actions button:hover, &__detail-actions button:hover { filter: brightness(0.97); }
+    &__note { margin: 1.2rem 0 0; padding: 1rem 1.1rem; border: 1px solid #dce5ef; border-radius: 0.75rem; background: #f2f7fc; color: #667386; font-size: 0.92rem; line-height: 1.45; }
+    &__empty { display: grid; min-height: 20rem; place-content: center; justify-items: center; padding: 2rem; border: 1px dashed #ccd5e0; border-radius: 0.9rem; background: #fff; text-align: center; }
+    &__empty h2 { margin: 0; color: #263447; font-size: 1.3rem; }
+    &__empty p { max-width: 34rem; color: #7b8797; line-height: 1.5; }
+    &__empty .ctai-cloud-bots__start { min-height: 3.5rem; padding: 0 1.2rem; border: 0; border-radius: 0.7rem; background: #183b82; color: #fff; font-weight: 650; cursor: pointer; }
+
     &__back { display: block; margin: 0 0 0.7rem; padding: 0; border: 0; background: transparent; color: #3566a3; font: inherit; font-size: 1.05rem; cursor: pointer; }
     &__detail-actions { display: flex; align-items: center; gap: 0.8rem; }
     &__detail-actions button { min-height: 3.8rem; padding: 0 1.3rem; border-radius: 0.8rem; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
@@ -42,20 +77,6 @@
     &__connect { min-height: 3.4rem; padding: 0 1.1rem; border: 1px solid #cbd8ec; border-radius: 0.7rem; background: #f0f5fd; color: #2f5e9e; font-weight: 700; cursor: pointer; }
     &__remove { padding: 1rem; border: 1px solid #e0e4ea; border-radius: 0.8rem; background: #fff; color: #b14c4c; text-align: left; cursor: pointer; }
 
-    @media (max-width: 900px) {
-        &__summary { grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
-        &__summary > div:not(:first-child) { border-left: 0; }
-        &__settings-grid { grid-template-columns: 1fr; }
-    }
-    @media (max-width: 600px) {
-        &__detail-actions { flex-wrap: wrap; }
-        &__summary { grid-template-columns: repeat(2, 1fr); }
-        &__detail-tabs { grid-template-columns: repeat(2, 1fr); }
-        &__settings-values { grid-template-columns: repeat(2, 1fr); }
-    }
-}
-
-.ctai-cloud-bots {
     &__overview { display: flex; flex-direction: column; gap: 1.3rem; }
     &__overview-card { padding: 1.6rem; border: 1px solid #dce2e8; border-radius: 1.1rem; background: #fff; }
     &__overview-card h2 { margin: 0; color: #17212f; font-size: 1.3rem; }
@@ -77,7 +98,28 @@
     &__settings-values label { display: flex; flex-direction: column; gap: 0.35rem; color: #718096; font-size: 0.92rem; }
     &__settings-values input, &__settings-values select { width: 100%; height: 3.6rem; padding: 0 0.8rem; border: 1px solid #cbd3dd; border-radius: 0.65rem; background: #fff; color: #243248; font: inherit; box-sizing: border-box; }
     &__settings-values input:disabled, &__settings-card > input:disabled { background: #f0f3f7; color: #7b8795; }
+
+    @media (max-width: 1100px) {
+        &__summary { grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+        &__summary > div:not(:first-child) { border-left: 0; }
+        &__settings-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 800px) { &__grid { grid-template-columns: 1fr; } }
     @media (max-width: 700px) {
         &__readiness-grid, &__session-stats { grid-template-columns: 1fr; }
+        &__toolbar { align-items: stretch; flex-direction: column; }
+        &__search { width: auto; }
+        &__actions { grid-template-columns: 1fr 1fr; }
+        &__actions .ctai-cloud-bots__delete { grid-column: 1 / -1; }
+    }
+    @media (max-width: 600px) {
+        &__detail-actions { flex-wrap: wrap; }
+        &__summary { grid-template-columns: repeat(2, 1fr); }
+        &__detail-tabs { grid-template-columns: repeat(2, 1fr); }
+        &__settings-values { grid-template-columns: repeat(2, 1fr); }
+        &__metrics { grid-template-columns: 1fr 1fr; }
+        &__tabs { width: 100%; justify-content: space-between; }
+        &__tabs button { padding-inline: 0.45rem; font-size: 0.84rem; }
+        &__risk { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 }

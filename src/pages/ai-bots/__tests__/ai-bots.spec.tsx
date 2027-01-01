@@ -115,6 +115,33 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         expect(JSON.parse(window.localStorage.getItem('cloud_trader_saved_bots') || '[]')).toHaveLength(1);
     });
 
+    it('reopens an existing bot when its strategy is selected again instead of creating a duplicate', () => {
+        renderStrategies();
+        fireEvent.click(screen.getAllByRole('button', { name: /Select strategy/i })[0]);
+        const saved = JSON.parse(window.localStorage.getItem('cloud_trader_saved_bots') || '[]');
+        expect(saved).toHaveLength(1);
+        const originalId = saved[0].id;
+
+        fireEvent.click(screen.getByRole('button', { name: 'Strategies' }));
+        fireEvent.click(screen.getAllByRole('button', { name: /Select strategy/i })[0]);
+
+        expect(JSON.parse(window.localStorage.getItem('cloud_trader_saved_bots') || '[]')).toHaveLength(1);
+        expect(JSON.parse(window.localStorage.getItem('cloud_trader_saved_bots') || '[]')[0].id).toBe(originalId);
+        expect(screen.getByRole('heading', { name: 'Even–Odd AI' })).toBeInTheDocument();
+    });
+
+    it('opens the settled trade-history screen from the navigation and Home shortcut', () => {
+        render(<AIBots />);
+        fireEvent.click(screen.getAllByRole('button', { name: 'History' })[0]);
+        expect(screen.getByTestId('cloud-trader-history')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Trade history' })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: '← Home' }));
+        const historyButtons = screen.getAllByRole('button', { name: 'History' });
+        fireEvent.click(historyButtons[1]);
+        expect(screen.getByTestId('cloud-trader-history')).toBeInTheDocument();
+    });
+
     it('puts Telegram controls in the selected bot Settings and routes Connect Telegram to management', async () => {
         renderStrategies();
         fireEvent.click(screen.getAllByRole('button', { name: /Select strategy/i })[0]);

@@ -1,20 +1,7 @@
-const crypto = require('crypto');
 const rateLimits = new Map();
+let discoverOffset = 0;
 
 const json = (res, status, payload) => res.status(status).setHeader('Cache-Control', 'no-store').json(payload);
-const webhookSecret = () => crypto.createHash('sha256').update(`tradepulse-telegram:${process.env.TELEGRAM_BOT_TOKEN || ''}`).digest('hex');
-const productionWebhookUrl = req => {
-    const configuredHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-    const requestHost = req.headers['x-forwarded-host'] || req.headers.host;
-    const host = configuredHost || (process.env.VERCEL_ENV === 'production' ? requestHost : '');
-    if (!host) return '';
-    try {
-        const normalizedHost = new URL(String(host).includes('://') ? String(host) : `https://${host}`).host;
-        return `https://${normalizedHost}/api/telegram-webhook`;
-    } catch {
-        return '';
-    }
-};
 const safeText = (value, max = 80) => String(value ?? '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, max);
 const html = value => safeText(value, 180).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const validChatId = value => /^-?\d{5,20}$/.test(String(value ?? '').trim());
@@ -196,7 +183,7 @@ module.exports = async function handler(req, res) {
     if (!allowRate(req)) return json(res, 429, { error: 'Too many Telegram requests. Wait a minute and try again.' });
 
     const { action } = req.body || {};
-    if (action === 'setup-webhook') {
+    if (action === 'setup-polling' || action === 'setup-webhook') {
         if (!process.env.TELEGRAM_BOT_TOKEN) return json(res, 503, { error: 'Telegram bot is not configured.' });
         const bot = await telegramCall('getMe');
         if (!bot.ok) {
@@ -205,19 +192,31 @@ module.exports = async function handler(req, res) {
                 : bot.description || 'Telegram could not verify this bot right now.';
             return json(res, 502, { error });
         }
-        const webhookUrl = productionWebhookUrl(req);
-        if (!webhookUrl) return json(res, 503, { error: 'Open TradePulse on its production site to connect Telegram.' });
-        const configured = await telegramCall('setWebhook', {
-            url: webhookUrl,
-            secret_token: webhookSecret(),
-            allowed_updates: ['message'],
-        });
-        if (!configured.ok) return json(res, 502, { error: configured.description || 'Telegram could not enable bot replies.' });
-        return json(res, 200, { configured: true, verified: true, webhookReady: true });
+        // TradePulse detects /start directly during the short connection flow, so
+        // polling and a configured webhook cannot compete for Telegram updates.
+        const polling = await telegramCall('deleteWebhook', { drop_pending_updates: false });
+        if (!polling.ok) return json(res, 502, { error: polling.description || 'Telegram could not prepare chat detection.' });
+        return json(res, 200, { configured: true, verified: true, pollingReady: true });
     }
 
     if (action === 'discover') {
-        return json(res, 409, { error: 'Send /start to the bot and copy the Chat ID from its reply.' });
+        const nonce = String(req.body?.nonce || '').toLowerCase();
+        if (!/^tp[a-f0-9]{24,40}$/.test(nonce)) return json(res, 400, { error: 'Chat detection session expired. Reopen Telegram to try again.' });
+        const updates = await telegramCall('getUpdates', { ...(discoverOffset ? { offset: discoverOffset } : {}), timeout: 0, allowed_updates: ['message'] });
+        if (updates.missingConfiguration) return json(res, 503, { error: 'Telegram is not configured on the server.' });
+        if (!updates.ok || !Array.isArray(updates.result)) return json(res, 502, { error: updates.description || 'Telegram chat detection is temporarily unavailable.' });
+        const match = updates.result.find(update => {
+            const message = update.message;
+            if (message?.chat?.type !== 'private' || !validChatId(message.chat.id)) return false;
+            const command = typeof message.text === 'string' ? message.text.trim() : '';
+            const found = command.match(/^\/start(?:@\w+)?\s+(tp[a-f0-9]{24,40})$/i);
+            return found?.[1]?.toLowerCase() === nonce;
+        });
+        // Do not acknowledge unrelated updates, and never accept a client-chosen
+        // offset: both would let an unauthenticated visitor drain another chat's
+        // pending Telegram messages.
+        if (match) discoverOffset = Number(match.update_id) + 1;
+        return json(res, 200, { found: Boolean(match), ...(match ? { chat: chatLabel(match.message.chat) } : {}) });
     }
 
     const chatId = String(req.body?.chatId ?? '').trim();
