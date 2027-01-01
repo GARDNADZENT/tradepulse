@@ -87,6 +87,18 @@
     &__telegram-copy span { color: #667386; font-size: 1rem; line-height: 1.4; }
     &__connection-badge { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.45rem 0.7rem; border: 1px solid #f0d4a7; border-radius: 999px; background: #fff9ef; color: #8b5b10; font-size: 0.95rem; font-weight: 600; white-space: nowrap; }
     &__connection-badge i { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #d9992f; }
+    &__connection-badge--connected { border-color: #c8e8d2; background: #f0fbf3; color: #267046; }
+    &__connection-badge--connected i { background: #279653; }
+    &__telegram-settings { display: flex; flex: 0 0 100%; flex-direction: column; gap: 0.85rem; margin: 0.35rem 0 0 4.3rem; padding: 1rem 0 0; border-top: 1px solid #e7eaee; color: #596779; font-size: 0.98rem; }
+    &__telegram-settings p { margin: 0; line-height: 1.5; }
+    &__telegram-settings a { color: #315e9e; text-decoration: none; }
+    &__telegram-settings a:hover { text-decoration: underline; }
+    &__chat-id { display: flex; max-width: 40rem; flex-direction: column; gap: 0.4rem; color: #435166; font-size: 0.95rem; font-weight: 600; }
+    &__chat-id input, &__chat-id select { height: 3.5rem; padding: 0 0.8rem; border: 1px solid #cfd7e2; border-radius: 0.6rem; background: #fff; color: #263447; font: inherit; }
+    &__telegram-actions { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+    &__telegram-actions .ctai-home__button { min-height: 3.4rem; }
+    &__telegram-actions .ctai-home__button:disabled { cursor: wait; opacity: 0.6; }
+    &__telegram-message { max-width: 60rem; color: #536174; font-size: 0.95rem; }
 
     &__kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.2rem; margin-bottom: 2rem; }
     &__kpi { display: flex; min-height: 8.8rem; flex-direction: column; align-items: flex-start; gap: 0.3rem; padding: 1.5rem; border: 1px solid var(--ctai-border); border-radius: 1rem; background: #fff; }
