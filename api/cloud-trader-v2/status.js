@@ -32,9 +32,10 @@ module.exports = async function handler(req, res) {
         const worker = Array.isArray(rows) ? rows[0] : null;
         const heartbeat = worker?.last_heartbeat_at ? Date.parse(worker.last_heartbeat_at) : NaN;
         const online = Number.isFinite(heartbeat) && Date.now() - heartbeat <= HEARTBEAT_FRESHNESS_MS;
+        const noWorkerStatus = process.env.VERCEL === '1' ? 'unsupported' : 'offline';
 
         return json(res, 200, {
-            status: online ? 'online' : 'offline',
+            status: online ? 'online' : noWorkerStatus,
             lastHeartbeatAt: online ? worker.last_heartbeat_at : null,
             workerVersion: online && typeof worker.worker_version === 'string' ? worker.worker_version : null,
             // This first worker release is intentionally a health/heartbeat agent only.
