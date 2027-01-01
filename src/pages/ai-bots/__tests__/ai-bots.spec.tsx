@@ -29,6 +29,12 @@ const renderStrategies = () => {
     fireEvent.click(screen.getByRole('button', { name: 'Strategies' }));
 };
 
+const selectStrategyToScanner = (index: number) => {
+    fireEvent.click(screen.getAllByRole('button', { name: /Select strategy/i })[index]);
+    fireEvent.click(screen.getByRole('button', { name: /Edit settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Edit strategy/i }));
+};
+
 /**
  * Mirrors the real bus: `getTicks`/`getPipSize` read `this`. A detached reference
  * (`const f = bus.getTicks`) therefore throws, exactly as it did in production,
@@ -98,26 +104,21 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         Object.keys(mockTickBuffers).forEach(k => delete mockTickBuffers[k]);
     });
 
-    it('creates a configured bot and shows it stopped in Cloud Bots', () => {
+    it('opens a selected strategy in its bot Overview, not the scanner setup', () => {
         renderStrategies();
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[0]);
-        expect(screen.getByTestId('rm-ai-scanner-workspace')).toBeInTheDocument();
-        fireEvent.change(screen.getByLabelText('Bot name'), { target: { value: 'My digit bot' } });
-        fireEvent.click(screen.getByRole('button', { name: /Create bot/i }));
+        fireEvent.click(screen.getAllByRole('button', { name: /Select strategy/i })[0]);
 
         expect(screen.getByTestId('cloud-bots-page')).toBeInTheDocument();
-        expect(screen.getByRole('heading', { name: 'Cloud Bots' })).toBeInTheDocument();
-        expect(screen.getByRole('heading', { name: 'My digit bot' })).toBeInTheDocument();
-        expect(screen.getByText('Not running')).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('heading', { name: 'Session readiness' })).toBeInTheDocument();
+        expect(screen.queryByTestId('rm-ai-scanner-workspace')).not.toBeInTheDocument();
         expect(JSON.parse(window.localStorage.getItem('cloud_trader_saved_bots') || '[]')).toHaveLength(1);
     });
 
-    it('puts the Telegram connection entry point in the saved bot settings and routes to Telegram management', async () => {
+    it('puts Telegram controls in the selected bot Settings and routes Connect Telegram to management', async () => {
         renderStrategies();
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[0]);
-        fireEvent.change(screen.getByLabelText('Bot name'), { target: { value: 'Alerts bot' } });
-        fireEvent.click(screen.getByRole('button', { name: /Create bot/i }));
-        fireEvent.click(screen.getByRole('button', { name: /View bot details/i }));
+        fireEvent.click(screen.getAllByRole('button', { name: /Select strategy/i })[0]);
+        fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
 
         expect(screen.getByRole('heading', { name: 'Trade alerts' })).toBeInTheDocument();
         const alertToggle = screen.getByRole('checkbox', { name: /Send this bot’s trades to Telegram/i });
@@ -211,32 +212,32 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
             expect(cardEl).toHaveTextContent(item.desc);
         }
 
-        expect(screen.getAllByRole('button', { name: /Load strategy/i })).toHaveLength(10);
+        expect(screen.getAllByRole('button', { name: /Select strategy/i })).toHaveLength(10);
     });
 
     it('filters the strategy catalog by category and search text', () => {
         renderStrategies();
 
         fireEvent.click(screen.getByRole('button', { name: /Digit patterns 7/ }));
-        expect(screen.getAllByRole('button', { name: /Load strategy/i })).toHaveLength(7);
+        expect(screen.getAllByRole('button', { name: /Select strategy/i })).toHaveLength(7);
 
         fireEvent.click(screen.getByRole('button', { name: /All 10/ }));
         fireEvent.change(screen.getByRole('searchbox', { name: 'Search strategies' }), {
             target: { value: 'Same Digit' },
         });
-        expect(screen.getAllByRole('button', { name: /Load strategy/i })).toHaveLength(1);
+        expect(screen.getAllByRole('button', { name: /Select strategy/i })).toHaveLength(1);
         expect(screen.getByText('Same Digit → Differs')).toBeInTheDocument();
     });
 
     it('scans Volatility 90 (1s) on every bot, from 1 to 10', () => {
         renderStrategies();
-        const loadButtons = screen.getAllByRole('button', { name: /Load strategy/i });
+        const loadButtons = screen.getAllByRole('button', { name: /Select strategy/i });
         expect(loadButtons).toHaveLength(10);
 
         for (let index = 0; index < loadButtons.length; index++) {
             // Re-query each pass: going back re-renders the cards, so the node
             // captured earlier is detached and its click does nothing.
-            fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[index]);
+            selectStrategyToScanner(index);
             // Every card must show the newest volatility market, both as a scanner
             // row and as a market-scope choice.
             expect(screen.getByTestId('scanner-row-1HZ90V')).toBeInTheDocument();
@@ -246,7 +247,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         }
     });
 
-    it('opens the in-page AI Scanner workspace when Load strategy is clicked without navigating to Bot Builder, and returns via Strategies', () => {
+    it('shows the bot Overview after strategy selection and opens the scanner only from Edit strategy', () => {
         mockTickBuffers.R_10 = [
             { t: 1001, price: 6332.09 },
             { t: 1002, price: 6332.19 },
@@ -264,13 +265,16 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
 
         renderStrategies();
 
-        const loadButtons = screen.getAllByRole('button', { name: /Load strategy/i });
-        fireEvent.click(loadButtons[0]); // Card 01: Even–Odd AI
+        fireEvent.click(screen.getAllByRole('button', { name: /Select strategy/i })[0]); // Card 01: Even–Odd AI
 
-        // Stays in AI Bots tab (never jumps to Bot Builder)
+        expect(screen.getByTestId('cloud-bots-page')).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('heading', { name: 'Session readiness' })).toBeInTheDocument();
+
+        // Stays in AI Bots tab (never jumps to Bot Builder); scanner is explicit.
         expect(mockSetActiveTab).not.toHaveBeenCalled();
-
-        // In-page AI Scanner workspace rendered
+        fireEvent.click(screen.getByRole('button', { name: /Edit settings/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Edit strategy/i }));
         expect(screen.getByTestId('rm-ai-scanner-workspace')).toBeInTheDocument();
         expect(screen.getByText('Scanner setup')).toBeInTheDocument();
         expect(screen.getByText('CONFIGURE ENTRY CONFIRMATION')).toBeInTheDocument();
@@ -313,8 +317,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         renderStrategies();
 
         // Open Card 04: Over 2 Recovery -> Even-Odd (default entryCount = 2, recoveryCount = 3)
-        const loadButtons = screen.getAllByRole('button', { name: /Load strategy/i });
-        fireEvent.click(loadButtons[3]);
+        selectStrategyToScanner(3);
 
         expect(screen.getByTestId('scanner-row-R_10')).toHaveTextContent('Trade Over 2');
 
@@ -361,7 +364,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
             act(() => mockTickListener?.(sym, item));
         };
         renderStrategies();
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[7]);
+        selectStrategyToScanner(7);
         expect(screen.getByTestId('ai-scanner-trading-rule')).toHaveTextContent('Virtual results do not change real P/L');
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
@@ -425,7 +428,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
             act(() => mockTickListener?.('R_10', item));
         };
         renderStrategies();
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[7]);
+        selectStrategyToScanner(7);
         const input = screen.getByTestId('ai-scanner-virtual-losses');
         expect(input).toHaveValue(1);
         fireEvent.change(input, { target: { value: '2' } });
@@ -466,7 +469,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
             act(() => mockTickListener?.('R_10', item));
         };
         renderStrategies();
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[7]);
+        selectStrategyToScanner(7);
         fireEvent.change(screen.getByTestId('ai-scanner-virtual-losses'), { target: { value: '3' } });
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
@@ -475,7 +478,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('1/3 virtual losses');
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         fireEvent.click(screen.getByRole('button', { name: 'Back to strategies' }));
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[7]);
+        selectStrategyToScanner(7);
         expect(screen.getByTestId('ai-scanner-virtual-losses')).toHaveValue(3);
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('1/3 virtual losses');
@@ -505,7 +508,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
             act(() => mockTickListener?.('R_10', item));
         };
         renderStrategies();
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[7]);
+        selectStrategyToScanner(7);
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
         act(() => settle?.({ profit: -0.5 }, true));
@@ -529,13 +532,13 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
             return { contractId: 9001, buyPrice: params.stake, payout: 1, longcode: 'test' };
         });
         renderStrategies();
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[7]);
+        selectStrategyToScanner(7);
         fireEvent.change(screen.getByTestId('ai-scanner-virtual-losses'), { target: { value: '3' } });
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         fireEvent.click(screen.getByRole('button', { name: 'Back to strategies' }));
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[7]);
+        selectStrategyToScanner(7);
         act(() => settle?.({ profit: -0.5 }, true));
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         expect(screen.getByTestId('ai-scanner-virtual-losses')).toHaveValue(3);
@@ -551,7 +554,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
             return { contractId: 9001, buyPrice: params.stake, payout: 1, longcode: 'test' };
         });
         renderStrategies();
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[7]);
+        selectStrategyToScanner(7);
         for (const value of ['', '0', '-2', '1.5']) {
             fireEvent.change(screen.getByTestId('ai-scanner-virtual-losses'), { target: { value } });
             fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
@@ -563,7 +566,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
         act(() => settle?.({ profit: 0.2 }, true));
         fireEvent.click(screen.getByRole('button', { name: 'Back to strategies' }));
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[5]);
+        selectStrategyToScanner(5);
         expect(screen.queryByTestId('ai-scanner-virtual-losses')).not.toBeInTheDocument();
     });
 
@@ -580,7 +583,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
             act(() => mockTickListener?.('R_10', item));
         };
         renderStrategies();
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[7]);
+        selectStrategyToScanner(7);
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
         act(() => settle?.({ profit: -0.5 }, true));
@@ -612,7 +615,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
             return { contractId: 9001, buyPrice: params.stake, payout: 1, longcode: 'test' };
         });
         renderStrategies();
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[7]);
+        selectStrategyToScanner(7);
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
@@ -636,7 +639,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
             act(() => mockTickListener?.('R_10', item));
         };
         renderStrategies();
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[7]);
+        selectStrategyToScanner(7);
         fireEvent.change(screen.getByLabelText('TICKS'), { target: { value: '2' } });
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
@@ -664,7 +667,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         jest.useFakeTimers();
         try {
             renderStrategies();
-            fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[7]);
+            selectStrategyToScanner(7);
             fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
             expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1);
             await act(async () => { jest.advanceTimersByTime(25000); });
@@ -869,7 +872,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         };
 
         renderStrategies();
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[7]);
+        selectStrategyToScanner(7);
         fireEvent.change(screen.getByTestId('ai-scanner-virtual-losses'), { target: { value: '2' } });
         fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
 
@@ -909,11 +912,11 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
             contractId: 9001, buyPrice: params.stake, payout: 1, longcode: 'test',
         }));
         renderStrategies();
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[7]);
+        selectStrategyToScanner(7);
         fireEvent.change(screen.getByTestId('ai-scanner-virtual-losses'), { target: { value: '2' } });
         // Back out without ever starting a run, then open Bot 08 again.
         fireEvent.click(screen.getByRole('button', { name: 'Back to strategies' }));
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[7]);
+        selectStrategyToScanner(7);
         // The trader's configured 2 must not silently become the default 1.
         expect(screen.getByTestId('ai-scanner-virtual-losses')).toHaveValue(2);
     });
@@ -930,7 +933,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         );
 
         renderStrategies();
-        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[7]);
+        selectStrategyToScanner(7);
         // The gate is visible instead of being an invisible trap.
         expect(screen.getByTestId('ai-scanner-clear-virtual-gate')).toBeInTheDocument();
 
@@ -973,7 +976,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         };
         const loadBot10 = () => {
             renderStrategies();
-            fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[9]);
+            selectStrategyToScanner(9);
         };
 
         it('opens with a 120-tick counting window by default', () => {
@@ -1094,7 +1097,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
 
         const loadBot09 = () => {
             renderStrategies();
-            fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[8]);
+            selectStrategyToScanner(8);
         };
 
         it('trades Differs on the digit that repeated twice on the triggering market', async () => {
@@ -1294,10 +1297,10 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
             mockExecuteLiveDerivTrade.mockResolvedValue({ contractId: 9107, buyPrice: 0.5, payout: 0.6, longcode: 'x' });
 
             renderStrategies();
-            fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[3]);
+            selectStrategyToScanner(3);
             fireEvent.change(screen.getByLabelText('MARKET SCOPE'), { target: { value: 'R_10' } });
             fireEvent.click(screen.getByRole('button', { name: 'Back to strategies' }));
-            fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[8]);
+            selectStrategyToScanner(8);
 
             // R_10 is on bot 09's board, so the trader's choice is kept.
             expect(screen.getByLabelText('MARKET SCOPE')).toHaveValue('R_10');
