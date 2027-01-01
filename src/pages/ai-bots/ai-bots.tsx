@@ -106,8 +106,14 @@ type SavedCloudBot = {
     losses: number;
     profit: number;
     telegramAlertsEnabled: boolean;
+    recoveryEnabled?: boolean;
     createdAt: number;
 };
+
+const getStrategyCategory = (bot: RiskManagerAIBotCard): 'digits' | 'price' | 'multi' =>
+    bot.category || (bot.id === 'same-digit-differ' || bot.id === 'top-digit-matches'
+        ? 'multi'
+        : bot.id === 'rise-fall-ai' ? 'price' : 'digits');
 
 const CLOUD_BOTS_STORAGE_KEY = 'cloud_trader_saved_bots';
 const readSavedCloudBots = (): SavedCloudBot[] => {
@@ -133,6 +139,7 @@ const readSavedCloudBots = (): SavedCloudBot[] => {
             losses: Math.max(0, Number(bot.losses) || 0),
             profit: Number.isFinite(Number(bot.profit)) ? Number(bot.profit) : 0,
             telegramAlertsEnabled: bot.telegramAlertsEnabled === true,
+            recoveryEnabled: bot.recoveryEnabled === true,
             createdAt: Number(bot.createdAt) || Date.now(),
         }));
         const unique = new Map<RiskManagerAIBotId, SavedCloudBot>();
@@ -230,6 +237,9 @@ const forgetGate = (accountKey: string) => {
     clearVirtualGate(accountKey);
 };
 
+const PUBLIC_MAX_LOSS_PER_CYCLE = 2;
+const PUBLIC_LOSING_CYCLES_BEFORE_PAUSE = 3;
+const PUBLIC_CYCLE_PAUSE_MS = 15 * 60 * 1000;
 const COUNT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const RISE_FALL_COUNT_OPTIONS = [2, 3, 4, 5, 6, 7, 8, 9, 10];
 // Bot 10 sets a counting window, not a run length, so it needs a different scale.
@@ -252,6 +262,8 @@ const TradingRuleBox: React.FC<{
     onChangeEntryCount: (n: number) => void;
     onChangeRecoveryCount: (n: number) => void;
     onChangeMatchDigitCount: (n: number) => void;
+    recoveryEnabled: boolean;
+    onChangeRecoveryEnabled: (enabled: boolean) => void;
 }> = ({
     bot,
     entryCount,
@@ -261,6 +273,8 @@ const TradingRuleBox: React.FC<{
     onChangeEntryCount,
     onChangeRecoveryCount,
     onChangeMatchDigitCount,
+    recoveryEnabled,
+    onChangeRecoveryEnabled,
 }) => {
     const countOptions =
         bot.id === 'rise-fall-ai'
@@ -284,6 +298,32 @@ const TradingRuleBox: React.FC<{
             ))}
         </select>
     );
+
+    if (bot.supportsOptionalRecovery && bot.entryRule && bot.recoveryRule) {
+        return (
+            <div className='rm-ai-scanner__rule-box' data-testid='ai-scanner-trading-rule'>
+                <div className='rm-ai-scanner__rule-heading'>PUBLISHED STRATEGY RULE</div>
+                <p className='rm-ai-scanner__rule-line'>{bot.entryRule}</p>
+                <label className='rm-ai-scanner__recovery-toggle'>
+                    <input
+                        type='checkbox'
+                        checked={recoveryEnabled}
+                        disabled={disabled}
+                        onChange={event => onChangeRecoveryEnabled(event.target.checked)}
+                    />
+                    <span>Enable optional recovery (off by default)</span>
+                </label>
+                {recoveryEnabled && <p className='rm-ai-scanner__rule-line'>{bot.recoveryRule}</p>}
+                <p className='rm-ai-scanner__rule-note'>Recovery timeout: {bot.recoveryTimeoutTicks || 200} fresh ticks.</p>
+                {bot.implementationNotes && (
+                    <details className='rm-ai-bots__assumption-details'>
+                        <summary>Risk and implementation notes</summary>
+                        <p>{bot.implementationNotes}</p>
+                    </details>
+                )}
+            </div>
+        );
+    }
 
     if (bot.id === 'even-odd-ai') {
         return (
@@ -499,15 +539,11 @@ const AIBots = observer(() => {
     );
     const [strategyFilter, setStrategyFilter] = useState<'all' | 'digits' | 'price' | 'multi'>('all');
     const [strategySearch, setStrategySearch] = useState('');
+    const [recoveryEnabled, setRecoveryEnabled] = useState(false);
     const visibleStrategies = useMemo(() => {
         const query = strategySearch.trim().toLowerCase();
         return RISK_MANAGER_AI_BOTS.filter(bot => {
-            const category =
-                bot.id === 'same-digit-differ' || bot.id === 'top-digit-matches'
-                    ? 'multi'
-                    : bot.id === 'rise-fall-ai'
-                      ? 'price'
-                      : 'digits';
+            const category = getStrategyCategory(bot);
             const matchesFilter = strategyFilter === 'all' || category === strategyFilter;
             const matchesSearch =
                 !query || `${bot.title} ${bot.description}`.toLowerCase().includes(query);
@@ -548,6 +584,13 @@ const AIBots = observer(() => {
     const runningAccountRef = useRef('');
     const currentStakeRef = useRef(0.5);
     const totalPLRef = useRef(0);
+    const recoveryStartedAtRef = useRef(0);
+    const publicCycleLossesRef = useRef(0);
+    const publicCyclePLRef = useRef(0);
+    const publicRiskPauseUntilRef = useRef(0);
+    const publicWaitUntilTimeRef = useRef(0);
+    const publicWaitFromTickRef = useRef(0);
+    const publicWaitSymbolRef = useRef('');
     const lastFiredEpochBySymbolRef = useRef<Record<string, number>>({});
     // Bot 09 opens one contract per qualifying market; while any is still open a
     // restart would trade on top of an unsettled position.
@@ -592,7 +635,7 @@ const AIBots = observer(() => {
 
     configRef.current = {
         selectedBotId,
-        hasRecovery: Boolean(selectedBot?.hasRecovery),
+        hasRecovery: selectedBot?.supportsOptionalRecovery ? recoveryEnabled : Boolean(selectedBot?.hasRecovery),
         entryCount,
         matchDigitCount,
         recoveryCount,
@@ -657,6 +700,7 @@ const AIBots = observer(() => {
             losses: existingBot?.losses ?? 0,
             profit: existingBot?.profit ?? 0,
             telegramAlertsEnabled: existingBot?.telegramAlertsEnabled ?? true,
+            recoveryEnabled: selectedBot.supportsOptionalRecovery ? recoveryEnabled : existingBot?.recoveryEnabled,
             createdAt: existingBot?.createdAt ?? Date.now(),
         };
         const updatedBots = existingBot
@@ -738,6 +782,16 @@ const AIBots = observer(() => {
         setRecoveryCount(savedBot.recoveryCount);
         setMatchDigitCount(savedBot.matchDigitCount);
         setVirtualLossesInput(savedBot.virtualLosses);
+        setRecoveryEnabled(Boolean(savedBot.recoveryEnabled));
+        recoveryStartedAtRef.current = 0;
+        publicCycleLossesRef.current = 0;
+        publicCyclePLRef.current = 0;
+        publicRiskPauseUntilRef.current = 0;
+        publicWaitUntilTimeRef.current = 0;
+        publicWaitFromTickRef.current = 0;
+        publicWaitSymbolRef.current = '';
+        setInRecovery(false);
+        inRecoveryRef.current = false;
         setPendingAutoStartId(shouldStart ? savedBot.id : null);
     };
 
@@ -778,12 +832,23 @@ const AIBots = observer(() => {
             losses: 0,
             profit: 0,
             telegramAlertsEnabled: true,
+            recoveryEnabled: false,
             createdAt: Date.now(),
         };
         const updatedBots = [savedBot, ...savedCloudBots];
         writeSavedCloudBots(updatedBots);
         setSavedCloudBots(updatedBots);
         setSelectedBotId(bot.id);
+        setRecoveryEnabled(false);
+        recoveryStartedAtRef.current = 0;
+        publicCycleLossesRef.current = 0;
+        publicCyclePLRef.current = 0;
+        publicRiskPauseUntilRef.current = 0;
+        publicWaitUntilTimeRef.current = 0;
+        publicWaitFromTickRef.current = 0;
+        publicWaitSymbolRef.current = '';
+        setInRecovery(false);
+        inRecoveryRef.current = false;
         setSelectedSavedBotDetailsId(savedBot.id);
         setSavedBotDetailsTab('overview');
         setActiveSavedBotId(savedBot.id);
@@ -850,6 +915,52 @@ const AIBots = observer(() => {
             if (!rawTicks.length) return;
             const pipSize = derivBus.getPipSize(sym);
 
+            const selectedPreset = RISK_MANAGER_AI_BOTS.find(bot => bot.id === cfg.selectedBotId);
+            if (selectedPreset?.supportsOptionalRecovery && publicRiskPauseUntilRef.current > Date.now()) {
+                const remainingMinutes = Math.ceil((publicRiskPauseUntilRef.current - Date.now()) / 60000);
+                setFooterMessage(`Risk pause active after ${PUBLIC_LOSING_CYCLES_BEFORE_PAUSE} losing cycles · resumes in about ${remainingMinutes} minute(s).`);
+                return;
+            }
+            if (selectedPreset?.supportsOptionalRecovery && publicRiskPauseUntilRef.current > 0) {
+                publicRiskPauseUntilRef.current = 0;
+                publicCycleLossesRef.current = 0;
+                publicCyclePLRef.current = 0;
+                currentStakeRef.current = cfg.baseStake;
+                setFooterMessage('Risk pause complete · returning to base stake and initial signals.');
+            }
+            if (selectedPreset?.supportsOptionalRecovery && publicWaitUntilTimeRef.current > Date.now()) {
+                setFooterMessage('Recovery cooldown active · waiting 60 seconds before the next signal.');
+                return;
+            }
+            if (selectedPreset?.supportsOptionalRecovery && publicWaitFromTickRef.current > 0) {
+                const waitTicks = derivBus.getTicks(publicWaitSymbolRef.current).filter(tick => tick.t > publicWaitFromTickRef.current).length;
+                if (waitTicks < 5) {
+                    setFooterMessage(`Initial trade cooldown · waiting for ${5 - waitTicks} more fresh tick(s).`);
+                    return;
+                }
+                publicWaitFromTickRef.current = 0;
+                publicWaitSymbolRef.current = '';
+            }
+            if (cfg.hasRecovery && selectedPreset?.supportsOptionalRecovery && recoveryStartedAtRef.current > 0) {
+                const recoveryTimeout = selectedPreset.recoveryTimeoutTicks || 200;
+                const freshTickCount = rawTicks.filter(tick => tick.t > recoveryStartedAtRef.current).length;
+                if (freshTickCount >= recoveryTimeout) {
+                    recoveryStartedAtRef.current = 0;
+                    currentStakeRef.current = cfg.baseStake;
+                    inRecoveryRef.current = false;
+                    setInRecovery(false);
+                    publicCyclePLRef.current = 0;
+                    publicCycleLossesRef.current += 1;
+                    if (publicCycleLossesRef.current >= PUBLIC_LOSING_CYCLES_BEFORE_PAUSE) {
+                        publicRiskPauseUntilRef.current = Date.now() + PUBLIC_CYCLE_PAUSE_MS;
+                        setFooterMessage(`Recovery timed out · Risk pause active after ${PUBLIC_LOSING_CYCLES_BEFORE_PAUSE} losing cycles for 15 minutes.`);
+                    } else {
+                        setFooterMessage(`Recovery timed out after ${recoveryTimeout} fresh ticks · Returning to initial signals.`);
+                    }
+                    return;
+                }
+            }
+
             const latestEpoch = latestTick?.t ?? rawTicks[rawTicks.length - 1]?.t ?? 0;
             if (latestEpoch && lastFiredEpochBySymbolRef.current[sym] === latestEpoch) return;
 
@@ -860,6 +971,7 @@ const AIBots = observer(() => {
                 entryCount: cfg.entryCount,
                 recoveryCount: cfg.recoveryCount,
                 inRecovery: inRecoveryRef.current,
+                recoveryStartedAt: recoveryStartedAtRef.current,
                 matchDigitCount: cfg.matchDigitCount,
             });
 
@@ -933,6 +1045,11 @@ const AIBots = observer(() => {
             const marketMeta = activeMarkets.find(m => m.symbol === signalSymbol);
             const marketLabel = marketMeta?.label || signalSymbol;
             const stakeToUse = Math.max(0.35, Number(currentStakeRef.current.toFixed(2)));
+            const isPublicPreset = Boolean(selectedPreset?.supportsOptionalRecovery);
+            if (isPublicPreset && stakeToUse > PUBLIC_MAX_LOSS_PER_CYCLE) {
+                setFooterMessage(`No order: stake ${stakeToUse.toFixed(2)} exceeds the ${PUBLIC_MAX_LOSS_PER_CYCLE}-unit maximum loss per cycle.`);
+                return;
+            }
             const isVirtualBot = cfg.selectedBotId === 'under7-rec-evenodd-virtual';
 
             // Single source of truth: a real order is allowed only once the required
@@ -992,6 +1109,7 @@ const AIBots = observer(() => {
                 return;
             }
 
+            const wasRecoveryTrade = inRecoveryRef.current;
             const orderGeneration = runGenerationRef.current;
             const orderPriorPL = totalPLRef.current;
             const realOrderToken = isVirtualBot ? Symbol('ai-virtual-real-order') : null;
@@ -1226,6 +1344,15 @@ const AIBots = observer(() => {
 
                 if (!runningRef.current) return;
 
+                if (selectedPreset?.supportsOptionalRecovery) {
+                    if (wasRecoveryTrade) {
+                        publicWaitUntilTimeRef.current = Date.now() + 60 * 1000;
+                    } else {
+                        publicWaitFromTickRef.current = derivBus.getTicks(signalSymbol).at(-1)?.t ?? latestEpoch;
+                        publicWaitSymbolRef.current = signalSymbol;
+                    }
+                }
+
                 if (nextPL >= cfg.takeProfit) {
                     if (isVirtualBot) forgetGate(cfg.accountKey);
                     inRecoveryRef.current = false;
@@ -1257,14 +1384,44 @@ const AIBots = observer(() => {
                 if (profit > 0) {
                     if (isVirtualBot) forgetGate(cfg.accountKey);
                     currentStakeRef.current = cfg.baseStake;
+                    if (selectedPreset?.supportsOptionalRecovery) {
+                        publicCycleLossesRef.current = 0;
+                        publicCyclePLRef.current = 0;
+                    }
+                    recoveryStartedAtRef.current = 0;
                     inRecoveryRef.current = false;
                     setInRecovery(false);
                     setFooterMessage(
                         `Won +${profit.toFixed(2)} ${cfg.currency} on ${marketLabel} · Scanning for next signal…`
                     );
                 } else {
+                    const isPublicStrategy = Boolean(selectedPreset?.supportsOptionalRecovery);
+                    if (isPublicStrategy) publicCyclePLRef.current = Number((publicCyclePLRef.current + profit).toFixed(2));
+                    const publicCycleLossLimitReached = isPublicStrategy && publicCyclePLRef.current <= -PUBLIC_MAX_LOSS_PER_CYCLE;
+                    const nextRecoveryStake = Math.max(0.35, Number((stakeToUse * cfg.martingale).toFixed(2)));
+                    const nextStakeWouldBreachCycleCap = isPublicStrategy && publicCyclePLRef.current - nextRecoveryStake < -PUBLIC_MAX_LOSS_PER_CYCLE;
+                    const shouldUseRecovery = cfg.hasRecovery && !publicCycleLossLimitReached && !nextStakeWouldBreachCycleCap;
+                    if (isPublicStrategy && !shouldUseRecovery) {
+                        publicCyclePLRef.current = 0;
+                        publicCycleLossesRef.current += 1;
+                        currentStakeRef.current = cfg.baseStake;
+                        recoveryStartedAtRef.current = 0;
+                        inRecoveryRef.current = false;
+                        setInRecovery(false);
+                        if (publicCycleLossesRef.current >= PUBLIC_LOSING_CYCLES_BEFORE_PAUSE) {
+                            publicRiskPauseUntilRef.current = Date.now() + PUBLIC_CYCLE_PAUSE_MS;
+                            setFooterMessage(`Risk pause active after ${PUBLIC_LOSING_CYCLES_BEFORE_PAUSE} losing cycles · pausing for 15 minutes.`);
+                        } else {
+                            const cycleReason = publicCycleLossLimitReached
+                                ? ' at the 2-unit cycle loss limit'
+                                : nextStakeWouldBreachCycleCap ? ' before the next stake would exceed the cycle loss limit' : '';
+                            setFooterMessage(`Losing cycle closed${cycleReason} · ${publicCycleLossesRef.current}/${PUBLIC_LOSING_CYCLES_BEFORE_PAUSE} losing cycles before a 15-minute pause.`);
+                        }
+                        return;
+                    }
                     currentStakeRef.current = Number((stakeToUse * cfg.martingale).toFixed(2));
-                    if (cfg.hasRecovery) {
+                    if (shouldUseRecovery) {
+                        recoveryStartedAtRef.current = latestEpoch;
                         inRecoveryRef.current = true;
                         setInRecovery(true);
                         if (isVirtualBot) {
@@ -1652,7 +1809,7 @@ const AIBots = observer(() => {
                 // the same count the engine uses, and needs no recovery count.
                 ...(selectedBot.id === 'same-digit-differ'
                     ? { entryCount, recoveryCount: entryCount, inRecovery: false }
-                    : { entryCount, recoveryCount, inRecovery }),
+                    : { entryCount, recoveryCount, inRecovery, recoveryStartedAt: recoveryStartedAtRef.current }),
                 matchDigitCount,
             });
             return {
@@ -1834,6 +1991,9 @@ const AIBots = observer(() => {
                             <div className='rm-ai-bots__session-note' role='note'>
                                 Strategy execution stays in this app’s browser session while connected; this is not a persistent 24/7 cloud runner.
                             </div>
+                            <div className='rm-ai-bots__risk-note' role='note'>
+                                High risk: a losing contract can lose its full stake. These rule sets are not trading recommendations or guarantees. Use Demo first; session stake and loss limits remain separate from strategy signals.
+                            </div>
 
                             <section className='rm-ai-bots__strategies' aria-labelledby='rm-ai-bots-strategies-title'>
                                 <div className='rm-ai-bots__section-heading'>
@@ -1848,9 +2008,9 @@ const AIBots = observer(() => {
                                     <div className='rm-ai-bots__filters' role='group' aria-label='Filter strategies'>
                                         {([
                                             ['all', `All ${RISK_MANAGER_AI_BOTS.length}`],
-                                            ['digits', `Digit patterns ${RISK_MANAGER_AI_BOTS.filter(bot => !['rise-fall-ai', 'same-digit-differ', 'top-digit-matches'].includes(bot.id)).length}`],
-                                            ['price', `Price & digit ${RISK_MANAGER_AI_BOTS.filter(bot => bot.id === 'rise-fall-ai').length}`],
-                                            ['multi', `Multi-market & ensemble ${RISK_MANAGER_AI_BOTS.filter(bot => ['same-digit-differ', 'top-digit-matches'].includes(bot.id)).length}`],
+                                            ['digits', `Digit patterns ${RISK_MANAGER_AI_BOTS.filter(bot => getStrategyCategory(bot) === 'digits').length}`],
+                                            ['price', `Price & digit ${RISK_MANAGER_AI_BOTS.filter(bot => getStrategyCategory(bot) === 'price').length}`],
+                                            ['multi', `Multi-market & ensemble ${RISK_MANAGER_AI_BOTS.filter(bot => getStrategyCategory(bot) === 'multi').length}`],
                                         ] as const).map(([filter, label]) => (
                                             <button
                                                 key={filter}
@@ -1891,9 +2051,18 @@ const AIBots = observer(() => {
                                                         </div>
                                                     </div>
                                                     <p className='rm-ai-bots__desc'>{bot.description}</p>
+                                                    {bot.entryRule && bot.recoveryRule && (
+                                                        <details className='rm-ai-bots__public-rules'>
+                                                            <summary>View entry and optional recovery rules</summary>
+                                                            <p><strong>Entry:</strong> {bot.entryRule}</p>
+                                                            <p><strong>Recovery:</strong> {bot.recoveryRule} (off by default)</p>
+                                                            {bot.implementationNotes && <p><strong>Limits:</strong> {bot.implementationNotes}</p>}
+                                                        </details>
+                                                    )}
                                                     <div className='rm-ai-bots__card-meta'>
-                                                        <span>{bot.hasRecovery ? 'Recovery rules' : 'Entry rules'}</span>
-                                                        <span>{bot.id === 'top-digit-matches' || bot.id === 'same-digit-differ' ? 'Multi-market' : bot.id === 'rise-fall-ai' ? 'Price & digit' : 'Digit pattern'}</span>
+                                                        <span>{bot.supportsOptionalRecovery ? 'Optional recovery · off by default' : bot.hasRecovery ? 'Recovery rules' : 'Entry rules'}</span>
+                                                        <span>{getStrategyCategory(bot) === 'multi' ? 'Multi-market & ensemble' : getStrategyCategory(bot) === 'price' ? 'Price & digit' : 'Digit pattern'}</span>
+                                                        {bot.supportsOptionalRecovery && <span>High risk</span>}
                                                     </div>
                                                     <details className='rm-ai-bots__how-it-works'>
                                                         <summary>How it trades</summary>
@@ -1941,7 +2110,7 @@ const AIBots = observer(() => {
                         <h2 className='rm-ai-scanner__topbar-title'>{selectedBot.title}</h2>
                         <p className='rm-ai-scanner__topbar-desc'>{selectedBot.description}</p>
                         <div className='ctai-strategy-tags' aria-label='Strategy characteristics'>
-                            <span>Digit patterns</span><span>{selectedBot.hasRecovery ? 'Recovery rules' : 'Entry rules'}</span><span>Risk limits configurable</span>
+                            <span>{getStrategyCategory(selectedBot) === 'price' ? 'Price & digit' : getStrategyCategory(selectedBot) === 'multi' ? 'Multi-market' : 'Digit patterns'}</span><span>{selectedBot.supportsOptionalRecovery ? recoveryEnabled ? 'Recovery on' : 'Recovery off' : selectedBot.hasRecovery ? 'Recovery rules' : 'Entry rules'}</span><span>Risk limits configurable</span>
                         </div>
                     </div>
                     <div className='rm-ai-scanner__topbar-actions'>
@@ -2004,6 +2173,15 @@ const AIBots = observer(() => {
                             onChangeEntryCount={setEntryCount}
                             onChangeRecoveryCount={setRecoveryCount}
                             onChangeMatchDigitCount={setMatchDigitCount}
+                            recoveryEnabled={recoveryEnabled}
+                            onChangeRecoveryEnabled={enabled => {
+                                setRecoveryEnabled(enabled);
+                                if (activeSavedBotId) {
+                                    const updated = savedCloudBots.map(bot => bot.id === activeSavedBotId ? { ...bot, recoveryEnabled: enabled } : bot);
+                                    setSavedCloudBots(updated);
+                                    writeSavedCloudBots(updated);
+                                }
+                            }}
                         />
 
                         <div className='rm-ai-scanner__field'>

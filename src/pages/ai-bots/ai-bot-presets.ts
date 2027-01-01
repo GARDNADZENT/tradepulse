@@ -1,4 +1,12 @@
+import {
+    evaluatePublicStrategy,
+    isPublicStrategyId,
+    PUBLIC_STRATEGIES,
+    PublicStrategyId,
+} from './public-strategy-reference';
+
 export type RiskManagerAIBotId =
+    | PublicStrategyId
     | 'even-odd-ai'
     | 'over4-under5-ai'
     | 'rise-fall-ai'
@@ -21,6 +29,14 @@ export interface RiskManagerAIBotCard {
     defaultEntryCount: number;
     defaultRecoveryCount: number;
     hasRecovery: boolean;
+    supportsOptionalRecovery?: boolean;
+    category?: 'digits' | 'price' | 'multi';
+    analysisTicks?: number;
+    recoveryTicks?: number;
+    recoveryTimeoutTicks?: number;
+    entryRule?: string;
+    recoveryRule?: string;
+    implementationNotes?: string;
 }
 
 export interface AIScannerMarketDef {
@@ -119,9 +135,22 @@ export function evaluateAIScannerMarket(params: {
     inRecovery?: boolean;
     /** Number of distinct Match barriers Bot 10 should buy (5, 6, or 7). */
     matchDigitCount?: number;
+    /** Timestamp of the real losing trade; public-strategy recovery sees only later ticks. */
+    recoveryStartedAt?: number;
 }): AIScannerRowEvaluation {
     const { botId, rawTicks, pipSize } = params;
     const inRecovery = Boolean(params.inRecovery);
+    if (isPublicStrategyId(botId)) {
+        return evaluatePublicStrategy({
+            botId,
+            rawTicks,
+            pipSize,
+            inRecovery,
+            recoveryTicks: inRecovery && Number(params.recoveryStartedAt) > 0
+                ? rawTicks.filter(tick => tick.t > Number(params.recoveryStartedAt))
+                : [],
+        });
+    }
     const safeEntry = Math.max(1, Math.min(10, Math.round(Number(params.entryCount) || 5)));
     const safeRecovery = Math.max(1, Math.min(10, Math.round(Number(params.recoveryCount) || 3)));
 
@@ -642,6 +671,24 @@ export const RISK_MANAGER_AI_BOTS: RiskManagerAIBotCard[] = [
         defaultRecoveryCount: 2,
         hasRecovery: false,
     },
+    ...PUBLIC_STRATEGIES.map(strategy => ({
+        id: strategy.id,
+        number: strategy.number,
+        title: strategy.title,
+        description: strategy.description,
+        accent: strategy.accent,
+        category: strategy.category,
+        defaultEntryCount: strategy.defaultEntryCount,
+        defaultRecoveryCount: strategy.defaultRecoveryCount,
+        hasRecovery: false,
+        supportsOptionalRecovery: true,
+        analysisTicks: strategy.analysisTicks,
+        recoveryTicks: strategy.recoveryTicks,
+        recoveryTimeoutTicks: strategy.recoveryTimeoutTicks,
+        entryRule: strategy.entryRule,
+        recoveryRule: strategy.recoveryRule,
+        implementationNotes: strategy.implementationNotes,
+    })),
 ];
 
 interface InternalPresetXmlConfig {
@@ -823,6 +870,9 @@ const buildPrimaryBarrierEntryXml = (opts: {
       </block>`;
 
 export function buildRiskManagerAIBotXml(botId: RiskManagerAIBotId): string {
+    if (isPublicStrategyId(botId)) {
+        throw new Error('Published reference strategies are available in AI Scanner only.');
+    }
     // This scanner-only strategy must never silently export as a bot without its virtual gate.
     if (botId === 'under7-rec-evenodd-virtual') {
         throw new Error('The virtual recovery strategy is available in AI Scanner only.');

@@ -165,7 +165,8 @@
     .rm-ai-bots__page-subtitle { margin-top: 6px; color: var(--text-muted); font-size: 14px; }
     .rm-ai-bots__session-pill { padding: 7px 10px; border: 1px solid #bfe5d0; border-radius: 999px; background: var(--success-bg); color: var(--success); font-size: 12px; }
     .rm-ai-bots__session-pill i { background: #19a568; box-shadow: none; }
-    .rm-ai-bots__session-note { margin: 0 0 20px; padding: 10px 12px; border: 1px solid #d7e4fb; border-radius: 9px; background: var(--soft-blue); color: var(--text-secondary); font-size: 13px; }
+    .rm-ai-bots__session-note { margin: 0 0 12px; padding: 10px 12px; border: 1px solid #d7e4fb; border-radius: 9px; background: var(--soft-blue); color: var(--text-secondary); font-size: 13px; }
+    .rm-ai-bots__risk-note { margin: 0 0 20px; padding: 10px 12px; border: 1px solid #f3d39e; border-radius: 9px; background: var(--warning-bg); color: var(--warning); font-size: 13px; }
     .rm-ai-bots__strategies { max-width: none; margin: 0; }
     .rm-ai-bots__section-heading { align-items: center; gap: 12px; margin: 0 0 12px; }
     .rm-ai-bots__section-heading h2 { margin: 0; color: var(--text); font-size: 18px; }
@@ -210,6 +211,11 @@
     .rm-ai-bots__how-it-works { color: var(--text-secondary); font-size: 12px; }
     .rm-ai-bots__how-it-works summary { color: var(--primary); cursor: pointer; }
     .rm-ai-bots__how-it-works p { color: var(--text-secondary); }
+    .rm-ai-bots__public-rules { margin-top: 4px; color: var(--text-secondary); font-size: 12px; }
+    .rm-ai-bots__public-rules summary,
+    .rm-ai-bots__assumption-details summary { color: var(--primary); cursor: pointer; font-weight: 600; }
+    .rm-ai-bots__public-rules p,
+    .rm-ai-bots__assumption-details p { margin: 7px 0 0; color: var(--text-secondary); line-height: 1.5; }
     .rm-ai-bots__load-btn {
         min-height: 40px;
         margin-top: 8px;
@@ -397,6 +403,8 @@
     .rm-ai-scanner__rule-heading,
     .rm-ai-scanner__label { color: var(--text-secondary); font-size: 12px; letter-spacing: 0.02em; }
     .rm-ai-scanner__rule-line { color: var(--text); }
+    .rm-ai-scanner__recovery-toggle { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+    .rm-ai-scanner__recovery-toggle input { width: 16px; height: 16px; accent-color: var(--primary); }
     .rm-ai-scanner__rule-select,
     .rm-ai-scanner__select,
     .rm-ai-scanner__input { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
