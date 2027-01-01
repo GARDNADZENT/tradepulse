@@ -74,22 +74,26 @@ module.exports = async function cloudTrader(req, res) {
             }
             const telegramChat = await telegramCall('getChat', { chat_id: chatId });
             if (telegramChat?.type !== 'private') return json(res, 400, { error: 'Persistent bot controls can only be linked in a private Telegram chat.' });
-            const code = randomCode(4).toUpperCase();
+            const linkToken = randomCode(16).toUpperCase();
             const expires = new Date(Date.now() + 10 * 60 * 1000).toISOString();
             await rest(`${table}?loginid=eq.${encodeURIComponent(loginid)}`, {
                 method: 'PATCH', prefer: 'return=minimal', body: {
                     pending_telegram_chat_id: chatId,
-                    link_code_hash: require('../server/cloud-trader').hashCode(code),
+                    link_code_hash: require('../server/cloud-trader').hashCode(linkToken),
                     link_expires_at: expires,
                     updated_at: new Date().toISOString(),
                 },
             });
             await telegramCall('sendMessage', {
                 chat_id: chatId,
-                text: `TradePulse account-link code: ${code}\nReply /link ${code} in this private chat within 10 minutes to enable bot controls. Never share this code.`,
+                text: `TradePulse account-link request\nConfirm below to link this private chat to your currently selected Deriv account. This request expires in 10 minutes. If you did not request it, ignore this message.`,
                 disable_web_page_preview: true,
+                reply_markup: { inline_keyboard: [[
+                    { text: 'Confirm Telegram control link', callback_data: `linkconfirm:${linkToken}` },
+                    { text: 'Cancel', callback_data: `linkcancel:${linkToken}` },
+                ]] },
             });
-            return json(res, 200, { linkPending: true, expiresAt: expires, message: 'Reply /link with the code sent in Telegram to finish linking controls.' });
+            return json(res, 200, { linkPending: true, expiresAt: expires, message: 'Tap Confirm Telegram control link in the private chat to finish linking.' });
         }
 
         if (body.action === 'unlink') {

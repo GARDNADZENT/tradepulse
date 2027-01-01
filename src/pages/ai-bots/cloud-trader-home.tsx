@@ -149,7 +149,7 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, savedBotCount, 
                     setTelegramWebhookReady(true);
                     const link = await cloudRunnerRequest('link', { chatId: result.chat.chatId });
                     setTelegramMessage(link.ok
-                        ? (link.data?.message || 'Chat connected. Reply /link with the one-time code sent in Telegram to enable bot controls.')
+                        ? (link.data?.message || 'Chat connected. Confirm the control-link request in Telegram to enable bot controls.')
                         : `Trade alerts are connected, but persistent controls were not linked: ${link.error}`);
                 }
             } catch {
@@ -187,7 +187,7 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, savedBotCount, 
             setTelegramWebhookReady(true);
             const result = await cloudRunnerRequest('link', { chatId: telegramChat.chatId });
             if (!result.ok) throw new Error(result.error || 'Could not link Telegram controls.');
-            setTelegramMessage(result.data?.message || 'Reply /link with the one-time code sent by the bot.');
+            setTelegramMessage(result.data?.message || 'Confirm the control-link request in Telegram to finish linking.');
         } catch (error) {
             setTelegramMessage(error instanceof Error ? error.message : 'Could not link Telegram controls.');
         } finally {
@@ -211,7 +211,7 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, savedBotCount, 
             setTelegramWebhookReady(true);
             const link = await cloudRunnerRequest('link', { chatId });
             setTelegramMessage(link.ok
-                ? (link.data?.message || 'Chat connected. Reply /link with the one-time code sent in Telegram.')
+                ? (link.data?.message || 'Chat connected. Confirm the control-link request in Telegram to enable bot controls.')
                 : `Trade alerts are connected, but persistent controls were not linked: ${link.error}`);
         } catch (error) {
             setTelegramMessage(error instanceof Error ? error.message : 'Could not connect that Telegram chat.');

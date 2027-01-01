@@ -220,6 +220,49 @@ describe('Telegram serverless API', () => {
         expect(payload.text).not.toContain('ignored user content');
     });
 
+    it('adds a state-aware resume/pause button and an Open bot link to linked-chat alerts', async () => {
+        const previous = {
+            url: process.env.CLOUD_TRADER_SUPABASE_URL,
+            serviceRole: process.env.CLOUD_TRADER_SERVICE_ROLE_KEY,
+            encryption: process.env.CLOUD_TRADER_ENCRYPTION_KEY,
+            productionUrl: process.env.VERCEL_PROJECT_PRODUCTION_URL,
+        };
+        process.env.CLOUD_TRADER_SUPABASE_URL = 'https://supabase.example.test';
+        process.env.CLOUD_TRADER_SERVICE_ROLE_KEY = 'server-only-test-key';
+        process.env.CLOUD_TRADER_ENCRYPTION_KEY = 'ab'.repeat(32);
+        process.env.VERCEL_PROJECT_PRODUCTION_URL = 'tradepulse-lovat.vercel.app';
+        global.fetch = jest.fn(async url => {
+            if (String(url).includes('/rest/v1/cloud_trader_runner_accounts')) {
+                return { ok: true, json: async () => [{
+                    loginid: 'DOT93428028', account_type: 'DEMO', telegram_chat_id: '123456',
+                    desired_state: 'running', runner_state: 'running', bot_config: { id: 'bot-1' },
+                }] };
+            }
+            return telegramResponse({ message_id: 11 });
+        });
+        const res = responseMock();
+        await handler(requestMock('POST', {
+            action: 'trade-settled', chatId: '123456', strategy: 'Digit Frequency Imbalance',
+            market: 'Volatility 50 (1s) Index', contract: 'DIGITUNDER', barrier: 8, duration: 1,
+            stake: 1, payout: 1.19, profit: -1, currency: 'USD', account: 'DEMO',
+            exitSpot: '283642.49', contractId: '25878030079', dayProfit: -10.81, dayWins: 124, dayLosses: 34,
+        }), res);
+        const [, options] = global.fetch.mock.calls.find(([url]) => String(url).includes('api.telegram.org/bot'));
+        const payload = JSON.parse(options.body);
+        expect(payload.text).toContain('Lost −1.00 USD');
+        expect(payload.reply_markup.inline_keyboard[0][0]).toMatchObject({ text: '⏸ Pause bot', callback_data: 'runner:pause' });
+        expect(payload.reply_markup.inline_keyboard[0][1]).toMatchObject({ text: '📊 Open bot ↗', url: 'https://tradepulse-lovat.vercel.app/#ai_bots' });
+        for (const [key, value] of Object.entries({
+            CLOUD_TRADER_SUPABASE_URL: previous.url,
+            CLOUD_TRADER_SERVICE_ROLE_KEY: previous.serviceRole,
+            CLOUD_TRADER_ENCRYPTION_KEY: previous.encryption,
+            VERCEL_PROJECT_PRODUCTION_URL: previous.productionUrl,
+        })) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    });
+
     it('rejects requests from another origin before contacting Telegram', async () => {
         const req = requestMock('POST', { action: 'connect', chatId: '123456' });
         req.headers.origin = 'https://other.example';
