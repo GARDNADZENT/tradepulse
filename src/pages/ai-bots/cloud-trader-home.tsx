@@ -1,18 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { useStore } from '@/hooks/useStore';
+import { getClosedTrades } from './cloud-trader-data';
 import './cloud-trader-home.scss';
 
 type RangeKey = 'today' | '7d' | '30d' | 'all';
-type Trade = {
-    id: string;
-    market: string;
-    type: string;
-    strategy: string;
-    profit: number;
-    stake: number;
-    timestamp: number;
-};
 
 const RANGE_LABELS: Array<{ key: RangeKey; label: string }> = [
     { key: 'today', label: 'Today' },
@@ -21,27 +13,9 @@ const RANGE_LABELS: Array<{ key: RangeKey; label: string }> = [
     { key: 'all', label: 'All time' },
 ];
 
-const TYPE_LABELS: Record<string, string> = {
-    CALL: 'Rise', PUT: 'Fall', CALLE: 'Rise Equal', PUTE: 'Fall Equal',
-    DIGITEVEN: 'Even', DIGITODD: 'Odd', DIGITOVER: 'Over', DIGITUNDER: 'Under',
-    DIGITMATCH: 'Matches', DIGITDIFF: 'Differs', ONETOUCH: 'Touch', NOTOUCH: 'No Touch',
-};
-
-const numberValue = (value: unknown) => {
-    const number = Number(value);
-    return Number.isFinite(number) ? number : 0;
-};
-
-const timestampValue = (record: Record<string, any>) => {
-    const raw = record.exit_tick_time || record.sell_time || record.date_expiry || record.date_start || record.purchase_time;
-    if (typeof raw === 'number') return raw > 1e12 ? raw : raw * 1000;
-    if (typeof raw === 'string') {
-        const parsed = Date.parse(raw);
-        if (Number.isFinite(parsed)) return parsed;
-        const numeric = Number(raw);
-        if (Number.isFinite(numeric)) return numeric > 1e12 ? numeric : numeric * 1000;
-    }
-    return 0;
+const maskAccountId = (accountId: unknown) => {
+    const value = String(accountId || '');
+    return value.length > 6 ? `${value.slice(0, 4)}${'•'.repeat(Math.min(value.length - 6, 6))}${value.slice(-2)}` : value;
 };
 
 const money = (value: number, currency: string, showSign = false) => {
@@ -65,6 +39,12 @@ const telegramApi = async (body?: Record<string, unknown>) => {
 };
 
 type TelegramChat = { chatId: string; title: string; username: string };
+const createTelegramConnectNonce = () => {
+    const bytes = new Uint8Array(16);
+    if (typeof window !== 'undefined' && window.crypto?.getRandomValues) window.crypto.getRandomValues(bytes);
+    else for (let index = 0; index < bytes.length; index++) bytes[index] = Math.floor(Math.random() * 256);
+    return `tp${Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')}`;
+};
 
 const TelegramIcon = () => (
     <span className='ctai-home__telegram-icon' aria-hidden='true'>
@@ -72,10 +52,12 @@ const TelegramIcon = () => (
     </span>
 );
 
-const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategies, openTelegramSettings = false, onTelegramSettingsOpened }: {
+const CloudTraderHome = observer(({ isBotRunning, activeBotName, savedBotCount, onOpenStrategies, onOpenHistory, openTelegramSettings = false, onTelegramSettingsOpened }: {
     isBotRunning: boolean;
     activeBotName: string | null;
+    savedBotCount: number;
     onOpenStrategies: () => void;
+    onOpenHistory: () => void;
     openTelegramSettings?: boolean;
     onTelegramSettingsOpened?: () => void;
 }) => {
@@ -85,12 +67,12 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategie
     const [showAllTrades, setShowAllTrades] = useState(false);
     const [showTelegramDetails, setShowTelegramDetails] = useState(false);
     const [telegramConfigured, setTelegramConfigured] = useState(false);
-    const [telegramWebhookReady, setTelegramWebhookReady] = useState(false);
+    const [telegramPollingReady, setTelegramPollingReady] = useState(false);
     const [telegramBotName, setTelegramBotName] = useState('');
-    const [telegramChatId, setTelegramChatId] = useState('');
     const [telegramChat, setTelegramChat] = useState<TelegramChat | null>(null);
     const [telegramBusy, setTelegramBusy] = useState(false);
     const [telegramMessage, setTelegramMessage] = useState('Checking Telegram connection…');
+    const [telegramConnectNonce] = useState(createTelegramConnectNonce);
 
     useEffect(() => {
         if (openTelegramSettings) {
@@ -102,7 +84,6 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategie
     useEffect(() => {
         let active = true;
         const savedChatId = window.localStorage.getItem('cloud_trader_telegram_chat_id') || '';
-        setTelegramChatId(savedChatId);
         telegramApi().then(async status => {
             if (!active) return;
             setTelegramConfigured(Boolean(status.configured));
@@ -116,16 +97,19 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategie
                 return;
             }
             try {
-                await telegramApi({ action: 'setup-webhook' });
-                if (!active) return;
-                setTelegramWebhookReady(true);
-                setTelegramMessage('');
-                if (!savedChatId) return;
-                const result = await telegramApi({ action: 'status', chatId: savedChatId });
-                if (!active) return;
-                setTelegramChat(result.chat);
+                if (savedChatId) {
+                    const result = await telegramApi({ action: 'status', chatId: savedChatId });
+                    if (!active) return;
+                    setTelegramChat(result.chat);
+                    setTelegramMessage('');
+                } else {
+                    await telegramApi({ action: 'setup-polling' });
+                    if (!active) return;
+                    setTelegramPollingReady(true);
+                    setTelegramMessage('Open your Telegram bot and tap Start. TradePulse will detect and connect the chat automatically.');
+                }
             } catch (error) {
-                if (active) setTelegramMessage(error instanceof Error ? error.message : 'Could not connect the Telegram bot.');
+                if (active) setTelegramMessage(error instanceof Error ? error.message : 'Could not prepare Telegram chat detection.');
             }
         }).catch(() => {
             if (active) {
@@ -136,49 +120,44 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategie
         return () => { active = false; };
     }, []);
 
-    const connectTelegramChat = async () => {
-        setTelegramBusy(true);
-        setTelegramMessage('');
-        try {
-            const result = await telegramApi({ action: 'connect', chatId: telegramChatId });
-            window.localStorage.setItem('cloud_trader_telegram_chat_id', telegramChatId);
-            setTelegramChat(result.chat);
-            setTelegramMessage('Connection test sent. Trade settlement alerts are enabled.');
-        } catch (error) {
-            setTelegramMessage(error instanceof Error ? error.message : 'Could not connect this Telegram chat.');
-        } finally {
-            setTelegramBusy(false);
-        }
-    };
+    useEffect(() => {
+        if (!showTelegramDetails || !telegramConfigured || !telegramPollingReady || telegramChat) return;
+        let active = true;
+        let polling = false;
+        const discoverChat = async () => {
+            if (polling || !active) return;
+            polling = true;
+            try {
+                const result = await telegramApi({ action: 'discover', nonce: telegramConnectNonce });
+                if (!active) return;
+                if (result.found && result.chat?.chatId) {
+                    setTelegramBusy(true);
+                    setTelegramMessage('Chat detected. Connecting and sending a test message…');
+                    const connected = await telegramApi({ action: 'connect', chatId: result.chat.chatId });
+                    if (!active) return;
+                    window.localStorage.setItem('cloud_trader_telegram_chat_id', result.chat.chatId);
+                    setTelegramChat(connected.chat || result.chat);
+                    setTelegramMessage('Telegram chat connected. Trade alerts are enabled for this browser.');
+                }
+            } catch {
+                if (active && !telegramMessage) setTelegramMessage('Waiting for Telegram. Open the bot and tap Start to connect automatically.');
+            } finally {
+                polling = false;
+                if (active) setTelegramBusy(false);
+            }
+        };
+        void discoverChat();
+        const timer = window.setInterval(() => { void discoverChat(); }, 5000);
+        return () => { active = false; window.clearInterval(timer); };
+    }, [showTelegramDetails, telegramConfigured, telegramPollingReady, telegramChat, telegramConnectNonce]);
 
     const disconnectTelegramChat = () => {
         window.localStorage.removeItem('cloud_trader_telegram_chat_id');
-        setTelegramChatId('');
         setTelegramChat(null);
         setTelegramMessage('Telegram alerts are disconnected in this browser.');
     };
 
-    const closedTrades = useMemo<Trade[]>(() => {
-        const rawTransactions = Array.isArray(transactions?.transactions) ? transactions.transactions : [];
-        return rawTransactions
-            .filter((item: any) => item?.type === 'contract' && item.data && typeof item.data === 'object')
-            .map((item: any, index: number) => {
-                const record = item.data as Record<string, any>;
-                const isClosed = Boolean(record.is_completed || record.is_sold || record.is_expired || record.exit_tick_time);
-                if (!isClosed || record.is_virtual) return null;
-                return {
-                    id: String(record.contract_id || record.transaction_ids?.buy || index),
-                    market: String(record.underlying_symbol || record.symbol || 'Market'),
-                    type: TYPE_LABELS[String(record.contract_type || '').toUpperCase()] || String(record.contract_type || 'Trade'),
-                    strategy: String(record.display_name || record.strategy_name || 'Cloud Trader AI strategy'),
-                    profit: numberValue(record.profit),
-                    stake: numberValue(record.buy_price),
-                    timestamp: timestampValue(record),
-                };
-            })
-            .filter((trade: Trade | null): trade is Trade => Boolean(trade))
-            .sort((a: Trade, b: Trade) => a.timestamp - b.timestamp);
-    }, [transactions?.transactions]);
+    const closedTrades = getClosedTrades(transactions?.transactions);
 
     const todayStart = useMemo(() => {
         const now = new Date();
@@ -233,7 +212,7 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategie
     }, [closedTrades]);
 
     const accountLabel = client?.is_virtual ? 'Demo account' : 'Live account';
-    const accountId = client?.loginid ? ` · ${client.loginid}` : '';
+    const accountId = client?.loginid ? ` · ${maskAccountId(client.loginid)}` : '';
 
     return (
         <div className='ctai-home' data-testid='cloud-trader-home'>
@@ -243,11 +222,7 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategie
                     <p>{accountLabel}{accountId}</p>
                 </div>
                 <div className='ctai-home__header-actions'>
-                    <button type='button' className='ctai-home__button ctai-home__button--quiet' onClick={() => {
-                        setRange('all');
-                        setShowAllTrades(true);
-                        document.getElementById('ctai-recent-trades')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }}>
+                    <button type='button' className='ctai-home__button ctai-home__button--quiet' onClick={onOpenHistory}>
                         <span aria-hidden='true'>⌁</span> History
                     </button>
                     <button type='button' className='ctai-home__button ctai-home__button--primary' onClick={onOpenStrategies}>＋ Create bot</button>
@@ -281,22 +256,16 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, onOpenStrategie
                     {telegramChat ? <>
                         <div><strong>Connected chat</strong><span>{telegramChat.username || telegramChat.title} · {telegramChat.chatId}</span></div>
                         <button type='button' className='ctai-home__text-button' onClick={disconnectTelegramChat}>Disconnect Telegram</button>
-                    </> : telegramConfigured && telegramWebhookReady ? <>
-                        <p>Open your bot and tap <code>Start</code>. It will reply with your Chat ID. Paste that ID below and connect the chat.</p>
-                        {telegramBotName && <a href={`https://t.me/${telegramBotName.replace(/^@/, '')}`} target='_blank' rel='noreferrer'>Open {telegramBotName} in Telegram ↗</a>}
-                        <label className='ctai-home__chat-id'>Chat ID
-                            <input type='text' inputMode='numeric' value={telegramChatId} onChange={event => setTelegramChatId(event.target.value)} placeholder='Paste the Chat ID from Telegram' />
-                        </label>
-                        <div className='ctai-home__telegram-actions'>
-                            <button type='button' className='ctai-home__button ctai-home__button--primary' disabled={telegramBusy || !telegramChatId.trim()} onClick={connectTelegramChat}>{telegramBusy ? 'Connecting…' : 'Connect & send test'}</button>
-                        </div>
-                        {telegramMessage && <p className='ctai-home__telegram-message' role='status'>{telegramMessage}</p>}
+                    </> : telegramConfigured && telegramPollingReady ? <>
+                        <p>Tap Start in the bot. This secure one-time link lets TradePulse detect the private chat automatically—no Chat ID copy and paste.</p>
+                        {telegramBotName && <a href={`https://t.me/${telegramBotName.replace(/^@/, '')}?start=${telegramConnectNonce}`} target='_blank' rel='noreferrer'>Open {telegramBotName} and connect ↗</a>}
+                        <p className='ctai-home__telegram-message' role='status'>{telegramBusy ? 'Chat detected. Connecting…' : telegramMessage || 'Waiting for you to start the Telegram bot…'}</p>
                     </> : <p className='ctai-home__telegram-message' role='status'>{telegramMessage || 'Telegram notifications are currently unavailable.'}</p>}
                 </div>}
             </section>
 
             <section className='ctai-home__kpis' aria-label='Trading summary'>
-                <article className='ctai-home__kpi'><span>Bots</span><strong>{isBotRunning ? '1' : '0'}</strong><small>{isBotRunning ? 'Running now' : 'No bots running'}</small></article>
+                <article className='ctai-home__kpi'><span>Bots</span><strong>{savedBotCount}</strong><small>{isBotRunning ? '1 running' : '0 running'}</small></article>
                 <article className='ctai-home__kpi'><span>Total result</span><strong className={totalProfit < 0 ? 'is-negative' : totalProfit > 0 ? 'is-positive' : ''}>{money(totalProfit, currency, true)}</strong><small>All time · {closedTrades.length} settled trades</small></article>
                 <article className='ctai-home__kpi'><span>Trades today</span><strong>{todayTrades.length}</strong><small>Settled today / UTC</small></article>
                 <article className='ctai-home__kpi'><span>Overall win rate</span><strong>{closedTrades.length ? Math.round((closedTrades.filter(trade => trade.profit > 0).length / closedTrades.length) * 100) : 0}%</strong><small>{closedTrades.filter(trade => trade.profit > 0).length} won · {closedTrades.filter(trade => trade.profit < 0).length} lost</small></article>

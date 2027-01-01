@@ -78,22 +78,18 @@ describe('Telegram serverless API', () => {
         expect(res.body.verified).toBe(true);
     });
 
-    it('sets an authenticated Telegram webhook for direct /start replies', async () => {
-        process.env.VERCEL_PROJECT_PRODUCTION_URL = 'tradepulse.example';
+    it('prepares short-lived automatic chat detection without exposing the bot token', async () => {
         global.fetch
             .mockResolvedValueOnce(telegramResponse({ id: 10, first_name: 'Trader Bot', username: 'TraderBot' }))
             .mockResolvedValueOnce(telegramResponse(true));
         const res = responseMock();
 
-        await handler(requestMock('POST', { action: 'setup-webhook' }), res);
+        await handler(requestMock('POST', { action: 'setup-polling' }), res);
 
-        expect(res.body).toEqual({ configured: true, verified: true, webhookReady: true });
+        expect(res.body).toEqual({ configured: true, verified: true, pollingReady: true });
         const [url, options] = global.fetch.mock.calls[1];
-        const payload = JSON.parse(options.body);
-        expect(url).toContain('/setWebhook');
-        expect(payload.url).toBe('https://tradepulse.example/api/telegram-webhook');
-        expect(payload.secret_token).toHaveLength(64);
-        expect(payload.allowed_updates).toEqual(['message']);
+        expect(url).toContain('/deleteWebhook');
+        expect(JSON.parse(options.body)).toEqual({ drop_pending_updates: false });
         expect(JSON.stringify(res.body)).not.toContain(process.env.TELEGRAM_BOT_TOKEN);
     });
 
@@ -111,13 +107,25 @@ describe('Telegram serverless API', () => {
         });
     });
 
-    it('does not attempt getUpdates polling in webhook mode', async () => {
+    it('detects only the private Telegram chat that starts the matching one-time link', async () => {
+        const nonce = `tp${'a'.repeat(32)}`;
+        global.fetch.mockResolvedValue(telegramResponse([
+            { update_id: 8, message: { text: `/start tp${'b'.repeat(32)}`, chat: { id: 345678, type: 'private', first_name: 'Other' } } },
+            { update_id: 9, message: { text: `/start ${nonce}`, chat: { id: 123456, type: 'private', first_name: 'Ada', username: 'ada' } } },
+        ]));
         const res = responseMock();
 
-        await handler(requestMock('POST', { action: 'discover' }), res);
+        await handler(requestMock('POST', { action: 'discover', nonce }), res);
 
-        expect(res.statusCode).toBe(409);
-        expect(res.body.error).toMatch(/copy the Chat ID from its reply/i);
+        expect(res.body).toEqual({ found: true, chat: { chatId: '123456', title: 'Ada', username: '@ada' } });
+        const [, options] = global.fetch.mock.calls[0];
+        expect(JSON.parse(options.body)).toEqual({ timeout: 0, allowed_updates: ['message'] });
+    });
+
+    it('requires an unguessable connection nonce for chat discovery', async () => {
+        const res = responseMock();
+        await handler(requestMock('POST', { action: 'discover' }), res);
+        expect(res.statusCode).toBe(400);
         expect(global.fetch).not.toHaveBeenCalled();
     });
 
