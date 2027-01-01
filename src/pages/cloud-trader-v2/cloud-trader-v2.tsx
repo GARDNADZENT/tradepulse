@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { DBOT_TABS } from '@/constants/bot-contents';
 import { useStore } from '@/hooks/useStore';
@@ -8,6 +8,7 @@ import './cloud-trader-v2.scss';
 type Page = 'home' | 'bots' | 'history';
 type HistoryTab = 'trades' | 'activity';
 type Range = 'today' | '7d' | '30d' | 'all';
+type WorkerStatus = 'checking' | 'online' | 'offline' | 'unconfigured' | 'unavailable';
 
 const ranges: Array<{ id: Range; label: string }> = [
     { id: 'today', label: 'Today' },
@@ -34,6 +35,8 @@ const CloudTraderV2 = observer(() => {
     const [range, setRange] = useState<Range>('7d');
     const [historyTab, setHistoryTab] = useState<HistoryTab>('trades');
     const [search, setSearch] = useState('');
+    const [workerStatus, setWorkerStatus] = useState<WorkerStatus>('checking');
+    const [workerHeartbeat, setWorkerHeartbeat] = useState<string | null>(null);
     const currency = client?.currency || 'USD';
     const allTrades = getClosedTrades(transactions?.transactions).slice().reverse();
     const todayStart = (() => {
@@ -72,6 +75,37 @@ const CloudTraderV2 = observer(() => {
         };
     }, [rangedTrades]);
 
+    useEffect(() => {
+        let cancelled = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+
+        const refreshWorkerStatus = async () => {
+            try {
+                const response = await fetch('/api/cloud-trader-v2/status', { headers: { Accept: 'application/json' } });
+                if (!response.ok) throw new Error('Worker status endpoint unavailable');
+                const result = await response.json();
+                const validStatuses: WorkerStatus[] = ['online', 'offline', 'unconfigured', 'unavailable'];
+                if (!cancelled) {
+                    setWorkerStatus(validStatuses.includes(result?.status) ? result.status : 'unavailable');
+                    setWorkerHeartbeat(typeof result?.lastHeartbeatAt === 'string' ? result.lastHeartbeatAt : null);
+                }
+            } catch {
+                if (!cancelled) {
+                    setWorkerStatus('unavailable');
+                    setWorkerHeartbeat(null);
+                }
+            } finally {
+                if (!cancelled) timer = setTimeout(refreshWorkerStatus, 30_000);
+            }
+        };
+
+        refreshWorkerStatus();
+        return () => {
+            cancelled = true;
+            if (timer) clearTimeout(timer);
+        };
+    }, []);
+
     const openBuilder = (tab: number) => {
         dashboard?.setActiveTab?.(tab);
     };
@@ -82,6 +116,23 @@ const CloudTraderV2 = observer(() => {
         : page === 'bots'
           ? 'Saved cloud bots, session controls and performance.'
           : 'Settled contracts and bot activity for the selected Deriv account.';
+    const workerHeading = {
+        checking: 'Checking cloud worker status…',
+        online: 'Worker service is online',
+        offline: 'Cloud worker is not connected',
+        unconfigured: 'Cloud worker backend is not configured',
+        unavailable: 'Could not verify cloud worker status',
+    }[workerStatus];
+    const workerMessage = workerStatus === 'online'
+        ? `A recent heartbeat confirms the worker process is online${workerHeartbeat ? ` as of ${new Date(workerHeartbeat).toLocaleTimeString()}` : ''}. This health-only release does not execute trades.`
+        : workerStatus === 'offline'
+          ? 'Deploy the background worker service from this TradePulse repository. Existing browser bots are not 24/7 cloud processes.'
+          : workerStatus === 'unconfigured'
+            ? 'The existing app backend is missing its private database configuration. Configure the TradePulse service environment before starting the worker.'
+            : workerStatus === 'checking'
+              ? 'Checking the same-project worker heartbeat. No bot will start while execution is disabled.'
+              : 'The worker health endpoint or database could not be reached. No bot will start while the service status is unknown.';
+    const workerLabel = workerStatus === 'online' ? 'ONLINE · EXECUTION OFF' : workerStatus === 'checking' ? 'CHECKING…' : 'SETUP REQUIRED';
 
     return <div className='ctv2' data-testid='cloud-trader-v2'>
         <header className='ctv2__topbar'>
@@ -112,10 +163,10 @@ const CloudTraderV2 = observer(() => {
 
                 {!client?.is_logged_in && <div className='ctv2__notice ctv2__notice--account' role='status'><strong>Connect your Deriv account to see account-specific data.</strong><span>Sign in through the existing TradePulse app header; Cloud Trader V2 does not add a separate login.</span></div>}
 
-                <section className='ctv2__cloud-status' aria-label='Cloud execution status'>
-                    <span className='ctv2__status-icon' aria-hidden='true'>!</span>
-                    <div><strong>Cloud worker is not connected</strong><p>This workspace will not start a bot until a secure server-side worker is configured. The existing browser bots are separate and are not 24/7 cloud processes.</p></div>
-                    <span className='ctv2__status-label'>SETUP REQUIRED</span>
+                <section className={`ctv2__cloud-status ${workerStatus === 'online' ? 'is-online' : ''}`} aria-label='Cloud execution status' aria-live='polite'>
+                    <span className='ctv2__status-icon' aria-hidden='true'>{workerStatus === 'online' ? '✓' : '!'}</span>
+                    <div><strong>{workerHeading}</strong><p>{workerMessage}</p></div>
+                    <span className='ctv2__status-label'>{workerLabel}</span>
                 </section>
 
                 {page === 'home' && <>
