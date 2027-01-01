@@ -20,7 +20,8 @@ describe('Cloud Trader strategy catalog', () => {
         expect(screen.getByRole('heading', { name: 'Extreme Digit Reversal' })).toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'Adaptive Ensemble Strategy' })).toBeInTheDocument();
         expect(screen.getAllByRole('button', { name: /Load strategy/i })).toHaveLength(12);
-        expect(screen.getByText(/Preview · Cloud not linked/i)).toBeInTheDocument();
+        expect(screen.getByText(/Preview · Cloud execution off/i)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Switch account' })).toBeInTheDocument();
     });
 
     it('filters strategies and loads a selected strategy to browser-only My Bots', () => {

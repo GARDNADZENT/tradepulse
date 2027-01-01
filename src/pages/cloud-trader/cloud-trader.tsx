@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { generateOAuthURL } from '@/components/shared';
 import { useStore } from '@/hooks/useStore';
 import { DBOT_TABS } from '@/constants/bot-contents';
 import CloudTradingGuide from '../tutorials/cloud-trading-guide';
@@ -47,6 +48,8 @@ const CloudTrader = () => {
     const [section, setSection] = useState<CloudSection>('strategies');
     const [strategyFilter, setStrategyFilter] = useState<StrategyFilter>('all');
     const [copiedNotice, setCopiedNotice] = useState('');
+    const [isSigningIn, setIsSigningIn] = useState(false);
+    const [signInError, setSignInError] = useState('');
     const [copiedBots, setCopiedBots] = useState<string[]>(() => {
         try {
             const stored = JSON.parse(window.localStorage.getItem(COPIED_BOTS_STORAGE_KEY) || '[]');
@@ -71,6 +74,19 @@ const CloudTrader = () => {
         const strategy = BOT_TEMPLATES.find(bot => bot.id === templateId);
         setCopiedBots(current => [...current, `${templateId}-${Date.now()}`]);
         setCopiedNotice(`${strategy?.name || 'Strategy'} loaded to My Bots preview. It has not been deployed or started.`);
+    };
+
+    const startDerivSignIn = async () => {
+        setIsSigningIn(true);
+        setSignInError('');
+        try {
+            const oauthUrl = await generateOAuthURL();
+            if (!oauthUrl) throw new Error('Deriv sign-in is not configured for this site.');
+            window.location.replace(oauthUrl);
+        } catch (error) {
+            setSignInError(error instanceof Error ? error.message : 'Unable to start Deriv sign-in.');
+            setIsSigningIn(false);
+        }
     };
 
     const goToLocalTab = (tab: number) => dashboard.setActiveTab(tab);
@@ -294,7 +310,13 @@ const CloudTrader = () => {
         <div className='cloud-trader' data-testid='cloud-trader-page'>
             <header className='cloud-trader__globalbar'>
                 <div className='cloud-trader__global-brand'><span aria-hidden='true'>☁</span><strong>Cloud Trader</strong><small>Strategies workspace</small></div>
-                <div className='cloud-trader__global-status'><span><i /> Preview · Cloud not linked</span><strong>{accountId}</strong></div>
+                <div className='cloud-trader__global-status'>
+                    <span><i /> Preview · Cloud execution off</span>
+                    <strong>{accountId}</strong>
+                    <button type='button' className='cloud-trader__deriv-signin' onClick={startDerivSignIn} disabled={isSigningIn}>
+                        {isSigningIn ? 'Opening Deriv…' : client?.loginid ? 'Switch account' : 'Sign in with Deriv'}
+                    </button>
+                </div>
             </header>
             <div className='cloud-trader__workspace'>
             <aside className='cloud-trader__sidebar' aria-label='Cloud Trader navigation'>
@@ -334,6 +356,7 @@ const CloudTrader = () => {
                     <div className='cloud-trader__topbar-status'><span className='cloud-trader__status-dot' /> Cloud session not linked</div>
                 </header>
                 {section !== 'guide' && <div className='cloud-trader__account-note'>Account in main app: <strong>{accountId}</strong><span>{accountType}</span> · Cloud access is separate and not connected.</div>}
+                {signInError && <div className='cloud-trader__signin-error' role='alert'>{signInError}</div>}
                 <div className={`cloud-trader__content${section === 'guide' ? ' cloud-trader__content--guide' : section === 'strategies' || section === 'bots' ? ' cloud-trader__content--catalog' : ''}`}>
                     {renderSection()}
                 </div>

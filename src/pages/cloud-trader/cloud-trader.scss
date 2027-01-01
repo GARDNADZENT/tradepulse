@@ -1008,6 +1008,35 @@
     white-space: nowrap;
 }
 
+.cloud-trader__deriv-signin {
+    min-height: 1.7rem;
+    padding: 0.2rem 0.65rem;
+    border: 1px solid #5276bc;
+    border-radius: 0.35rem;
+    background: #1d315c;
+    color: #fff;
+    cursor: pointer;
+    font-size: 0.8rem;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.cloud-trader__deriv-signin:hover:not(:disabled) {
+    background: #29457f;
+}
+
+.cloud-trader__deriv-signin:disabled {
+    cursor: progress;
+    opacity: 0.7;
+}
+
+.cloud-trader__signin-error {
+    padding: 0.6rem 1rem;
+    background: #fff1f0;
+    color: #a2281d;
+    font-size: 1rem;
+}
+
 .cloud-trader__workspace {
     display: grid;
     min-height: 0;
