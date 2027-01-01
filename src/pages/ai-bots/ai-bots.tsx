@@ -26,6 +26,7 @@ import {
 } from './virtual-gate';
 import { clearVirtualGate, readVirtualGate, writeVirtualGate } from './virtual-gate-storage';
 import './ai-bots.scss';
+import './cloud-bots.scss';
 import CloudTraderHome from './cloud-trader-home';
 import './cloud-trader-layout.scss';
 
@@ -44,6 +45,77 @@ const sendCloudTraderTelegramAlert = (details: {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'trade-settled', chatId, ...details }),
     }).catch(() => undefined);
+};
+
+type SavedCloudBot = {
+    id: string;
+    name: string;
+    strategyId: RiskManagerAIBotId;
+    marketScope: string;
+    stake: string;
+    ticks: string;
+    takeProfit: string;
+    stopLoss: string;
+    martingale: string;
+    entryCount: number;
+    recoveryCount: number;
+    matchDigitCount: number;
+    virtualLosses: string;
+    trades: number;
+    wins: number;
+    losses: number;
+    profit: number;
+    createdAt: number;
+};
+
+const CLOUD_BOTS_STORAGE_KEY = 'cloud_trader_saved_bots';
+const readSavedCloudBots = (): SavedCloudBot[] => {
+    if (typeof window === 'undefined') return [];
+    try {
+        const saved = JSON.parse(window.localStorage.getItem(CLOUD_BOTS_STORAGE_KEY) || '[]');
+        if (!Array.isArray(saved)) return [];
+        return saved.filter(bot => bot && typeof bot.id === 'string' && RISK_MANAGER_AI_BOTS.some(preset => preset.id === bot.strategyId)).map(bot => ({
+            ...bot,
+            name: String(bot.name || 'My bot').slice(0, 60),
+            marketScope: String(bot.marketScope || 'ALL'),
+            stake: String(bot.stake ?? '0.5'),
+            ticks: String(bot.ticks ?? '1'),
+            takeProfit: String(bot.takeProfit ?? '5'),
+            stopLoss: String(bot.stopLoss ?? '30'),
+            martingale: String(bot.martingale ?? '2'),
+            entryCount: Number(bot.entryCount) || 5,
+            recoveryCount: Number(bot.recoveryCount) || 3,
+            matchDigitCount: Number(bot.matchDigitCount) || 5,
+            virtualLosses: String(bot.virtualLosses ?? '1'),
+            trades: Math.max(0, Number(bot.trades) || 0),
+            wins: Math.max(0, Number(bot.wins) || 0),
+            losses: Math.max(0, Number(bot.losses) || 0),
+            profit: Number.isFinite(Number(bot.profit)) ? Number(bot.profit) : 0,
+            createdAt: Number(bot.createdAt) || Date.now(),
+        }));
+    } catch {
+        return [];
+    }
+};
+const writeSavedCloudBots = (bots: SavedCloudBot[]) => {
+    try {
+        window.localStorage.setItem(CLOUD_BOTS_STORAGE_KEY, JSON.stringify(bots));
+    } catch {
+        // Keep the in-memory bot usable if browser storage is full or unavailable.
+    }
+};
+const recordSavedCloudBotTrade = (botId: string | null, profit: number) => {
+    if (!botId || typeof window === 'undefined') return readSavedCloudBots();
+    const bots = readSavedCloudBots();
+    const updated = bots.map(bot => bot.id !== botId ? bot : {
+        ...bot,
+        trades: bot.trades + 1,
+        wins: bot.wins + (profit > 0 ? 1 : 0),
+        losses: bot.losses + (profit <= 0 ? 1 : 0),
+        profit: Number((bot.profit + profit).toFixed(2)),
+    });
+    writeSavedCloudBots(updated);
+    return updated;
 };
 
 const RobotIcon: React.FC = () => (
@@ -318,8 +390,8 @@ const TradingRuleBox: React.FC<{
 };
 
 const CloudTraderSideNav: React.FC<{
-    activeSection: 'home' | 'strategies';
-    onNavigate: (section: 'home' | 'strategies') => void;
+    activeSection: 'home' | 'cloud-bots' | 'strategies';
+    onNavigate: (section: 'home' | 'cloud-bots' | 'strategies') => void;
 }> = ({ activeSection, onNavigate }) => (
     <aside className='ctai-nav' aria-label='Cloud Trader AI navigation'>
         <div className='ctai-nav__brand'>
@@ -329,6 +401,9 @@ const CloudTraderSideNav: React.FC<{
         <nav>
             <button type='button' className={activeSection === 'home' ? 'is-active' : ''} aria-current={activeSection === 'home' ? 'page' : undefined} onClick={() => onNavigate('home')}>
                 <svg viewBox='0 0 24 24' aria-hidden='true'><path d='m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1z' /></svg><span>Home</span>
+            </button>
+            <button type='button' className={activeSection === 'cloud-bots' ? 'is-active' : ''} aria-current={activeSection === 'cloud-bots' ? 'page' : undefined} onClick={() => onNavigate('cloud-bots')}>
+                <svg viewBox='0 0 24 24' aria-hidden='true'><rect x='4' y='5' width='16' height='14' rx='2' /><path d='M8 9h8M8 13h5' /></svg><span>Cloud Bots</span>
             </button>
             <button type='button' className={activeSection === 'strategies' ? 'is-active' : ''} aria-current={activeSection === 'strategies' ? 'page' : undefined} onClick={() => onNavigate('strategies')}>
                 <svg viewBox='0 0 24 24' aria-hidden='true'><circle cx='12' cy='12' r='8.5' /><path d='m14.8 9.2-1.7 4-3.9 1.6 1.7-3.9z' /></svg><span>Strategies</span>
@@ -342,8 +417,13 @@ const AIBots = observer(() => {
     const currency = client?.currency || 'USD';
 
     const [selectedBotId, setSelectedBotId] = useState<RiskManagerAIBotId | null>(null);
-    const [activeSection, setActiveSection] = useState<'home' | 'strategies'>('home');
+    const [activeSection, setActiveSection] = useState<'home' | 'cloud-bots' | 'strategies'>('home');
     const [isStrategyWorkspaceOpen, setIsStrategyWorkspaceOpen] = useState(false);
+    const [savedCloudBots, setSavedCloudBots] = useState<SavedCloudBot[]>(readSavedCloudBots);
+    const [botNameInput, setBotNameInput] = useState('');
+    const [activeSavedBotId, setActiveSavedBotId] = useState<string | null>(null);
+    const [pendingAutoStartId, setPendingAutoStartId] = useState<string | null>(null);
+    const [cloudBotSearch, setCloudBotSearch] = useState('');
     const selectedBot = useMemo(
         () => RISK_MANAGER_AI_BOTS.find(b => b.id === selectedBotId) || null,
         [selectedBotId]
@@ -438,6 +518,7 @@ const AIBots = observer(() => {
         virtualLossesRequired: 1,
         currency: 'USD',
         accountKey: '',
+        savedBotId: null as string | null,
     });
 
     configRef.current = {
@@ -456,6 +537,7 @@ const AIBots = observer(() => {
         currency,
         accountKey: String(client?.loginid || (api_base as any)?.account_info?.loginid ||
             (typeof window !== 'undefined' ? window.localStorage?.getItem('active_loginid') : '') || ''),
+        savedBotId: activeSavedBotId,
     };
 
     const stopScannerInternal = useCallback((reason?: string) => {
@@ -469,6 +551,7 @@ const AIBots = observer(() => {
         setVirtualMode(false);
         setIsRunning(false);
         setIsExecutingTrade(false);
+        setActiveSavedBotId(null);
         if (reason) {
             setFooterMessage(reason);
         }
@@ -478,8 +561,83 @@ const AIBots = observer(() => {
     // preset keeps the original scanner list. One source of truth for the page.
     const activeMarkets = useMemo(() => marketsForBot(selectedBotId), [selectedBotId]);
 
+    const handleCreateCloudBot = () => {
+        if (!selectedBot) return;
+        const name = botNameInput.trim();
+        if (!name) {
+            setFooterMessage('Enter a name for your bot before creating it.');
+            return;
+        }
+        const existingBot = savedCloudBots.find(bot => bot.id === activeSavedBotId);
+        const savedBot: SavedCloudBot = {
+            id: existingBot?.id || `bot-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            name,
+            strategyId: selectedBot.id,
+            marketScope,
+            stake: stakeInput,
+            ticks: ticksInput,
+            takeProfit: takeProfitInput,
+            stopLoss: stopLossInput,
+            martingale: martingaleInput,
+            entryCount,
+            recoveryCount,
+            matchDigitCount,
+            virtualLosses: virtualLossesInput,
+            trades: existingBot?.trades ?? 0,
+            wins: existingBot?.wins ?? 0,
+            losses: existingBot?.losses ?? 0,
+            profit: existingBot?.profit ?? 0,
+            createdAt: existingBot?.createdAt ?? Date.now(),
+        };
+        const updatedBots = existingBot
+            ? savedCloudBots.map(bot => bot.id === existingBot.id ? savedBot : bot)
+            : [savedBot, ...savedCloudBots];
+        writeSavedCloudBots(updatedBots);
+        setSavedCloudBots(updatedBots);
+        setActiveSavedBotId(null);
+        setActiveSection('cloud-bots');
+        setIsStrategyWorkspaceOpen(false);
+    };
+
+    const handleDeleteCloudBot = (botId: string) => {
+        if (activeSavedBotId === botId && isRunning) {
+            setFooterMessage('Stop this bot before removing it.');
+            return;
+        }
+        const updatedBots = savedCloudBots.filter(bot => bot.id !== botId);
+        writeSavedCloudBots(updatedBots);
+        setSavedCloudBots(updatedBots);
+    };
+
+    const handleOpenSavedCloudBot = (savedBot: SavedCloudBot, shouldStart = true) => {
+        if (isRunning) {
+            setFooterMessage('Stop the running bot before switching to another saved bot.');
+            return;
+        }
+        const preset = RISK_MANAGER_AI_BOTS.find(bot => bot.id === savedBot.strategyId);
+        if (!preset) return;
+        stopScannerInternal();
+        setSelectedBotId(savedBot.strategyId);
+        setActiveSavedBotId(savedBot.id);
+        setActiveSection('strategies');
+        setIsStrategyWorkspaceOpen(true);
+        setBotNameInput(savedBot.name);
+        setMarketScope(marketsForBot(savedBot.strategyId).some(market => market.symbol === savedBot.marketScope) || savedBot.marketScope === 'ALL' ? savedBot.marketScope : 'ALL');
+        setStakeInput(savedBot.stake);
+        setTicksInput(savedBot.ticks);
+        setTakeProfitInput(savedBot.takeProfit);
+        setStopLossInput(savedBot.stopLoss);
+        setMartingaleInput(savedBot.martingale);
+        setEntryCount(savedBot.entryCount);
+        setRecoveryCount(savedBot.recoveryCount);
+        setMatchDigitCount(savedBot.matchDigitCount);
+        setVirtualLossesInput(savedBot.virtualLosses);
+        setPendingAutoStartId(shouldStart ? savedBot.id : null);
+    };
+
     const handleOpenBot = (bot: RiskManagerAIBotCard) => {
         stopScannerInternal();
+        setBotNameInput(bot.title);
         setActiveSection('strategies');
         setIsStrategyWorkspaceOpen(true);
         setSelectedBotId(bot.id);
@@ -765,6 +923,7 @@ const AIBots = observer(() => {
 
                     // A refused buy is not a loss and never moves the stake.
                     if (opened) {
+                        setSavedCloudBots(recordSavedCloudBotTrade(cfg.savedBotId, profit));
                         sendCloudTraderTelegramAlert({
                             strategy: RISK_MANAGER_AI_BOTS.find(bot => bot.id === cfg.selectedBotId)?.title || 'Cloud Trader AI strategy',
                             market: marketLabel,
@@ -861,6 +1020,7 @@ const AIBots = observer(() => {
                 if (settledHandled) return;
                 settledHandled = true;
                 if (opened) {
+                    setSavedCloudBots(recordSavedCloudBotTrade(cfg.savedBotId, profit));
                     sendCloudTraderTelegramAlert({
                         strategy: RISK_MANAGER_AI_BOTS.find(bot => bot.id === cfg.selectedBotId)?.title || 'Cloud Trader AI strategy',
                         market: marketLabel,
@@ -1300,6 +1460,12 @@ const AIBots = observer(() => {
         }
     };
 
+    useEffect(() => {
+        if (!pendingAutoStartId || !isStrategyWorkspaceOpen || selectedBotId !== savedCloudBots.find(bot => bot.id === pendingAutoStartId)?.strategyId) return;
+        setPendingAutoStartId(null);
+        handleToggleScanner();
+    }, [pendingAutoStartId, isStrategyWorkspaceOpen, selectedBotId]);
+
     const marketRows: LiveMarketSnapshot[] = useMemo(() => {
         if (!selectedBot) return [];
         // Reference tickVersion so memo updates as live ticks stream in
@@ -1338,16 +1504,22 @@ const AIBots = observer(() => {
         [marketRows, marketScope]
     );
 
-    const handleNavigateSection = (section: 'home' | 'strategies') => {
+    const visibleCloudBots = useMemo(() => {
+        const query = cloudBotSearch.trim().toLowerCase();
+        return savedCloudBots.filter(bot => !query || `${bot.name} ${RISK_MANAGER_AI_BOTS.find(preset => preset.id === bot.strategyId)?.title || ''}`.toLowerCase().includes(query));
+    }, [savedCloudBots, cloudBotSearch]);
+
+    const handleNavigateSection = (section: 'home' | 'cloud-bots' | 'strategies') => {
         setActiveSection(section);
         if (section === 'strategies') setIsStrategyWorkspaceOpen(isRunning);
+        if (section === 'cloud-bots') setIsStrategyWorkspaceOpen(false);
     };
     const handleOpenStrategiesFromHome = () => {
         setActiveSection('strategies');
         setIsStrategyWorkspaceOpen(isRunning);
     };
 
-    if (!selectedBot || activeSection === 'home' || !isStrategyWorkspaceOpen) {
+    if (!selectedBot || activeSection === 'home' || activeSection === 'cloud-bots' || !isStrategyWorkspaceOpen) {
         return (
             <div className='ctai-layout' data-testid='rm-ai-bots-page'>
                 <CloudTraderSideNav activeSection={activeSection} onNavigate={handleNavigateSection} />
@@ -1358,6 +1530,44 @@ const AIBots = observer(() => {
                             activeBotName={isRunning ? selectedBot?.title ?? null : null}
                             onOpenStrategies={handleOpenStrategiesFromHome}
                         />
+                    ) : activeSection === 'cloud-bots' ? (
+                        <div className='rm-ai-bots rm-ai-bots--catalog ctai-cloud-bots' data-testid='cloud-bots-page'>
+                            <header className='rm-ai-bots__page-header'>
+                                <div>
+                                    <span className='rm-ai-bots__eyebrow'>TRADESPULSE · BOT LIBRARY</span>
+                                    <h1 className='rm-ai-bots__page-title'>Cloud Bots</h1>
+                                    <p className='rm-ai-bots__page-subtitle'>Your saved strategy setups. Bots stay stopped until you start them.</p>
+                                </div>
+                                <button type='button' className='ctai-cloud-bots__new' onClick={() => { setActiveSection('strategies'); setIsStrategyWorkspaceOpen(false); }}>＋ New bot</button>
+                            </header>
+                            <div className='ctai-cloud-bots__toolbar'>
+                                <div className='ctai-cloud-bots__tabs' aria-label='Bot status'>All ({savedCloudBots.length}) <span>Running ({isRunning && activeSavedBotId ? 1 : 0})</span> <span>Not running ({savedCloudBots.length - (isRunning && activeSavedBotId ? 1 : 0)})</span></div>
+                                <label className='ctai-cloud-bots__search'><span aria-hidden='true'>⌕</span><input type='search' aria-label='Search saved bots' placeholder='Search bots' value={cloudBotSearch} onChange={event => setCloudBotSearch(event.target.value)} /></label>
+                            </div>
+                            {visibleCloudBots.length ? (
+                                <div className='ctai-cloud-bots__grid'>
+                                    {visibleCloudBots.map(savedBot => {
+                                        const preset = RISK_MANAGER_AI_BOTS.find(bot => bot.id === savedBot.strategyId)!;
+                                        const running = isRunning && activeSavedBotId === savedBot.id;
+                                        return <article className='ctai-cloud-bots__card' key={savedBot.id}>
+                                            <div className='ctai-cloud-bots__card-head'><h2>{savedBot.name}</h2><span className={running ? 'is-running' : ''}><i />{running ? 'Running' : 'Not running'}</span></div>
+                                            <p className='ctai-cloud-bots__strategy'>{preset.title} · {savedBot.marketScope === 'ALL' ? 'All markets' : marketsForBot(savedBot.strategyId).find(market => market.symbol === savedBot.marketScope)?.label || savedBot.marketScope}</p>
+                                            <p className='ctai-cloud-bots__description'>{preset.description}</p>
+                                            <div className='ctai-cloud-bots__metrics'><span>Trades <b>{savedBot.trades}</b></span><span>Win/Loss <b>{savedBot.wins}/{savedBot.losses}</b></span><span>Profit <b className={savedBot.profit < 0 ? 'is-negative' : ''}>{savedBot.profit.toFixed(2)} {currency}</b></span></div>
+                                            <div className='ctai-cloud-bots__risk'><span>TP <b>{savedBot.takeProfit} {currency}</b></span><span>SL <b>{savedBot.stopLoss} {currency}</b></span><span>Stake <b>{savedBot.stake} {currency}</b></span><span>After loss <b>{savedBot.martingale}× stake</b></span></div>
+                                            <div className='ctai-cloud-bots__actions'>
+                                                <button type='button' className='ctai-cloud-bots__start' onClick={() => running ? handleToggleScanner() : handleOpenSavedCloudBot(savedBot, true)}>{running ? 'Ⅱ Pause' : '▶ Start'}</button>
+                                                <button type='button' className='ctai-cloud-bots__details' onClick={() => handleOpenSavedCloudBot(savedBot, false)}>ⓘ View bot details</button>
+                                                <button type='button' className='ctai-cloud-bots__delete' aria-label={`Delete ${savedBot.name}`} onClick={() => handleDeleteCloudBot(savedBot.id)}>Delete</button>
+                                            </div>
+                                        </article>;
+                                    })}
+                                </div>
+                            ) : (
+                                <div className='ctai-cloud-bots__empty'><h2>{savedCloudBots.length ? 'No bots match that search' : 'No saved bots yet'}</h2><p>Choose a strategy, configure its markets and risk limits, then create a bot to see it here.</p><button type='button' className='ctai-cloud-bots__start' onClick={() => { setActiveSection('strategies'); setIsStrategyWorkspaceOpen(false); }}>Browse strategies</button></div>
+                            )}
+                            <p className='ctai-cloud-bots__note'>Bots run in this browser session using your connected Deriv account; they are not 24/7 background cloud processes.</p>
+                        </div>
                     ) : (
                         <div className='rm-ai-bots rm-ai-bots--catalog'>
                             <header className='rm-ai-bots__page-header'>
@@ -1480,6 +1690,9 @@ const AIBots = observer(() => {
                     <div className='rm-ai-scanner__topbar-info'>
                         <h2 className='rm-ai-scanner__topbar-title'>{selectedBot.title}</h2>
                         <p className='rm-ai-scanner__topbar-desc'>{selectedBot.description}</p>
+                        <div className='ctai-strategy-tags' aria-label='Strategy characteristics'>
+                            <span>Digit patterns</span><span>{selectedBot.hasRecovery ? 'Recovery rules' : 'Entry rules'}</span><span>Risk limits configurable</span>
+                        </div>
                     </div>
                     <div className='rm-ai-scanner__topbar-actions'>
                         <button
@@ -1786,6 +1999,14 @@ const AIBots = observer(() => {
                                 );
                             })}
                         </div>
+                    </section>
+                    <section className='rm-ai-scanner__deploy-card' aria-labelledby='ai-scanner-deploy-title'>
+                        <h3 id='ai-scanner-deploy-title'>Deploy</h3>
+                        <label htmlFor='ai-scanner-bot-name'>Bot name</label>
+                        <input id='ai-scanner-bot-name' type='text' maxLength={60} value={botNameInput} disabled={isRunning} onChange={event => setBotNameInput(event.target.value)} placeholder={selectedBot.title} />
+                        <p>Uses the Deriv account selected in the header. Saved bots stay stopped until you start them from Cloud Bots.</p>
+                        <button type='button' onClick={handleCreateCloudBot} disabled={isRunning || !botNameInput.trim()}>▣ {activeSavedBotId ? 'Save changes' : 'Create bot'}</button>
+                        <small>Starting runs this strategy in your browser session; it is not a 24/7 cloud process.</small>
                     </section>
                 </div>
 

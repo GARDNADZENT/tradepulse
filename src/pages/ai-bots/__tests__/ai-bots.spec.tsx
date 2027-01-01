@@ -93,7 +93,22 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         jest.clearAllMocks();
         mockTickListener = null;
         mockLoginId = `VRTC_TEST_${++mockAccountSerial}`;
+        window.localStorage.removeItem('cloud_trader_saved_bots');
         Object.keys(mockTickBuffers).forEach(k => delete mockTickBuffers[k]);
+    });
+
+    it('creates a configured bot and shows it stopped in Cloud Bots', () => {
+        renderStrategies();
+        fireEvent.click(screen.getAllByRole('button', { name: /Load strategy/i })[0]);
+        expect(screen.getByTestId('rm-ai-scanner-workspace')).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText('Bot name'), { target: { value: 'My digit bot' } });
+        fireEvent.click(screen.getByRole('button', { name: /Create bot/i }));
+
+        expect(screen.getByTestId('cloud-bots-page')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Cloud Bots' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'My digit bot' })).toBeInTheDocument();
+        expect(screen.getByText('Not running')).toBeInTheDocument();
+        expect(JSON.parse(window.localStorage.getItem('cloud_trader_saved_bots') || '[]')).toHaveLength(1);
     });
 
     it('renders the Home overview first and shows all 10 strategy cards in the Strategies section', () => {
