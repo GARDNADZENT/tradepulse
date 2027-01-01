@@ -154,7 +154,6 @@ const TutorialsTabMobile = observer(({ tutorial_tabs, prev_active_tutorials }: T
                     'tutorials-mobile__faq': active_tab_tutorials === 1,
                     'tutorials-mobile__qs-guide': active_tab_tutorials === 2,
                     'tutorials-mobile__search': active_tab_tutorials === 3,
-                    'tutorials-mobile__cloud-trading': active_tab_tutorials === 4,
                 })}
                 ref={scroll_ref}
             >

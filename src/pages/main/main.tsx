@@ -59,6 +59,7 @@ const TradePulse = React.lazy(() =>
     import('../tradepulse').then(mod => ({ default: mod.TradePulse }))
 );
 const MarketScanner = React.lazy(() => import('../market-scanner/market-scanner'));
+const CloudTrader = React.lazy(() => import('../cloud-trader/cloud-trader'));
 
 const AppWrapper = observer(() => {
     const { connectionStatus } = useApiBase();
@@ -106,6 +107,7 @@ const AppWrapper = observer(() => {
         'digits_analysis',
         'tradepulse',
         'market_scanner',
+        'cloud_trader',
     ];
 
     const { isDesktop } = useDevice();
@@ -165,7 +167,7 @@ const AppWrapper = observer(() => {
 
     React.useEffect(() => {
         const el_dashboard = document.getElementById('id-dbot-dashboard');
-        const el_last = document.getElementById('id-market-scanner');
+        const el_last = document.getElementById('id-cloud-trader');
         if (!el_dashboard || !el_last) return;
 
         const observer_dashboard = new window.IntersectionObserver(
@@ -637,6 +639,21 @@ const AppWrapper = observer(() => {
                                 id='id-market-scanner'
                             >
                                 <MarketScanner />
+                            </div>
+
+                            {/* 15: Cloud Trader */}
+                            <div
+                                label={
+                                    <>
+                                        <svg width='15' height='15' viewBox='0 0 24 24' fill='none' aria-hidden='true'>
+                                            <path d='M7.5 18.5h9a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 6.3 9.1a4.8 4.8 0 0 0 1.2 9.4Z' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round' />
+                                        </svg>
+                                        <Localize i18n_default_text='Cloud Trader' />
+                                    </>
+                                }
+                                id='id-cloud-trader'
+                            >
+                                <CloudTrader />
                             </div>
                         </Tabs>
                         {isDesktop && (
