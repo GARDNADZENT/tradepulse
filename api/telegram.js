@@ -1,6 +1,20 @@
+const crypto = require('crypto');
 const rateLimits = new Map();
 
 const json = (res, status, payload) => res.status(status).setHeader('Cache-Control', 'no-store').json(payload);
+const webhookSecret = () => crypto.createHash('sha256').update(`tradepulse-telegram:${process.env.TELEGRAM_BOT_TOKEN || ''}`).digest('hex');
+const productionWebhookUrl = req => {
+    const configuredHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    const requestHost = req.headers['x-forwarded-host'] || req.headers.host;
+    const host = configuredHost || (process.env.VERCEL_ENV === 'production' ? requestHost : '');
+    if (!host) return '';
+    try {
+        const normalizedHost = new URL(String(host).includes('://') ? String(host) : `https://${host}`).host;
+        return `https://${normalizedHost}/api/telegram-webhook`;
+    } catch {
+        return '';
+    }
+};
 const safeText = (value, max = 80) => String(value ?? '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, max);
 const html = value => safeText(value, 180).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const validChatId = value => /^-?\d{5,20}$/.test(String(value ?? '').trim());
@@ -25,7 +39,8 @@ const telegramCall = async (method, payload = {}) => {
 
 const isSameOrigin = req => {
     const host = req.headers['x-forwarded-host'] || req.headers.host;
-    if (!host || !req.headers.origin) return false;
+    if (!host) return false;
+    if (!req.headers.origin) return req.method === 'GET' && req.headers['sec-fetch-site'] !== 'cross-site';
     try {
         const origin = new URL(req.headers.origin);
         return origin.host === host && ['https:', 'http:'].includes(origin.protocol);
@@ -158,9 +173,19 @@ module.exports = async function handler(req, res) {
 
     if (req.method === 'GET') {
         const bot = await telegramCall('getMe');
-        if (bot.missingConfiguration) return json(res, 200, { configured: false });
-        if (!bot.ok) return json(res, 502, { configured: true, error: 'Telegram could not verify this bot right now.' });
-        return json(res, 200, { configured: true, bot: { username: bot.result.username ? `@${safeText(bot.result.username, 50)}` : '', name: safeText(bot.result.first_name, 80) } });
+        if (bot.missingConfiguration) return json(res, 200, { configured: false, verified: false, webhookReady: false });
+        if (!bot.ok) {
+            const error = bot.description === 'Unauthorized'
+                ? 'Telegram rejected this bot token. It must be replaced before the bot can work.'
+                : bot.description || 'Telegram could not verify this bot right now.';
+            return json(res, 200, { configured: true, verified: false, webhookReady: false, error });
+        }
+        return json(res, 200, {
+            configured: true,
+            verified: true,
+            webhookReady: false,
+            bot: { username: bot.result.username ? `@${safeText(bot.result.username, 50)}` : '', name: safeText(bot.result.first_name, 80) },
+        });
     }
 
     if (req.method !== 'POST') {
@@ -171,27 +196,28 @@ module.exports = async function handler(req, res) {
     if (!allowRate(req)) return json(res, 429, { error: 'Too many Telegram requests. Wait a minute and try again.' });
 
     const { action } = req.body || {};
-    if (action === 'discover') {
-        const updates = await telegramCall('getUpdates', { limit: 100, timeout: 0, allowed_updates: ['message', 'channel_post'] });
-        if (updates.missingConfiguration) return json(res, 503, { error: 'Telegram is not configured on the server.' });
-        if (!updates.ok) return json(res, 502, { error: 'Could not read recent bot messages. Open the bot and send /start, then try again.' });
-        const chats = new Map();
-        const receivedUpdates = updates.result || [];
-        for (const update of receivedUpdates) {
-            const message = update.message || update.channel_post;
-            const chat = message?.chat;
-            if (chat?.id && ['private', 'group', 'supergroup', 'channel'].includes(chat.type)) chats.set(String(chat.id), chatLabel(chat));
-            if (update.message?.text && /^\/start(?:@\w+)?(?:\s|$)/i.test(update.message.text) && chat?.id) {
-                await telegramCall('sendMessage', {
-                    chat_id: chat.id,
-                    text: `TradePulse alerts are ready. Return to TradePulse and click Find my chats to connect this chat. Chat ID: ${chat.id}`,
-                    disable_web_page_preview: true,
-                });
-            }
+    if (action === 'setup-webhook') {
+        if (!process.env.TELEGRAM_BOT_TOKEN) return json(res, 503, { error: 'Telegram bot is not configured.' });
+        const bot = await telegramCall('getMe');
+        if (!bot.ok) {
+            const error = bot.description === 'Unauthorized'
+                ? 'Telegram rejected this bot token. It must be replaced before the bot can work.'
+                : bot.description || 'Telegram could not verify this bot right now.';
+            return json(res, 502, { error });
         }
-        const latestUpdateId = receivedUpdates.reduce((latest, update) => Math.max(latest, Number(update.update_id) || 0), -1);
-        if (latestUpdateId >= 0) await telegramCall('getUpdates', { offset: latestUpdateId + 1, limit: 1, timeout: 0, allowed_updates: ['message', 'channel_post'] });
-        return json(res, 200, { chats: [...chats.values()].slice(-20) });
+        const webhookUrl = productionWebhookUrl(req);
+        if (!webhookUrl) return json(res, 503, { error: 'Open TradePulse on its production site to connect Telegram.' });
+        const configured = await telegramCall('setWebhook', {
+            url: webhookUrl,
+            secret_token: webhookSecret(),
+            allowed_updates: ['message'],
+        });
+        if (!configured.ok) return json(res, 502, { error: configured.description || 'Telegram could not enable bot replies.' });
+        return json(res, 200, { configured: true, verified: true, webhookReady: true });
+    }
+
+    if (action === 'discover') {
+        return json(res, 409, { error: 'Send /start to the bot and copy the Chat ID from its reply.' });
     }
 
     const chatId = String(req.body?.chatId ?? '').trim();

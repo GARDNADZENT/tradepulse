@@ -132,14 +132,14 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         await waitFor(() => expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument());
     });
 
-    it('renders the Home overview first and shows all 10 strategy cards in the Strategies section', () => {
+    it('renders the Home overview first and shows all 10 strategy cards in the Strategies section', async () => {
         render(<AIBots />);
         expect(screen.getByTestId('cloud-trader-home')).toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'Trading overview' })).toBeInTheDocument();
         expect(screen.getByText('Telegram notifications')).toBeInTheDocument();
         expect(screen.getByText('Not connected')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Configure Telegram' }));
-        expect(screen.getByRole('status')).toHaveTextContent(/Telegram notifications are currently unavailable/i);
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/Telegram notifications are currently unavailable/i));
         expect(screen.queryByText(/Server setup required/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/TELEGRAM_BOT_TOKEN/i)).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Close' }));
