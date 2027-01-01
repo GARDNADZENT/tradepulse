@@ -1,0 +1,17 @@
+FROM node:22-bookworm-slim
+
+ENV NODE_ENV=production
+WORKDIR /app/worker
+
+COPY worker/package.json worker/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+COPY worker/index.mjs ./index.mjs
+COPY worker/runner-state.mjs ./runner-state.mjs
+COPY server/cloud-trader.js /app/server/cloud-trader.js
+COPY src/pages/ai-bots/ai-bot-presets.ts /app/src/pages/ai-bots/ai-bot-presets.ts
+COPY src/pages/ai-bots/public-strategy-reference.ts /app/src/pages/ai-bots/public-strategy-reference.ts
+COPY src/pages/ai-bots/virtual-recovery.ts /app/src/pages/ai-bots/virtual-recovery.ts
+
+USER node
+CMD ["npm", "start"]

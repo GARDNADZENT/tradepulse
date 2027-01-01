@@ -51,7 +51,9 @@ describe('Telegram serverless API', () => {
     });
 
     it('reports a verified bot without returning its configured secret', async () => {
-        global.fetch.mockResolvedValue(telegramResponse({ id: 10, first_name: 'Trader Bot', username: 'TraderBot' }));
+        global.fetch
+            .mockResolvedValueOnce(telegramResponse({ id: 10, first_name: 'Trader Bot', username: 'TraderBot' }))
+            .mockResolvedValueOnce(telegramResponse({ url: '' }));
         const res = responseMock();
 
         await handler(requestMock('GET'), res);
@@ -67,7 +69,9 @@ describe('Telegram serverless API', () => {
     });
 
     it('allows same-origin browser GETs without an Origin header for bot status', async () => {
-        global.fetch.mockResolvedValue(telegramResponse({ id: 10, first_name: 'Trader Bot', username: 'TraderBot' }));
+        global.fetch
+            .mockResolvedValueOnce(telegramResponse({ id: 10, first_name: 'Trader Bot', username: 'TraderBot' }))
+            .mockResolvedValueOnce(telegramResponse({ url: '' }));
         const req = requestMock('GET');
         delete req.headers.origin;
         const res = responseMock();
@@ -81,16 +85,47 @@ describe('Telegram serverless API', () => {
     it('prepares short-lived automatic chat detection without exposing the bot token', async () => {
         global.fetch
             .mockResolvedValueOnce(telegramResponse({ id: 10, first_name: 'Trader Bot', username: 'TraderBot' }))
+            .mockResolvedValueOnce(telegramResponse({ url: '' }))
             .mockResolvedValueOnce(telegramResponse(true));
         const res = responseMock();
 
         await handler(requestMock('POST', { action: 'setup-polling' }), res);
 
-        expect(res.body).toEqual({ configured: true, verified: true, pollingReady: true });
-        const [url, options] = global.fetch.mock.calls[1];
+        expect(res.body).toEqual({ configured: true, verified: true, pollingReady: true, webhookReady: false });
+        const [url, options] = global.fetch.mock.calls[2];
         expect(url).toContain('/deleteWebhook');
         expect(JSON.parse(options.body)).toEqual({ drop_pending_updates: false });
         expect(JSON.stringify(res.body)).not.toContain(process.env.TELEGRAM_BOT_TOKEN);
+    });
+
+    it('keeps an existing webhook online instead of taking over updates for polling', async () => {
+        global.fetch
+            .mockResolvedValueOnce(telegramResponse({ id: 10, first_name: 'Trader Bot', username: 'TraderBot' }))
+            .mockResolvedValueOnce(telegramResponse({ url: 'https://tradepulse.example/api/telegram-webhook' }));
+        const res = responseMock();
+        await handler(requestMock('POST', { action: 'setup-polling' }), res);
+        expect(res.body).toMatchObject({ pollingReady: false, webhookReady: true });
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(global.fetch.mock.calls.some(([url]) => String(url).includes('/deleteWebhook'))).toBe(false);
+    });
+
+    it('installs the authenticated webhook after one-time chat discovery', async () => {
+        global.fetch
+            .mockResolvedValueOnce(telegramResponse({ id: 10, first_name: 'Trader Bot', username: 'TraderBot' }))
+            .mockResolvedValueOnce(telegramResponse(true));
+        const res = responseMock();
+
+        await handler(requestMock('POST', { action: 'setup-webhook' }), res);
+
+        expect(res.body).toEqual({ configured: true, verified: true, webhookReady: true });
+        const [url, options] = global.fetch.mock.calls[1];
+        expect(url).toContain('/setWebhook');
+        expect(JSON.parse(options.body)).toMatchObject({
+            url: 'https://tradepulse.example/api/telegram-webhook',
+            allowed_updates: ['message', 'callback_query'],
+            drop_pending_updates: false,
+        });
+        expect(JSON.parse(options.body).secret_token).toHaveLength(64);
     });
 
     it('shows a rejected Telegram token as an actionable verification error', async () => {

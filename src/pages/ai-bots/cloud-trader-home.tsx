@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { useStore } from '@/hooks/useStore';
 import { getClosedTrades } from './cloud-trader-data';
+import { cloudRunnerRequest } from './cloud-runner-client';
 import './cloud-trader-home.scss';
 
 type RangeKey = 'today' | '7d' | '30d' | 'all';
@@ -68,6 +69,8 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, savedBotCount, 
     const [showTelegramDetails, setShowTelegramDetails] = useState(false);
     const [telegramConfigured, setTelegramConfigured] = useState(false);
     const [telegramPollingReady, setTelegramPollingReady] = useState(false);
+    const [telegramWebhookReady, setTelegramWebhookReady] = useState(false);
+    const [telegramChatIdInput, setTelegramChatIdInput] = useState('');
     const [telegramBotName, setTelegramBotName] = useState('');
     const [telegramChat, setTelegramChat] = useState<TelegramChat | null>(null);
     const [telegramBusy, setTelegramBusy] = useState(false);
@@ -101,12 +104,17 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, savedBotCount, 
                     const result = await telegramApi({ action: 'status', chatId: savedChatId });
                     if (!active) return;
                     setTelegramChat(result.chat);
+                    await telegramApi({ action: 'setup-webhook' });
+                    setTelegramWebhookReady(true);
                     setTelegramMessage('');
                 } else {
-                    await telegramApi({ action: 'setup-polling' });
+                    const setup = await telegramApi({ action: 'setup-polling' });
                     if (!active) return;
-                    setTelegramPollingReady(true);
-                    setTelegramMessage('Open your Telegram bot and tap Start. TradePulse will detect and connect the chat automatically.');
+                    setTelegramPollingReady(Boolean(setup.pollingReady));
+                    setTelegramWebhookReady(Boolean(setup.webhookReady));
+                    setTelegramMessage(setup.pollingReady
+                        ? 'Open your Telegram bot and tap Start. TradePulse will detect and connect the chat automatically.'
+                        : 'The persistent Telegram webhook is already active. Tap Start in the bot, then paste the Chat ID shown in Telegram below.');
                 }
             } catch (error) {
                 if (active) setTelegramMessage(error instanceof Error ? error.message : 'Could not prepare Telegram chat detection.');
@@ -137,7 +145,12 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, savedBotCount, 
                     if (!active) return;
                     window.localStorage.setItem('cloud_trader_telegram_chat_id', result.chat.chatId);
                     setTelegramChat(connected.chat || result.chat);
-                    setTelegramMessage('Telegram chat connected. Trade alerts are enabled for this browser.');
+                    await telegramApi({ action: 'setup-webhook' });
+                    setTelegramWebhookReady(true);
+                    const link = await cloudRunnerRequest('link', { chatId: result.chat.chatId });
+                    setTelegramMessage(link.ok
+                        ? (link.data?.message || 'Chat connected. Reply /link with the one-time code sent in Telegram to enable bot controls.')
+                        : `Trade alerts are connected, but persistent controls were not linked: ${link.error}`);
                 }
             } catch {
                 if (active && !telegramMessage) setTelegramMessage('Waiting for Telegram. Open the bot and tap Start to connect automatically.');
@@ -151,10 +164,60 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, savedBotCount, 
         return () => { active = false; window.clearInterval(timer); };
     }, [showTelegramDetails, telegramConfigured, telegramPollingReady, telegramChat, telegramConnectNonce]);
 
-    const disconnectTelegramChat = () => {
+    const disconnectTelegramChat = async () => {
+        setTelegramBusy(true);
+        const result = await cloudRunnerRequest('unlink');
+        if (!result.ok) {
+            setTelegramMessage(`Persistent Telegram controls could not be unlinked: ${result.error}`);
+            setTelegramBusy(false);
+            return;
+        }
         window.localStorage.removeItem('cloud_trader_telegram_chat_id');
         setTelegramChat(null);
-        setTelegramMessage('Telegram alerts are disconnected in this browser.');
+        setTelegramMessage('Telegram alerts and remote controls are disconnected.');
+        setTelegramBusy(false);
+    };
+
+    const linkTelegramControls = async () => {
+        if (!telegramChat) return;
+        setTelegramBusy(true);
+        setTelegramMessage('Preparing the secure Telegram control link…');
+        try {
+            await telegramApi({ action: 'setup-webhook' });
+            setTelegramWebhookReady(true);
+            const result = await cloudRunnerRequest('link', { chatId: telegramChat.chatId });
+            if (!result.ok) throw new Error(result.error || 'Could not link Telegram controls.');
+            setTelegramMessage(result.data?.message || 'Reply /link with the one-time code sent by the bot.');
+        } catch (error) {
+            setTelegramMessage(error instanceof Error ? error.message : 'Could not link Telegram controls.');
+        } finally {
+            setTelegramBusy(false);
+        }
+    };
+
+    const connectManualTelegramChat = async () => {
+        const chatId = telegramChatIdInput.trim();
+        if (!/^-?\d{5,20}$/.test(chatId)) {
+            setTelegramMessage('Enter the numeric Chat ID shown by /start in the private Telegram chat.');
+            return;
+        }
+        setTelegramBusy(true);
+        setTelegramMessage('Verifying the private Telegram chat…');
+        try {
+            const connected = await telegramApi({ action: 'connect', chatId });
+            window.localStorage.setItem('cloud_trader_telegram_chat_id', chatId);
+            setTelegramChat(connected.chat);
+            await telegramApi({ action: 'setup-webhook' });
+            setTelegramWebhookReady(true);
+            const link = await cloudRunnerRequest('link', { chatId });
+            setTelegramMessage(link.ok
+                ? (link.data?.message || 'Chat connected. Reply /link with the one-time code sent in Telegram.')
+                : `Trade alerts are connected, but persistent controls were not linked: ${link.error}`);
+        } catch (error) {
+            setTelegramMessage(error instanceof Error ? error.message : 'Could not connect that Telegram chat.');
+        } finally {
+            setTelegramBusy(false);
+        }
     };
 
     const closedTrades = getClosedTrades(transactions?.transactions);
@@ -255,11 +318,20 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, savedBotCount, 
                 {showTelegramDetails && <div className='ctai-home__telegram-settings'>
                     {telegramChat ? <>
                         <div><strong>Connected chat</strong><span>{telegramChat.username || telegramChat.title} · {telegramChat.chatId}</span></div>
+                        <p>To enable persistent bot controls, first sync a saved bot while signed in with Deriv OAuth, then request a one-time Telegram control link.</p>
+                        <button type='button' className='ctai-home__button ctai-home__button--quiet' onClick={() => void linkTelegramControls()} disabled={telegramBusy}>Link bot controls</button>
+                        <p className='ctai-home__telegram-message' role='status'>{telegramMessage}</p>
                         <button type='button' className='ctai-home__text-button' onClick={disconnectTelegramChat}>Disconnect Telegram</button>
                     </> : telegramConfigured && telegramPollingReady ? <>
                         <p>Tap Start in the bot. This secure one-time link lets TradePulse detect the private chat automatically—no Chat ID copy and paste.</p>
                         {telegramBotName && <a href={`https://t.me/${telegramBotName.replace(/^@/, '')}?start=${telegramConnectNonce}`} target='_blank' rel='noreferrer'>Open {telegramBotName} and connect ↗</a>}
                         <p className='ctai-home__telegram-message' role='status'>{telegramBusy ? 'Chat detected. Connecting…' : telegramMessage || 'Waiting for you to start the Telegram bot…'}</p>
+                    </> : telegramConfigured && telegramWebhookReady ? <>
+                        <p>Tap Start in your private chat. Telegram will show your Chat ID in its reply; paste that numeric ID here. The active webhook stays online for other linked users.</p>
+                        {telegramBotName && <a href={`https://t.me/${telegramBotName.replace(/^@/, '')}`} target='_blank' rel='noreferrer'>Open {telegramBotName} ↗</a>}
+                        <label className='ctai-home__telegram-chat-id'>Telegram Chat ID<input inputMode='numeric' autoComplete='off' value={telegramChatIdInput} onChange={event => setTelegramChatIdInput(event.target.value)} placeholder='For example, 123456789' /></label>
+                        <button type='button' className='ctai-home__button ctai-home__button--quiet' disabled={telegramBusy} onClick={() => void connectManualTelegramChat()}>{telegramBusy ? 'Connecting…' : 'Connect this chat'}</button>
+                        <p className='ctai-home__telegram-message' role='status'>{telegramMessage}</p>
                     </> : <p className='ctai-home__telegram-message' role='status'>{telegramMessage || 'Telegram notifications are currently unavailable.'}</p>}
                 </div>}
             </section>

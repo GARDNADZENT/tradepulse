@@ -4,6 +4,7 @@ import { api_base, MessageTypes } from '@/external/bot-skeleton';
 import { useStore } from '@/hooks/useStore';
 import { derivBus } from '@/lib/deriv/tick-bus';
 import { executeLiveDerivTrade } from '@/utils/ai-bot-xml-builder';
+import { syncSavedBotWithRunner } from './cloud-runner-client';
 import { triggerTpSlModal } from '@/components/tp-sl-modal';
 import {
     AIScannerContractType,
@@ -708,6 +709,9 @@ const AIBots = observer(() => {
             : [savedBot, ...savedCloudBots];
         writeSavedCloudBots(updatedBots);
         setSavedCloudBots(updatedBots);
+        void syncSavedBotWithRunner(savedBot).then(result => {
+            if (!result.ok) setFooterMessage(`Saved in this browser. Persistent Telegram controls were not synced: ${result.error}`);
+        });
         setActiveSavedBotId(null);
         setActiveSection('cloud-bots');
         setIsStrategyWorkspaceOpen(false);
@@ -721,6 +725,11 @@ const AIBots = observer(() => {
         const updatedBots = savedCloudBots.filter(bot => bot.id !== botId);
         writeSavedCloudBots(updatedBots);
         setSavedCloudBots(updatedBots);
+        if (selectedSavedBotDetailsId === botId) {
+            void syncSavedBotWithRunner(null, true).then(result => {
+                if (!result.ok) setFooterMessage(`Bot removed locally. Clear the server-side selection from Cloud Trader settings: ${result.error}`);
+            });
+        }
     };
 
     const handleShowSavedBotDetails = (savedBot: SavedCloudBot) => {
@@ -735,6 +744,12 @@ const AIBots = observer(() => {
         const updatedBots = savedCloudBots.map(bot => bot.id === botId ? { ...bot, ...patch } : bot);
         writeSavedCloudBots(updatedBots);
         setSavedCloudBots(updatedBots);
+        if (selectedSavedBotDetailsId === botId) {
+            const selected = updatedBots.find(bot => bot.id === botId);
+            if (selected) void syncSavedBotWithRunner(selected).then(result => {
+                if (!result.ok) setFooterMessage(`Settings saved locally. Persistent Telegram controls were not synced: ${result.error}`);
+            });
+        }
     };
 
     const handleToggleSavedBotTelegram = (botId: string, enabled: boolean) => {
@@ -764,6 +779,9 @@ const AIBots = observer(() => {
         }
         const preset = RISK_MANAGER_AI_BOTS.find(bot => bot.id === savedBot.strategyId);
         if (!preset) return;
+        void syncSavedBotWithRunner(savedBot).then(result => {
+            if (!result.ok) setFooterMessage(`Selected for this browser only. Telegram runner sync failed: ${result.error}`);
+        });
         stopScannerInternal();
         setSelectedBotId(savedBot.strategyId);
         setActiveSavedBotId(savedBot.id);
@@ -838,6 +856,9 @@ const AIBots = observer(() => {
         const updatedBots = [savedBot, ...savedCloudBots];
         writeSavedCloudBots(updatedBots);
         setSavedCloudBots(updatedBots);
+        void syncSavedBotWithRunner(savedBot).then(result => {
+            if (!result.ok) setFooterMessage(`Bot saved in this browser. Persistent Telegram controls were not synced: ${result.error}`);
+        });
         setSelectedBotId(bot.id);
         setRecoveryEnabled(false);
         recoveryStartedAtRef.current = 0;
@@ -2434,7 +2455,7 @@ const AIBots = observer(() => {
                         <input id='ai-scanner-bot-name' type='text' maxLength={60} value={botNameInput} disabled={isRunning} onChange={event => setBotNameInput(event.target.value)} placeholder={selectedBot.title} />
                         <p>Uses the Deriv account selected in the header. Saved bots stay stopped until you start them from Cloud Bots.</p>
                         <button type='button' onClick={handleCreateCloudBot} disabled={isRunning || !botNameInput.trim()}>▣ {activeSavedBotId ? 'Save changes' : 'Create bot'}</button>
-                        <small>Starting runs this strategy in your browser session; it is not a 24/7 cloud process.</small>
+                        <small>Local Start runs in this browser. Persistent Telegram starts require a synced saved bot, linked private chat, and an online worker; otherwise /startbot safely rejects the request.</small>
                     </section>
                 </div>
 

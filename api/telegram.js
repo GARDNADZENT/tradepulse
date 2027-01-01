@@ -167,10 +167,11 @@ module.exports = async function handler(req, res) {
                 : bot.description || 'Telegram could not verify this bot right now.';
             return json(res, 200, { configured: true, verified: false, webhookReady: false, error });
         }
+        const webhookInfo = await telegramCall('getWebhookInfo');
         return json(res, 200, {
             configured: true,
             verified: true,
-            webhookReady: false,
+            webhookReady: Boolean(webhookInfo.ok && webhookInfo.result?.url),
             bot: { username: bot.result.username ? `@${safeText(bot.result.username, 50)}` : '', name: safeText(bot.result.first_name, 80) },
         });
     }
@@ -189,14 +190,31 @@ module.exports = async function handler(req, res) {
         if (!bot.ok) {
             const error = bot.description === 'Unauthorized'
                 ? 'Telegram rejected this bot token. It must be replaced before the bot can work.'
-                : bot.description || 'Telegram could not verify this bot right now.';
+                : bot.description || 'Telegram could not verify the bot right now.';
             return json(res, 502, { error });
         }
-        // TradePulse detects /start directly during the short connection flow, so
-        // polling and a configured webhook cannot compete for Telegram updates.
-        const polling = await telegramCall('deleteWebhook', { drop_pending_updates: false });
-        if (!polling.ok) return json(res, 502, { error: polling.description || 'Telegram could not prepare chat detection.' });
-        return json(res, 200, { configured: true, verified: true, pollingReady: true });
+        if (action === 'setup-polling') {
+            // getUpdates conflicts with a Bot API webhook. Never tear down a live
+            // webhook just because another user is starting Telegram discovery;
+            // let that user paste the Chat ID shown by /start instead.
+            const webhookInfo = await telegramCall('getWebhookInfo');
+            if (!webhookInfo.ok) return json(res, 502, { error: webhookInfo.description || 'Telegram could not check webhook status.' });
+            if (webhookInfo.result?.url) return json(res, 200, { configured: true, verified: true, pollingReady: false, webhookReady: true });
+            const polling = await telegramCall('deleteWebhook', { drop_pending_updates: false });
+            if (!polling.ok) return json(res, 502, { error: polling.description || 'Telegram could not prepare chat detection.' });
+            return json(res, 200, { configured: true, verified: true, pollingReady: true, webhookReady: false });
+        }
+        const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+        if (!host || /[^a-z0-9.:-]/i.test(host)) return json(res, 400, { error: 'Could not determine the Telegram webhook host.' });
+        const secret = require('crypto').createHash('sha256').update(`tradepulse-telegram:${process.env.TELEGRAM_BOT_TOKEN}`).digest('hex');
+        const webhook = await telegramCall('setWebhook', {
+            url: `https://${host}/api/telegram-webhook`,
+            secret_token: secret,
+            allowed_updates: ['message', 'callback_query'],
+            drop_pending_updates: false,
+        });
+        if (!webhook.ok) return json(res, 502, { error: webhook.description || 'Telegram could not enable persistent bot controls.' });
+        return json(res, 200, { configured: true, verified: true, webhookReady: true });
     }
 
     if (action === 'discover') {
