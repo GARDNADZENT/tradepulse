@@ -231,17 +231,17 @@ const CloudTrader = () => {
                             <header><span>{String(BOT_TEMPLATES.indexOf(strategy) + 1).padStart(2, '0')}.</span><h3>{strategy.name}</h3></header>
                             <span className='cloud-trader__strategy-kicker'>How it works</span>
                             <p>{strategy.summary}</p>
-                            <div className='cloud-trader__strategy-detail'><b>Signals</b><span>{strategy.signals}</span></div>
+                            <div className='cloud-trader__strategy-detail'><b>Strategy</b><span>{strategy.signals}</span></div>
                             <div className='cloud-trader__strategy-detail'><b>Market</b><span>{strategy.market}</span></div>
-                            <div className='cloud-trader__strategy-detail'><b>Risk guard</b><span>{strategy.risk}</span></div>
-                            <p className='cloud-trader__strategy-description'>{strategy.detail}</p>
+                            <div className='cloud-trader__strategy-detail'><b>Risk</b><span>{strategy.risk}</span></div>
+                            <div className='cloud-trader__strategy-rule' />
+                            <p className='cloud-trader__strategy-description'>Experimental strategy; historical patterns are not guarantees. Review risk and test in demo mode.</p>
                             <button type='button' className='cloud-trader__load-button' onClick={() => copyBot(strategy.id)}>
-                                <span aria-hidden='true'>▣</span> Load strategy
+                                <span aria-hidden='true'>▣</span> Load strategy <span className='cloud-trader__load-arrow' aria-hidden='true'>›</span>
                             </button>
                         </article>
                     ))}
                 </div>
-                <p className='cloud-trader__catalog-footnote'>Strategy cards are educational previews only—not performance claims or trade instructions. Test independently in demo mode and review risk before trading.</p>
             </div>
         );
     };

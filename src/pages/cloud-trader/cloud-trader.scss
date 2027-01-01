@@ -1199,9 +1199,17 @@
     -webkit-line-clamp: 1;
 }
 
+.cloud-trader__strategy-rule {
+    width: 100%;
+    height: 1px;
+    flex: 0 0 1px;
+    margin: 0.05rem 0;
+    background: #d6dde7;
+}
+
 .cloud-trader__strategy-card > .cloud-trader__strategy-description {
     color: #65738a;
-    font-size: 0.68rem;
+    font-size: 0.66rem;
     -webkit-line-clamp: 2;
 }
 
@@ -1226,6 +1234,13 @@
 .cloud-trader__load-button:hover {
     border-color: #7297dc;
     background: #eaf1ff;
+}
+
+.cloud-trader__load-arrow {
+    margin-inline-start: auto;
+    color: #4774c9;
+    font-size: 1.1rem;
+    font-weight: 800;
 }
 
 .cloud-trader__catalog-footnote {
@@ -1295,7 +1310,7 @@
 .cloud-trader__floating-tools {
     position: absolute;
     inset-block-start: 28%;
-    inset-inline-start: 28%;
+    inset-inline-start: 26%;
     display: grid;
     gap: 0.35rem;
 }
