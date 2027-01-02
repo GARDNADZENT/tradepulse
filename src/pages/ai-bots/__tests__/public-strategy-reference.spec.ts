@@ -4,6 +4,8 @@ import { RISK_MANAGER_AI_BOTS } from '../ai-bot-presets';
 const makeTicks = (digits: number[]) => digits.map((price, index) => ({ t: index + 1, price }));
 const evaluate = (botId: Parameters<typeof evaluatePublicStrategy>[0]['botId'], digits: number[]) =>
     evaluatePublicStrategy({ botId, rawTicks: makeTicks(digits), pipSize: 0 });
+const evaluatePrices = (botId: Parameters<typeof evaluatePublicStrategy>[0]['botId'], prices: number[], pipSize = 1) =>
+    evaluatePublicStrategy({ botId, rawTicks: makeTicks(prices), pipSize });
 
 describe('published strategy reference catalog', () => {
     it('adds all twelve strategies to the executable AI Scanner catalog with fixed analysis windows', () => {
@@ -42,6 +44,48 @@ describe('published strategy reference catalog', () => {
             matched: true, contractType: 'DIGITUNDER', barrier: 7,
         });
         expect(evaluate('alternating-digit-pattern', [...Array(54).fill(5), 0, 7, 4, 8, 2, 9]).matched).toBe(false);
+    });
+
+    it('requires an extreme streak and lower recent movement for digit momentum exhaustion', () => {
+        const prices = [
+            ...Array(19).fill(105),
+            ...Array.from({ length: 15 }, (_, index) => index % 2 ? 110 : 100),
+            100, 101, 100, 101, 100, 101,
+        ];
+        expect(evaluatePrices('digit-momentum-exhaustion', prices, 0)).toMatchObject({
+            matched: true, contractType: 'DIGITOVER', barrier: 1,
+        });
+    });
+
+    it('requires all 20/50/100 digit windows to agree for multi-window consensus', () => {
+        expect(evaluate('multi-window-digit-consensus', [...Array(98).fill(0), 0, 1])).toMatchObject({
+            matched: true, contractType: 'DIGITOVER', barrier: 1,
+        });
+    });
+
+    it('requires EMA, RSI, and matching extreme digits for trend confluence', () => {
+        const prices = [100.7];
+        for (let index = 0; index < 149; index++) {
+            prices.push(Number((prices.at(-1)! + [0.1, 0.1, 0.1, -0.1, -0.1][index % 5]).toFixed(1)));
+        }
+        expect(prices.slice(-2)).toEqual([103.9, 103.8]);
+        expect(evaluatePrices('trend-ema-confluence', prices)).toMatchObject({
+            matched: true, contractType: 'DIGITOVER', barrier: 1,
+        });
+    });
+
+    it('requires movement compression and an extreme cluster for volatility breakout', () => {
+        const highVolatility = Array.from({ length: 80 }, (_, index) => index % 2 ? 110 : 100);
+        const quietCluster = Array.from({ length: 21 }, (_, index) => 100 + (index % 3));
+        expect(evaluatePrices('volatility-compression-breakout', [...highVolatility, ...quietCluster], 0)).toMatchObject({
+            matched: true, contractType: 'DIGITOVER', barrier: 2,
+        });
+    });
+
+    it('requires a new lower-channel excursion with low digits for mean reversion', () => {
+        expect(evaluatePrices('mean-reversion-channel', [...Array(99).fill(100), 70], 0)).toMatchObject({
+            matched: true, contractType: 'DIGITOVER', barrier: 1,
+        });
     });
 
     it('requires stable low-entropy regime plus an extreme streak', () => {

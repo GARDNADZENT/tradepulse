@@ -742,7 +742,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
             selectStrategyToScanner(7);
             fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
             expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1);
-            await act(async () => { jest.advanceTimersByTime(25000); });
+            await act(async () => { await jest.advanceTimersByTimeAsync(25000); });
             expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('settlement timed out');
             fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
             expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('still unsettled');
