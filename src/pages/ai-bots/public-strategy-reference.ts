@@ -32,7 +32,7 @@ export interface PublicStrategyDefinition {
     implementationNotes?: string;
 }
 
-const sharedDigitRisk = 'High risk · one open contract per bot · recovery off by default. A losing contract can lose its full stake. Default risk controls: 2-unit net loss cap per cycle, 5 fresh ticks after an initial trade, 60 seconds after a recovery trade, and a 15-minute pause after 3 losing cycles. Cycle semantics: with recovery on, the sequence ends at a win or the 2-unit loss cap; with recovery off, each contract is one cycle. Historical patterns are not predictive guarantees.';
+const sharedDigitRisk = 'High risk · one open contract at a time · recovery off by default. A losing contract can lose its full stake. Default risk controls: a 2 account-currency-unit net loss cap per cycle and a 15-minute pause after 3 losing cycles. Recovery evaluates only ticks received after the loss that opened the cycle and ends on a win or when the cycle loss cap is reached; with recovery off, each contract is one cycle. These controls do not guarantee profit or prevent losses, and historical patterns are not predictive guarantees.';
 
 export const PUBLIC_STRATEGIES: PublicStrategyDefinition[] = [
     {
@@ -55,25 +55,25 @@ export const PUBLIC_STRATEGIES: PublicStrategyDefinition[] = [
         id: 'alternating-digit-pattern', number: '13', title: 'Alternating Digit Pattern',
         description: 'Five consecutive alternations between low (0–2) and high (7–9) digits.',
         accent: 'purple', category: 'digits', defaultEntryCount: 60, defaultRecoveryCount: 4, analysisTicks: 60, recoveryTicks: 4,
-        entryRule: 'Use a 60-tick history. Five alternating transitions between 0–2 and 7–9 (six consecutive digits) signal Over 2 when the final digit is low, or Under 7 when it is high.',
+        entryRule: 'Use a 60-tick history. Five consecutive low/high alternations among the latest six digits signal Over 2 when the latest digit is low (0–2), or Under 7 when it is high (7–9). Digits 3–6 break the sequence.',
         recoveryRule: 'Optional, off by default. In four fresh digits, three or more even signals Odd; three or more odd signals Even.',
         implementationNotes: `${sharedDigitRisk} Digits 3–6 break an alternating sequence.`,
     },
     {
         id: 'digit-momentum-exhaustion', number: '14', title: 'Digit Momentum Exhaustion',
-        description: 'Extreme-digit run plus contracting absolute price movement.',
-        accent: 'amber', category: 'price', defaultEntryCount: 40, defaultRecoveryCount: 20, analysisTicks: 40, recoveryTicks: 20,
-        entryRule: 'Use 40 ticks. Require three consecutive 0–1 digits for Over 1 or 8–9 digits for Under 8, plus lower mean absolute movement over the latest 5 price changes than over the preceding 15.',
-        recoveryRule: 'Optional, off by default. Wait for a fresh EMA 5/13 crossover; Rise needs RSI 52–68, Fall needs RSI 32–48, and at least two of the latest three price changes must agree.',
-        implementationNotes: `${sharedDigitRisk} EMA uses close prices with exponential smoothing; RSI uses Wilder smoothing. Recovery only signals on a newly detected crossover.`,
+        description: 'Extreme digits and contracting absolute price movement; entry direction still needs clarification.',
+        accent: 'amber', category: 'price', defaultEntryCount: 40, defaultRecoveryCount: 15, analysisTicks: 40, recoveryTicks: 15,
+        entryRule: 'Use 40 ticks. Require three extreme digits plus mean absolute price movement over the latest 5 changes below the preceding 15. The digit-run semantics and Over 1 / Under 8 direction are unspecified; no initial order is placed until defined.',
+        recoveryRule: 'Optional, off by default. After a loss, wait for a fresh EMA 5/13 crossover; Rise requires RSI 52–68, Fall requires RSI 32–48, and at least two of the latest three price changes must agree.',
+        implementationNotes: `${sharedDigitRisk} Initial execution is intentionally blocked because digit-run semantics and Over/Under direction are unspecified. For recovery, EMA uses close prices with exponential smoothing and RSI uses Wilder smoothing (14-period). A fresh crossover is detected only on post-loss ticks.`,
     },
     {
         id: 'multi-window-digit-consensus', number: '15', title: 'Multi-Window Digit Consensus',
-        description: 'Requires the same extreme-digit confirmation across 20-, 50-, and 100-tick windows.',
+        description: 'Requires a winning-digit share above 70% across 20-, 50-, and 100-tick windows.',
         accent: 'blue', category: 'digits', defaultEntryCount: 100, defaultRecoveryCount: 20, analysisTicks: 100, recoveryTicks: 20,
-        entryRule: 'The latest two digits must be in the same extreme group (0–1 or 8–9), and that group must exceed 70% in each of the 20-, 50-, and 100-tick windows. Low → Over 1; high → Under 8.',
+        entryRule: 'The winning-digit share must exceed 70% in each of the 20-, 50-, and 100-tick windows. The winning-digit group and its contract-direction mapping are unspecified, so this strategy will not place an initial order until defined.',
         recoveryRule: 'Optional, off by default. Three fresh high digits plus at least 55% high digits in 20 fresh ticks signal Over 4; mirror this for the low group to signal Under 5.',
-        implementationNotes: `${sharedDigitRisk} “Winning digits” are interpreted as the matching 0–1 or 8–9 extreme group; all three windows must agree.`,
+        implementationNotes: `${sharedDigitRisk} No winning-digit group or contract direction is inferred from the statistical threshold.`,
     },
     {
         id: 'statistical-regime-switcher', number: '16', title: 'Statistical Regime Switcher',
@@ -87,9 +87,9 @@ export const PUBLIC_STRATEGIES: PublicStrategyDefinition[] = [
         id: 'trend-ema-confluence', number: '17', title: 'Trend and EMA Confluence',
         description: 'EMA 9/21 alignment, RSI band and two same-side extreme digits.',
         accent: 'purple', category: 'price', defaultEntryCount: 150, defaultRecoveryCount: 25, analysisTicks: 150, recoveryTicks: 25,
-        entryRule: 'Use 150 ticks. Require EMA 9/21 alignment, RSI 50–65 for an upward setup or 35–50 for downward, and two matching extreme digits. Upward → Over 1; downward → Under 8.',
+        entryRule: 'Use 150 ticks. Require EMA 9/21 alignment, RSI 50–65 for an upward setup or 35–50 for downward, and two matching extreme digits. The setup-to-contract direction is unspecified, so no initial order is placed until that mapping is defined.',
         recoveryRule: 'Optional, off by default. Use a fresh EMA 9/21 cross, RSI above 55 or below 45, and momentum in the same direction. Do not re-enter on repeated crosses.',
-        implementationNotes: `${sharedDigitRisk} EMA uses close prices with exponential smoothing and RSI uses Wilder smoothing. A matching extreme means two 0–1 digits for downward or two 8–9 digits for upward; disclosed implementation mapping.`,
+        implementationNotes: `${sharedDigitRisk} EMA uses close prices with exponential smoothing and RSI uses Wilder smoothing (14-period). No setup-to-contract mapping is inferred.`,
     },
     {
         id: 'digit-transition-matrix', number: '18', title: 'Digit Transition Matrix',
@@ -176,21 +176,9 @@ const rsi = (values: number[], period = 14): number[] => {
     }
     return out;
 };
-const extremeSide = (d: number): 'low' | 'high' | null => d <= 1 ? 'low' : d >= 8 ? 'high' : null;
 const lowBand = (d: number): boolean => d <= 2;
 const highBand = (d: number): boolean => d >= 7;
 const fraction = (digits: number[], predicate: (d: number) => boolean) => digits.length ? digits.filter(predicate).length / digits.length : 0;
-const entropy = (digits: number[]) => {
-    const counts = Array(10).fill(0) as number[];
-    digits.forEach(d => counts[d]++);
-    return -counts.reduce((sum, count) => { if (!count) return sum; const p = count / digits.length; return sum + p * Math.log2(p); }, 0);
-};
-const totalVariation = (a: number[], b: number[]) => {
-    const counts = (digits: number[]) => { const c = Array(10).fill(0) as number[]; digits.forEach(d => c[d]++); return c.map(x => x / digits.length); };
-    const x = counts(a), y = counts(b);
-    return x.reduce((sum, p, i) => sum + Math.abs(p - y[i]), 0) / 2;
-};
-
 export function evaluatePublicStrategy(params: {
     botId: PublicStrategyId;
     rawTicks: Tick[];
@@ -214,14 +202,26 @@ export function evaluatePublicStrategy(params: {
 
     if (params.inRecovery) {
         const need = strategy.recoveryTicks;
-        if (recoveryTicks.length < need) return empty(recoveryDigits, recoveryTicks.length, need, `Recovery · waiting for ${need} fresh ticks (${recoveryTicks.length}/${need})`);
+        const parityWindowCanSignalEarly = botId === 'extreme-digit-reversal' && recoveryTicks.length >= 3;
+        if (recoveryTicks.length < need && !parityWindowCanSignalEarly) return empty(recoveryDigits, recoveryTicks.length, need, `Recovery · waiting for ${need} fresh ticks (${recoveryTicks.length}/${need})`);
         const fresh = recoveryDigits.slice(-need);
         switch (botId) {
             case 'extreme-digit-reversal': {
-                const last3 = fresh.slice(-3);
-                if (last3.length === 3 && last3.every(d => d % 2 === 0)) return ready('DIGITODD', undefined, 'Trade Odd', fresh, need);
-                if (last3.length === 3 && last3.every(d => d % 2 === 1)) return ready('DIGITEVEN', undefined, 'Trade Even', fresh, need);
-                return empty(fresh, need, need, 'Recovery · waiting for three even or odd digits');
+                let even = 0, odd = 0;
+                for (const digit of fresh) {
+                    if (digit % 2 === 0) even++;
+                    else odd++;
+                    if (even === 3) return ready('DIGITODD', undefined, 'Trade Odd', fresh, need);
+                    if (odd === 3) return ready('DIGITEVEN', undefined, 'Trade Even', fresh, need);
+                }
+                return empty(
+                    fresh,
+                    need,
+                    need,
+                    fresh.length < need
+                        ? `Recovery · waiting for three matching-parity digits within ${need} fresh ticks (${fresh.length}/${need})`
+                        : 'Recovery · no three matching-parity digits in the fresh-tick window'
+                );
             }
             case 'digit-frequency-imbalance':
                 if (fraction(fresh, d => d <= 4) >= 0.6) return ready('DIGITOVER', 4, 'Trade Over 4', fresh, need);
@@ -310,38 +310,17 @@ export function evaluatePublicStrategy(params: {
         }
         case 'digit-momentum-exhaustion': {
             const prices = rawTicks.slice(-40).map(t => t.price), recent = prices.slice(-6), prior = prices.slice(-21, -5);
-            if (prior.length < 15 || recent.length < 6) return empty(tail, prices.length, 40);
+            if (prior.length < 16 || recent.length < 6) return empty(tail, prices.length, 40);
             const avg = (xs: number[]) => xs.slice(1).reduce((sum, value, i) => sum + Math.abs(value - xs[i]), 0) / (xs.length - 1);
-            const streak = tail.slice(-3), side = streak.length === 3 && streak.every(d => d <= 1) ? 'low' : streak.length === 3 && streak.every(d => d >= 8) ? 'high' : null;
-            if (side === 'low' && avg(recent) < avg(prior)) return ready('DIGITOVER', 1, 'Trade Over 1', tail, required);
-            if (side === 'high' && avg(recent) < avg(prior)) return ready('DIGITUNDER', 8, 'Trade Under 8', tail, required);
-            return empty(tail, required, required, 'Scanning · requires a three-digit extreme run and quieter recent movement');
+            if (avg(recent) >= avg(prior)) return empty(tail, required, required, 'Scanning · recent absolute movement is not below the preceding window');
+            return empty(tail, required, required, 'No order · specify the extreme-digit window and Over 1 / Under 8 direction first');
         }
-        case 'multi-window-digit-consensus': {
-            const last2 = tail.slice(-2), side = last2.length === 2 && last2.every(d => d <= 1) ? 'low' : last2.length === 2 && last2.every(d => d >= 8) ? 'high' : null;
-            if (!side) return empty(tail, required, required, 'Scanning · latest two digits must confirm one extreme side');
-            const matches = [20, 50, 100].every(window => {
-                const windowDigits = digits.slice(-window);
-                return windowDigits.length === window && fraction(windowDigits, d => side === 'low' ? d <= 1 : d >= 8) > 0.7;
-            });
-            if (matches) return side === 'low' ? ready('DIGITOVER', 1, 'Trade Over 1', tail, required) : ready('DIGITUNDER', 8, 'Trade Under 8', tail, required);
-            return empty(tail, required, required, 'Scanning · all 20/50/100 windows must exceed 70%');
-        }
-        case 'statistical-regime-switcher': {
-            const latest = digits.slice(-100), previous = digits.slice(-200, -100), streak = tail.slice(-3);
-            if (latest.length < 100 || previous.length < 100) return empty(tail, digits.length, required);
-            if (entropy(latest) >= 3.2 || totalVariation(latest, previous) > 0.2) return empty(tail, required, required, 'Scanning · entropy/stability gate not met');
-            if (streak.every(d => d <= 1)) return ready('DIGITOVER', 2, 'Trade Over 2', tail, required, 'Regime filters passed; low extreme streak');
-            if (streak.every(d => d >= 8)) return ready('DIGITUNDER', 7, 'Trade Under 7', tail, required, 'Regime filters passed; high extreme streak');
-            return empty(tail, required, required, 'Scanning · waiting for a three-digit extreme streak');
-        }
-        case 'trend-ema-confluence': {
-            const prices = rawTicks.slice(-150).map(t => t.price), fast = ema(prices, 9).at(-1)!, slow = ema(prices, 21).at(-1)!, currentRsi = rsi(prices).at(-1)!;
-            const last2 = tail.slice(-2);
-            if (fast > slow && currentRsi >= 50 && currentRsi <= 65 && last2.length === 2 && last2.every(d => d >= 8)) return ready('DIGITOVER', 1, 'Trade Over 1', tail, required, 'Uptrend, RSI band, and two high extremes aligned');
-            if (fast < slow && currentRsi >= 35 && currentRsi <= 50 && last2.length === 2 && last2.every(d => d <= 1)) return ready('DIGITUNDER', 8, 'Trade Under 8', tail, required, 'Downtrend, RSI band, and two low extremes aligned');
-            return empty(tail, required, required, 'Scanning · EMA, RSI, and matching extreme digits must align');
-        }
+        case 'multi-window-digit-consensus':
+            return empty(tail, required, required, 'No order · winning-digit group and contract-direction mapping are unspecified');
+        case 'statistical-regime-switcher':
+            return empty(tail, required, required, 'Waiting for validation · confidence against the live quote is unavailable; no order.');
+        case 'trend-ema-confluence':
+            return empty(tail, required, required, 'No order · EMA/RSI/digit setup-to-contract direction mapping is unspecified');
         case 'digit-transition-matrix':
             return empty(tail, required, required, 'Waiting for validation · smoothing estimator, confidence method, and live quote check are not verified; no order.');
         case 'cross-market-opportunity-scanner':
@@ -373,5 +352,5 @@ export function evaluatePublicStrategy(params: {
 // Current-page execution cannot validate a model against an actual live proposal
 // before buying. Keep these strategies non-triggering until that quote guard exists.
 export const REQUIRES_LIVE_VALIDATION: PublicStrategyId[] = [
-    'digit-transition-matrix', 'cross-market-opportunity-scanner', 'adaptive-ensemble-strategy',
+    'statistical-regime-switcher', 'digit-transition-matrix', 'cross-market-opportunity-scanner', 'adaptive-ensemble-strategy',
 ];

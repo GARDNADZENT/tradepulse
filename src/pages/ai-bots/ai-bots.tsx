@@ -315,7 +315,7 @@ const TradingRuleBox: React.FC<{
                     <span>Enable optional recovery (off by default)</span>
                 </label>
                 {recoveryEnabled && <p className='rm-ai-scanner__rule-line'>{bot.recoveryRule}</p>}
-                <p className='rm-ai-scanner__rule-note'>Recovery timeout: {bot.recoveryTimeoutTicks || 200} fresh ticks.</p>
+                {bot.recoveryTimeoutTicks && <p className='rm-ai-scanner__rule-note'>Recovery timeout: {bot.recoveryTimeoutTicks} fresh ticks.</p>}
                 {bot.implementationNotes && (
                     <details className='rm-ai-bots__assumption-details'>
                         <summary>Risk and implementation notes</summary>
@@ -589,9 +589,6 @@ const AIBots = observer(() => {
     const publicCycleLossesRef = useRef(0);
     const publicCyclePLRef = useRef(0);
     const publicRiskPauseUntilRef = useRef(0);
-    const publicWaitUntilTimeRef = useRef(0);
-    const publicWaitFromTickRef = useRef(0);
-    const publicWaitSymbolRef = useRef('');
     const lastFiredEpochBySymbolRef = useRef<Record<string, number>>({});
     // Bot 09 opens one contract per qualifying market; while any is still open a
     // restart would trade on top of an unsettled position.
@@ -805,9 +802,6 @@ const AIBots = observer(() => {
         publicCycleLossesRef.current = 0;
         publicCyclePLRef.current = 0;
         publicRiskPauseUntilRef.current = 0;
-        publicWaitUntilTimeRef.current = 0;
-        publicWaitFromTickRef.current = 0;
-        publicWaitSymbolRef.current = '';
         setInRecovery(false);
         inRecoveryRef.current = false;
         setPendingAutoStartId(shouldStart ? savedBot.id : null);
@@ -865,9 +859,6 @@ const AIBots = observer(() => {
         publicCycleLossesRef.current = 0;
         publicCyclePLRef.current = 0;
         publicRiskPauseUntilRef.current = 0;
-        publicWaitUntilTimeRef.current = 0;
-        publicWaitFromTickRef.current = 0;
-        publicWaitSymbolRef.current = '';
         setInRecovery(false);
         inRecoveryRef.current = false;
         setSelectedSavedBotDetailsId(savedBot.id);
@@ -949,21 +940,8 @@ const AIBots = observer(() => {
                 currentStakeRef.current = cfg.baseStake;
                 setFooterMessage('Risk pause complete · returning to base stake and initial signals.');
             }
-            if (selectedPreset?.supportsOptionalRecovery && publicWaitUntilTimeRef.current > Date.now()) {
-                setFooterMessage('Recovery cooldown active · waiting 60 seconds before the next signal.');
-                return;
-            }
-            if (selectedPreset?.supportsOptionalRecovery && publicWaitFromTickRef.current > 0) {
-                const waitTicks = derivBus.getTicks(publicWaitSymbolRef.current).filter(tick => tick.t > publicWaitFromTickRef.current).length;
-                if (waitTicks < 5) {
-                    setFooterMessage(`Initial trade cooldown · waiting for ${5 - waitTicks} more fresh tick(s).`);
-                    return;
-                }
-                publicWaitFromTickRef.current = 0;
-                publicWaitSymbolRef.current = '';
-            }
-            if (cfg.hasRecovery && selectedPreset?.supportsOptionalRecovery && recoveryStartedAtRef.current > 0) {
-                const recoveryTimeout = selectedPreset.recoveryTimeoutTicks || 200;
+            if (cfg.hasRecovery && selectedPreset?.supportsOptionalRecovery && selectedPreset.recoveryTimeoutTicks && recoveryStartedAtRef.current > 0) {
+                const recoveryTimeout = selectedPreset.recoveryTimeoutTicks;
                 const freshTickCount = rawTicks.filter(tick => tick.t > recoveryStartedAtRef.current).length;
                 if (freshTickCount >= recoveryTimeout) {
                     recoveryStartedAtRef.current = 0;
@@ -1130,7 +1108,6 @@ const AIBots = observer(() => {
                 return;
             }
 
-            const wasRecoveryTrade = inRecoveryRef.current;
             const orderGeneration = runGenerationRef.current;
             const orderPriorPL = totalPLRef.current;
             const realOrderToken = isVirtualBot ? Symbol('ai-virtual-real-order') : null;
@@ -1364,15 +1341,6 @@ const AIBots = observer(() => {
                 inFlightRef.current = false;
 
                 if (!runningRef.current) return;
-
-                if (selectedPreset?.supportsOptionalRecovery) {
-                    if (wasRecoveryTrade) {
-                        publicWaitUntilTimeRef.current = Date.now() + 60 * 1000;
-                    } else {
-                        publicWaitFromTickRef.current = derivBus.getTicks(signalSymbol).at(-1)?.t ?? latestEpoch;
-                        publicWaitSymbolRef.current = signalSymbol;
-                    }
-                }
 
                 if (nextPL >= cfg.takeProfit) {
                     if (isVirtualBot) forgetGate(cfg.accountKey);

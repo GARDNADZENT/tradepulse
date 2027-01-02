@@ -18,6 +18,10 @@ describe('published strategy reference catalog', () => {
                 analysisTicks: strategy.analysisTicks,
             });
             expect(strategy.implementationNotes).toMatch(/High risk/);
+            expect(strategy.implementationNotes).toMatch(/one open contract at a time/);
+            expect(strategy.implementationNotes).toMatch(/2 account-currency-unit net loss cap per cycle/);
+            expect(strategy.implementationNotes).toMatch(/15-minute pause after 3 losing cycles/);
+            expect(strategy.implementationNotes).not.toMatch(/5 fresh ticks|60 seconds/);
         }
     });
 
@@ -46,31 +50,31 @@ describe('published strategy reference catalog', () => {
         expect(evaluate('alternating-digit-pattern', [...Array(54).fill(5), 0, 7, 4, 8, 2, 9]).matched).toBe(false);
     });
 
-    it('requires an extreme streak and lower recent movement for digit momentum exhaustion', () => {
+    it('does not guess the missing extreme-digit direction for digit momentum exhaustion', () => {
         const prices = [
             ...Array(19).fill(105),
             ...Array.from({ length: 15 }, (_, index) => index % 2 ? 110 : 100),
             100, 101, 100, 101, 100, 101,
         ];
         expect(evaluatePrices('digit-momentum-exhaustion', prices, 0)).toMatchObject({
-            matched: true, contractType: 'DIGITOVER', barrier: 1,
+            matched: false, subLabel: expect.stringContaining('No order'),
         });
     });
 
-    it('requires all 20/50/100 digit windows to agree for multi-window consensus', () => {
+    it('does not infer a winning-digit group or contract direction for multi-window consensus', () => {
         expect(evaluate('multi-window-digit-consensus', [...Array(98).fill(0), 0, 1])).toMatchObject({
-            matched: true, contractType: 'DIGITOVER', barrier: 1,
+            matched: false, subLabel: expect.stringContaining('No order'),
         });
     });
 
-    it('requires EMA, RSI, and matching extreme digits for trend confluence', () => {
+    it('does not infer an EMA/RSI/digit setup-to-contract mapping for trend confluence', () => {
         const prices = [100.7];
         for (let index = 0; index < 149; index++) {
             prices.push(Number((prices.at(-1)! + [0.1, 0.1, 0.1, -0.1, -0.1][index % 5]).toFixed(1)));
         }
         expect(prices.slice(-2)).toEqual([103.9, 103.8]);
         expect(evaluatePrices('trend-ema-confluence', prices)).toMatchObject({
-            matched: true, contractType: 'DIGITOVER', barrier: 1,
+            matched: false, subLabel: expect.stringContaining('No order'),
         });
     });
 
@@ -88,15 +92,15 @@ describe('published strategy reference catalog', () => {
         });
     });
 
-    it('requires stable low-entropy regime plus an extreme streak', () => {
+    it('does not order for the statistical regime strategy without live-quote validation', () => {
         const stable = [...Array.from({ length: 100 }, (_, i) => i % 2), ...Array.from({ length: 100 }, (_, i) => i % 2)];
         expect(evaluate('statistical-regime-switcher', stable)).toMatchObject({
-            matched: true, contractType: 'DIGITOVER', barrier: 2,
+            matched: false, subLabel: expect.stringContaining('Waiting for validation'),
         });
     });
 
     it('collects only post-loss fresh ticks for optional recovery', () => {
-        const recoveryTicks = makeTicks([...Array(17).fill(3), 2, 4, 6]);
+        const recoveryTicks = makeTicks([2, 3, 4, 3, 6, ...Array(15).fill(3)]);
         expect(evaluatePublicStrategy({
             botId: 'extreme-digit-reversal',
             rawTicks: makeTicks([...Array(100).fill(8), ...recoveryTicks.map(t => t.price)]),
@@ -105,8 +109,11 @@ describe('published strategy reference catalog', () => {
             recoveryTicks,
         })).toMatchObject({ matched: true, contractType: 'DIGITODD' });
         expect(evaluatePublicStrategy({
-            botId: 'extreme-digit-reversal', rawTicks: [], pipSize: 0, inRecovery: true, recoveryTicks: recoveryTicks.slice(0, 19),
-        })).toMatchObject({ matched: false, subLabel: expect.stringContaining('waiting for 20 fresh ticks') });
+            botId: 'extreme-digit-reversal', rawTicks: [], pipSize: 0, inRecovery: true, recoveryTicks: recoveryTicks.slice(0, 4),
+        })).toMatchObject({ matched: false, subLabel: expect.stringContaining('waiting for three matching-parity digits within 20 fresh ticks') });
+        expect(evaluatePublicStrategy({
+            botId: 'extreme-digit-reversal', rawTicks: [], pipSize: 0, inRecovery: true, recoveryTicks: recoveryTicks.slice(0, 5),
+        })).toMatchObject({ matched: true, contractType: 'DIGITODD' });
     });
 
     it.each(['digit-transition-matrix', 'cross-market-opportunity-scanner', 'adaptive-ensemble-strategy'] as const)(

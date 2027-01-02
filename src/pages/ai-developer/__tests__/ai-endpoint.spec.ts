@@ -327,6 +327,94 @@ describe('AI server endpoint', () => {
         expect(systemPrompt).toContain('Never describe a hedge as profitable');
         expect(systemPrompt).not.toContain('paired or hedged contracts, more than one contract');
     });
+    it('maps video-style fixed recovery safely and rejects unsupported stateful approximations', async () => {
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Which stop limit?', spec: null }) } }] }) });
+        const request = req();
+        request.body.messages[0].content = 'Use Over 4 on Volatility 50 (1s), same stake after a loss but Over 5; stop at five units total loss.';
+        const r = res(); await handler(request, r);
+        expect(r.status).toHaveBeenCalledWith(200);
+        const systemPrompt = JSON.parse((fetch as jest.Mock).mock.calls[1][1].body).messages[0].content;
+        expect(systemPrompt).toContain('recoveryBarrier 5 and martingaleMultiplier 1');
+        expect(systemPrompt).toContain('This is a fixed recovery barrier, NOT a stepwise ladder');
+        expect(systemPrompt).toContain('Over 5, then Over 6/7/8 after successive losses');
+        expect(systemPrompt).toContain('incremental barrier ladder and consecutive-loss stop are NOT currently compiled');
+        expect(systemPrompt).toContain('The second video demonstrates checking many markets for Over/Under/Differs signals');
+        expect(systemPrompt).toContain('does not scan and rank markets for signals, randomly select contracts');
+        expect(systemPrompt).toContain('the settings shown are examples, not defaults');
+        expect(systemPrompt).toContain('three-lives Over 3 example spends one life per loss');
+        expect(systemPrompt).toContain('the duplicate “Takes a Break” examples');
+        expect(systemPrompt).toContain('Volatility 25 (1s) Higher 100 + Lower 100');
+        expect(systemPrompt).toContain('The skeptical retest video is a warning');
+        expect(systemPrompt).toContain('Twin Trader shows an all-contract signal pool');
+        expect(systemPrompt).toContain('The broader Hedge Beast video exposes selectable pair types');
+        expect(systemPrompt).toContain('independent stakes/stake lists');
+        expect(systemPrompt).toContain('not “either leg won,” and it cannot apply separate per-leg reset rules');
+        expect(systemPrompt).toContain('The final Even/Odd demo starts Even');
+        expect(systemPrompt).toContain('USER-PROVIDED 12-STRATEGY CATALOG');
+        expect(systemPrompt).toContain('Extreme Digit Reversal');
+        expect(systemPrompt).toContain('Digit Frequency Imbalance');
+        expect(systemPrompt).toContain('Alternating Digit Pattern');
+        expect(systemPrompt).toContain('Digit Momentum Exhaustion');
+        expect(systemPrompt).toContain('Multi-Window Digit Consensus');
+        expect(systemPrompt).toContain('Statistical Regime Switcher');
+        expect(systemPrompt).toContain('Trend and EMA Confluence');
+        expect(systemPrompt).toContain('Digit Transition Matrix');
+        expect(systemPrompt).toContain('Cross-Market Opportunity Scanner');
+        expect(systemPrompt).toContain('Volatility Compression Breakout');
+        expect(systemPrompt).toContain('Mean-Reversion Channel');
+        expect(systemPrompt).toContain('Adaptive Ensemble Strategy');
+        expect(systemPrompt).toContain('SHARED CONTROLS IN THAT CATALOG');
+        expect(systemPrompt).toContain('A 2-unit per-cycle maximum-loss cap is not implemented');
+        expect(systemPrompt).toContain('this is not the same as stopping after five consecutive losses');
+        expect(systemPrompt).toContain('stopLoss:5');
+        expect(systemPrompt).toContain('Stop after N trades/runs');
+        expect(systemPrompt).toContain('stop after N wins');
+        expect(systemPrompt).toContain('cooldown after N consecutive losses');
+        expect(systemPrompt).toContain('a lives counter consumed by losses and restored after consecutive wins');
+        expect(systemPrompt).toContain('switching contract type after a loss');
+        expect(systemPrompt).toContain('dynamic duration that changes based on outcomes');
+        expect(systemPrompt).toContain('marketRotation is a deterministic round-robin, NOT a best-signal multi-market scanner');
+        expect(systemPrompt).toContain('Treat these video-derived examples as demonstrations, not validated strategy evidence');
+    });
+
+    it('refuses to emit a bot spec for unsupported stateful mechanics shown in the video examples', async () => {
+        const prompts = [
+            'Every time this bot loses 2 in a row, wait 20 seconds and reset the loss count.',
+            'Give the bot 3 lives; every loss takes a life and every two wins restore one.',
+            'Start with Over 3; after a loss switch to Under 6 and raise the stake; after a win reset.',
+            'Buy Higher 100 and Lower 100 together; if both lose move both barriers to 50.',
+            'Buy Only Ups and Only Downs for 2 ticks; if one wins move up to 3 ticks, if both lose drop back to 2.',
+            'Stop the bot after four wins total.',
+            'Scan 18 markets at once and pick the strongest signal.',
+            'Use split martingale and switch contracts while recovering.',
+            'Buy Over 4 for one dollar, after each loss keep the same stake and move one number up to Over 8; after a win reset to Over 4, stop at one dollar profit or five consecutive losses.',
+            'Check 18 markets for Over, Under and Differs; rank the strongest signal, then randomly choose among five contracts and run three entries per signal.',
+            'Give Volatility 100 Over 3 one-tick trades three lives; lose one life each loss and restore one life after two wins in a row.',
+            'Buy Volatility 50 (1s) Rise for one tick at one dollar; after each pair of consecutive losses wait 20 seconds and reset the loss count; stop when down five dollars total.',
+            'Buy Higher 100 and Lower 100 together on Volatility 25 (1s) for five ticks; if both lose move both barriers to 50, if one wins return them to 100.',
+            'Hedge Over 5 and Under 4 together at one dollar each; if both lose double both stakes, but if one wins reset each stake to one dollar.',
+            'Build a hedge with separate stake lists for each leg and count the pair as a win when at least one contract wins.',
+            'Use the Twin Trader pool and randomly recover across four contracts after a loss; stop after twelve runs.',
+            'Trade Only Ups and Only Downs together at two ticks; if one wins go to three ticks, if both lose drop back to two.',
+            'Buy Even on Volatility 100 for one tick at one dollar, switch to Odd after a loss, stop after ten runs and also stop after three losses in a row.',
+            'Strategy 4: require EMA 5/13, RSI 52 to 68, and two of the last three price changes before Rise recovery.',
+            'Use 25% extreme-low digits from 0 to 1 in 100 ticks, then after loss use 60% digits from 0 to 4 in 30 fresh digits.',
+            'Use five consecutive low-high digit alternations and three of the last four digits for parity recovery.',
+            'Rank validated Over 1 and Under 8 opportunities across selected markets using held-out transition evidence.',
+            'Set a maximum loss of two account-currency units per cycle and pause 15 minutes after three losing cycles.'
+        ];
+        for (const prompt of prompts) {
+            (fetch as jest.Mock).mockReset().mockResolvedValueOnce({ ok: true, json: async () => true });
+            const request = req(); request.body.messages[0].content = prompt;
+            const r = res(); await handler(request, r);
+            expect(r.status).toHaveBeenCalledWith(200);
+            expect(r.json).toHaveBeenCalledWith(expect.objectContaining({ spec: null }));
+            expect(r.json.mock.calls[0][0].reply).toMatch(/won’t substitute|won't substitute/);
+            expect(fetch).toHaveBeenCalledTimes(1); // quota only; no model can invent a runnable approximation
+        }
+    });
+
     it('documents multi-rule entries and no longer refuses ordinary streak strategies', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
             .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Which virtual rule?', spec: null }) } }] }) });
