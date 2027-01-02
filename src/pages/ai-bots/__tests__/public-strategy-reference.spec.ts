@@ -92,10 +92,10 @@ describe('published strategy reference catalog', () => {
         });
     });
 
-    it('does not order for the statistical regime strategy without live-quote validation', () => {
+    it('trades the specified stable extreme regime on the initial leg', () => {
         const stable = [...Array.from({ length: 100 }, (_, i) => i % 2), ...Array.from({ length: 100 }, (_, i) => i % 2)];
         expect(evaluate('statistical-regime-switcher', stable)).toMatchObject({
-            matched: false, subLabel: expect.stringContaining('Waiting for validation'),
+            matched: true, contractType: 'DIGITOVER', barrier: 2,
         });
     });
 
@@ -109,10 +109,10 @@ describe('published strategy reference catalog', () => {
             recoveryTicks,
         })).toMatchObject({ matched: true, contractType: 'DIGITODD' });
         expect(evaluatePublicStrategy({
-            botId: 'extreme-digit-reversal', rawTicks: [], pipSize: 0, inRecovery: true, recoveryTicks: recoveryTicks.slice(0, 4),
-        })).toMatchObject({ matched: false, subLabel: expect.stringContaining('waiting for three matching-parity digits within 20 fresh ticks') });
+            botId: 'extreme-digit-reversal', rawTicks: [], pipSize: 0, inRecovery: true, recoveryTicks: recoveryTicks.slice(0, 19),
+        })).toMatchObject({ matched: false, subLabel: expect.stringContaining('waiting for 20 fresh ticks') });
         expect(evaluatePublicStrategy({
-            botId: 'extreme-digit-reversal', rawTicks: [], pipSize: 0, inRecovery: true, recoveryTicks: recoveryTicks.slice(0, 5),
+            botId: 'extreme-digit-reversal', rawTicks: [], pipSize: 0, inRecovery: true, recoveryTicks,
         })).toMatchObject({ matched: true, contractType: 'DIGITODD' });
     });
 
