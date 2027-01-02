@@ -79,6 +79,13 @@ export interface AIBotSpec {
     marketRotation?: { everyTrades: number; markets: string[] };
     /** Route the next single-contract trade to a market based on the previous real result. */
     marketOutcomeRouting?: { onWin: string; onLoss: string };
+    /** Choose the next Over/Under contract and exact stake from the last settled result. */
+    contractOutcomeRouting?: {
+        onWin: { contractType: 'DIGITOVER' | 'DIGITUNDER'; barrier: number; stake: number };
+        onLoss: { contractType: 'DIGITOVER' | 'DIGITUNDER'; barrier: number; stake: number };
+    };
+    /** Stop after this many settled winning contracts (only with contractOutcomeRouting). */
+    stopAfterWins?: number;
     /** Stop after this many purchased contracts. */
     maxTrades?: number;
     /** Optional multi-rule strategy. When present, rules select the contract per cycle. */
@@ -410,6 +417,24 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
     const maxTradesBlockXml = maxTrades
         ? `<block type="ai_max_trades" id="init_mt"><field name="MAX_TRADES">${maxTrades}</field></block>`
         : '';
+    const contractOutcomeRouting = spec.contractOutcomeRouting;
+    const contractOutcomeRoutingBlockXml = contractOutcomeRouting
+        ? `<block type="ai_contract_outcome_routing" id="init_cor">
+            <field name="WIN_TYPE">${contractOutcomeRouting.onWin.contractType}</field>
+            <field name="WIN_BARRIER">${contractOutcomeRouting.onWin.barrier}</field>
+            <field name="WIN_STAKE">${contractOutcomeRouting.onWin.stake}</field>
+            <field name="LOSS_TYPE">${contractOutcomeRouting.onLoss.contractType}</field>
+            <field name="LOSS_BARRIER">${contractOutcomeRouting.onLoss.barrier}</field>
+            <field name="LOSS_STAKE">${contractOutcomeRouting.onLoss.stake}</field>
+            <field name="INITIAL_TYPE">${spec.contractType}</field>
+            <field name="INITIAL_BARRIER">${barrier}</field>
+            <field name="INITIAL_STAKE">${baseStake}</field>
+          </block>`
+        : '';
+    const stopAfterWins = Number.isInteger(spec.stopAfterWins) ? Math.max(1, Math.min(100, spec.stopAfterWins)) : 0;
+    const winCountInitXml = stopAfterWins
+        ? `<block type="variables_set" id="init_outcome_wins"><field name="VAR" id="var_outcome_wins">Outcome Wins</field><value name="VALUE"><block type="math_number" id="n_outcome_wins"><field name="NUM">0</field></block></value></block>`
+        : '';
 
     // Chain the initialisation config blocks, each nested inside the previous one's next.
     const chainBlocks = (blocks: string[]) => {
@@ -420,7 +445,7 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
         }
         return `<next>${chained}</next>`;
     };
-    const vhConfigXml = chainBlocks([vhBlockXml, rotationBlockXml, outcomeRoutingBlockXml, maxTradesBlockXml].filter(Boolean));
+    const vhConfigXml = chainBlocks([vhBlockXml, rotationBlockXml, outcomeRoutingBlockXml, maxTradesBlockXml, contractOutcomeRoutingBlockXml, winCountInitXml].filter(Boolean));
 
     const predictionOptionXml = hasPred
         ? `<value name="PREDICTION">
@@ -444,6 +469,7 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
     <variable id="var_pred_before">Entry Prediction</variable>
     <variable id="var_pred_after">Recovery Prediction</variable>
     <variable id="var_active_pred">Active Prediction</variable>
+    ${stopAfterWins ? '<variable id="var_outcome_wins">Outcome Wins</variable>' : ''}
   </variables>
   <block type="trade_definition" id="td_root" x="0" y="0">
     <statement name="TRADE_OPTIONS">
@@ -581,8 +607,9 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
               <block type="variables_set" id="w_rst_p">
                 <field name="VAR" id="var_active_pred">Active Prediction</field>
                 <value name="VALUE"><block type="variables_get" id="w_g_pb"><field name="VAR" id="var_pred_before">Entry Prediction</field></block></value>
+                ${stopAfterWins ? `<next><block type="variables_set" id="w_inc_outcome_wins"><field name="VAR" id="var_outcome_wins">Outcome Wins</field><value name="VALUE"><block type="math_arithmetic" id="w_add_outcome_win"><field name="OP">ADD</field><value name="A"><block type="variables_get" id="w_get_outcome_wins"><field name="VAR" id="var_outcome_wins">Outcome Wins</field></block></value><value name="B"><block type="math_number" id="w_one_outcome_win"><field name="NUM">1</field></block></value></block></value></block></next>` : ''}
               </block>
-                </next>
+            </next>
               </block>
             </next>
           </block>
@@ -629,6 +656,7 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
           </block>
         </statement>
         <next>
+          ${stopAfterWins ? `<block type="controls_if" id="ap_stop_after_wins"><value name="IF0"><block type="logic_compare" id="cmp_stop_after_wins"><field name="OP">GTE</field><value name="A"><block type="variables_get" id="g_stop_after_wins"><field name="VAR" id="var_outcome_wins">Outcome Wins</field></block></value><value name="B"><block type="math_number" id="n_stop_after_wins"><field name="NUM">${stopAfterWins}</field></block></value></block></value><statement name="DO0"><block type="tp_block" id="stop_after_wins"></block></statement><next>` : ''}
           <block type="controls_if" id="ap_tp_sl">
             <mutation elseif="1" else="1"></mutation>
             <value name="IF0">
@@ -664,6 +692,7 @@ export function compileAIBotToXml(spec: AIBotSpec): string {
               <block type="trade_again" id="ap_again"></block>
             </statement>
           </block>
+          ${stopAfterWins ? '</next></block>' : ''}
         </next>
       </block>
     </statement>

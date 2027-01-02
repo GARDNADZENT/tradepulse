@@ -7,6 +7,18 @@ export const marketOutcomeRoutingCode = (onWinValue, onLossValue) => {
     return `Bot.setMarketOutcomeRouting({enabled: true, onWin: ${JSON.stringify(onWin)}, onLoss: ${JSON.stringify(onLoss)}});\n`;
 };
 
+export const contractOutcomeRoutingCode = settings => {
+    const route = (type, barrier, stake) => ({
+        contractType: String(type || '').toUpperCase(),
+        barrier: Math.round(Number(barrier)),
+        stake: Number(stake),
+    });
+    const initial = route(settings.initialType, settings.initialBarrier, settings.initialStake);
+    const onWin = route(settings.winType, settings.winBarrier, settings.winStake);
+    const onLoss = route(settings.lossType, settings.lossBarrier, settings.lossStake);
+    return `Bot.setContractOutcomeRouting({enabled: true, initial: ${JSON.stringify(initial)}, onWin: ${JSON.stringify(onWin)}, onLoss: ${JSON.stringify(onLoss)}});\n`;
+};
+
 export const maxTradesCode = value => {
     const count = Math.max(1, Math.min(1000, Math.round(Number(value) || 1)));
     return `Bot.setMaximumTrades(${count});\n`;

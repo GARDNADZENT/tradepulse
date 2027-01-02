@@ -103,6 +103,11 @@ const getBotInterface = tradeEngine => {
                 tradeEngine.setMarketOutcomeRouting(settings);
             }
         },
+        setContractOutcomeRouting: settings => {
+            if (tradeEngine && typeof tradeEngine.setContractOutcomeRouting === 'function') {
+                tradeEngine.setContractOutcomeRouting(settings);
+            }
+        },
         setMaximumTrades: count => {
             if (tradeEngine && typeof tradeEngine.setMaximumTrades === 'function') {
                 tradeEngine.setMaximumTrades(count);

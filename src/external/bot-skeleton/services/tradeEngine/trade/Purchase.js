@@ -332,10 +332,42 @@ export default Engine =>
 
         async purchase(contract_type, custom_prediction) {
             this.applyMarketRotation();
+            const routed = this.contract_outcome_routing?.current;
+            if (routed) {
+                // This route is intentionally applied to both the contract definition
+                // and stake at purchase time; the previous result selects the exact
+                // next action, rather than relying on a martingale approximation.
+                contract_type = routed.contractType;
+                custom_prediction = routed.barrier;
+                this.tradeOptions.amount = routed.stake;
+            }
             if (this.vh_state.enabled && this.vh_state.is_virtual) {
                 return this.virtualPurchase(contract_type, custom_prediction);
             }
             return this.realPurchase(contract_type, custom_prediction);
+        }
+
+        setContractOutcomeRouting(settings) {
+            const allowedTypes = new Set(['DIGITOVER', 'DIGITUNDER']);
+            const normalize = value => {
+                const contractType = String(value?.contractType || '').toUpperCase();
+                const barrier = Number(value?.barrier);
+                const stake = Number(value?.stake);
+                const barrierValid = contractType === 'DIGITOVER'
+                    ? Number.isInteger(barrier) && barrier >= 0 && barrier <= 8
+                    : contractType === 'DIGITUNDER' && Number.isInteger(barrier) && barrier >= 1 && barrier <= 9;
+                if (!allowedTypes.has(contractType) || !barrierValid || !Number.isFinite(stake) || stake < 0.35 || stake > 10000) return null;
+                return { contractType, barrier, stake };
+            };
+            const initial = normalize(settings?.initial);
+            const onWin = normalize(settings?.onWin);
+            const onLoss = normalize(settings?.onLoss);
+            if (!settings?.enabled || !initial || !onWin || !onLoss) {
+                this.contract_outcome_routing = null;
+                return;
+            }
+            this.contract_outcome_routing = { initial, onWin, onLoss, current: initial };
+            this.tradeOptions = { ...this.tradeOptions, amount: initial.stake };
         }
 
         async purchaseHedge(contract_type_1, pred_1, contract_type_2, pred_2) {
@@ -723,6 +755,23 @@ export default Engine =>
 
         onRealContractSettled(contract) {
             this.applyMarketOutcome(contract);
+            if (this.contract_outcome_routing) {
+                const profit = Number(contract?.profit);
+                if (Number.isFinite(profit)) {
+                    const outcome = profit > 0 ? 'onWin' : 'onLoss';
+                    this.contract_outcome_routing.current = this.contract_outcome_routing[outcome];
+                    this.tradeOptions = { ...this.tradeOptions, amount: this.contract_outcome_routing.current.stake };
+                    globalObserver.emit('ui.log.success', {
+                        log_type: 'contract_outcome_routing',
+                        extra: {
+                            outcome: profit > 0 ? 'win' : 'loss',
+                            next_contract: this.contract_outcome_routing.current.contractType,
+                            barrier: this.contract_outcome_routing.current.barrier,
+                            stake: this.contract_outcome_routing.current.stake,
+                        },
+                    });
+                }
+            }
             if (!this.vh_state?.enabled || this.vh_state?.is_virtual) return;
 
             const win = contract?.profit > 0;

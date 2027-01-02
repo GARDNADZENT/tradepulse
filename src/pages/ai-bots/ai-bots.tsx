@@ -241,6 +241,8 @@ const forgetGate = (accountKey: string) => {
 };
 
 const PUBLIC_MAX_LOSS_PER_CYCLE = 2;
+const EXTREME_DIGIT_FIRST_RECOVERY_MULTIPLIER = 1.2;
+const EXTREME_DIGIT_RECOVERY_MULTIPLIER = 2;
 const PUBLIC_LOSING_CYCLES_BEFORE_PAUSE = 3;
 const PUBLIC_CYCLE_PAUSE_MS = 15 * 60 * 1000;
 const COUNT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -1032,8 +1034,13 @@ const AIBots = observer(() => {
             const marketLabel = marketMeta?.label || signalSymbol;
             const stakeToUse = Math.max(0.35, Number(currentStakeRef.current.toFixed(2)));
             const isPublicPreset = Boolean(selectedPreset?.supportsOptionalRecovery);
-            if (isPublicPreset && stakeToUse > PUBLIC_MAX_LOSS_PER_CYCLE) {
+            const isExtremeDigitReversal = cfg.selectedBotId === 'extreme-digit-reversal';
+            if (isPublicPreset && !isExtremeDigitReversal && stakeToUse > PUBLIC_MAX_LOSS_PER_CYCLE) {
                 setFooterMessage(`No order: stake ${stakeToUse.toFixed(2)} exceeds the ${PUBLIC_MAX_LOSS_PER_CYCLE}-unit maximum loss per cycle.`);
+                return;
+            }
+            if (isExtremeDigitReversal && totalPLRef.current - stakeToUse < -Math.abs(cfg.stopLoss)) {
+                stopScannerInternal(`Recovery stopped before the next ${stakeToUse.toFixed(2)} stake could exceed the ${Math.abs(cfg.stopLoss).toFixed(2)} session stop-loss.`);
                 return;
             }
             const isVirtualBot = cfg.selectedBotId === 'under7-rec-evenodd-virtual';
@@ -1373,9 +1380,12 @@ const AIBots = observer(() => {
                 } else {
                     const isPublicStrategy = Boolean(selectedPreset?.supportsOptionalRecovery);
                     if (isPublicStrategy) publicCyclePLRef.current = Number((publicCyclePLRef.current + profit).toFixed(2));
-                    const publicCycleLossLimitReached = isPublicStrategy && publicCyclePLRef.current <= -PUBLIC_MAX_LOSS_PER_CYCLE;
-                    const nextRecoveryStake = Math.max(0.35, Number((stakeToUse * cfg.martingale).toFixed(2)));
-                    const nextStakeWouldBreachCycleCap = isPublicStrategy && publicCyclePLRef.current - nextRecoveryStake < -PUBLIC_MAX_LOSS_PER_CYCLE;
+                    const publicCycleLossLimitReached = isPublicStrategy && !isExtremeDigitReversal && publicCyclePLRef.current <= -PUBLIC_MAX_LOSS_PER_CYCLE;
+                    const recoveryMultiplier = isExtremeDigitReversal
+                        ? (inRecoveryRef.current ? EXTREME_DIGIT_RECOVERY_MULTIPLIER : EXTREME_DIGIT_FIRST_RECOVERY_MULTIPLIER)
+                        : cfg.martingale;
+                    const nextRecoveryStake = Math.max(0.35, Number((stakeToUse * recoveryMultiplier).toFixed(2)));
+                    const nextStakeWouldBreachCycleCap = isPublicStrategy && !isExtremeDigitReversal && publicCyclePLRef.current - nextRecoveryStake < -PUBLIC_MAX_LOSS_PER_CYCLE;
                     const shouldUseRecovery = (isPublicStrategy || cfg.hasRecovery) && !publicCycleLossLimitReached && !nextStakeWouldBreachCycleCap;
                     if (isPublicStrategy && !shouldUseRecovery) {
                         publicCyclePLRef.current = 0;
@@ -1395,7 +1405,7 @@ const AIBots = observer(() => {
                         }
                         return;
                     }
-                    currentStakeRef.current = Number((stakeToUse * cfg.martingale).toFixed(2));
+                    currentStakeRef.current = nextRecoveryStake;
                     if (shouldUseRecovery) {
                         // Begin the recovery window at settlement, not at entry: ticks
                         // received while the losing contract was still open are not fresh recovery ticks.

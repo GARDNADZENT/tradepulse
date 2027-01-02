@@ -226,6 +226,8 @@ export default function AIAssistant({ dashboard, load_modal, run_panel }: { dash
                                 <div><dt>Market</dt><dd>{spec.symbol}</dd></div>
                                 {spec.marketRotation && <div><dt>Rotation</dt><dd>Every {spec.marketRotation.everyTrades} trade(s): {spec.marketRotation.markets.join(' → ')}</dd></div>}
                                 {spec.marketOutcomeRouting && <div><dt>Next market</dt><dd>Win → {spec.marketOutcomeRouting.onWin}; loss → {spec.marketOutcomeRouting.onLoss}</dd></div>}
+                                {spec.contractOutcomeRouting && <div><dt>Next contract</dt><dd>Win → {spec.contractOutcomeRouting.onWin.contractType === 'DIGITOVER' ? 'Over' : 'Under'} {spec.contractOutcomeRouting.onWin.barrier} at {spec.contractOutcomeRouting.onWin.stake}; loss → {spec.contractOutcomeRouting.onLoss.contractType === 'DIGITOVER' ? 'Over' : 'Under'} {spec.contractOutcomeRouting.onLoss.barrier} at {spec.contractOutcomeRouting.onLoss.stake}</dd></div>}
+                                {spec.stopAfterWins && <div><dt>Win limit</dt><dd>Stop after {spec.stopAfterWins} wins</dd></div>}
                                 {spec.maxTrades && <div><dt>Trade limit</dt><dd>{spec.maxTrades} contracts</dd></div>}
                                 <div><dt>Contract</dt><dd>{spec.contractType}{prediction ? ` ${spec.barrier}` : ''} · {spec.durationTicks} tick(s)</dd></div>
                                 <div><dt>Entry</dt><dd>{spec.entryConditions?.length ? `Every cycle when ${spec.entryConditions.map(describeEntryCondition).join(' and ')}` : spec.entryFilter === 'INSTANT' ? 'Every cycle' : `Latest digit ${spec.entryDigit}`}</dd></div>

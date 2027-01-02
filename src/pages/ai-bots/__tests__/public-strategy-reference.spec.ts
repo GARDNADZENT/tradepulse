@@ -19,8 +19,14 @@ describe('published strategy reference catalog', () => {
             });
             expect(strategy.implementationNotes).toMatch(/High risk/);
             expect(strategy.implementationNotes).toMatch(/one open contract at a time/);
-            expect(strategy.implementationNotes).toMatch(/2 account-currency-unit net loss cap per cycle/);
-            expect(strategy.implementationNotes).toMatch(/15-minute pause after 3 losing cycles/);
+            if (strategy.id === 'extreme-digit-reversal') {
+                expect(strategy.implementationNotes).toMatch(/1.2 times the base stake/);
+                expect(strategy.implementationNotes).toMatch(/doubles the previous recovery stake/);
+                expect(strategy.implementationNotes).toMatch(/configured session stop-loss/);
+            } else {
+                expect(strategy.implementationNotes).toMatch(/2 account-currency-unit net loss cap per cycle/);
+                expect(strategy.implementationNotes).toMatch(/15-minute pause after 3 losing cycles/);
+            }
             expect(strategy.implementationNotes).not.toMatch(/5 fresh ticks|60 seconds/);
         }
     });
