@@ -15,7 +15,7 @@ const mockSetActiveTab = jest.fn();
 const mockJournalPush = jest.fn();
 const mockJournal = { pushMessage: mockJournalPush };
 const mockPushVirtualTransaction = jest.fn();
-const mockTransactions = { pushVirtualTransaction: mockPushVirtualTransaction };
+const mockTransactions = { transactions: [] as any[], pushVirtualTransaction: mockPushVirtualTransaction };
 const mockSummary = {};
 const mockRunPanel = {};
 let mockTickListener: ((symbol: string, tick: { t: number; price: number }) => void) | null = null;
@@ -97,6 +97,7 @@ jest.mock('@/hooks/useStore', () => ({
 describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockTransactions.transactions = [];
         mockTickListener = null;
         mockLoginId = `VRTC_TEST_${++mockAccountSerial}`;
         window.localStorage.removeItem('cloud_trader_saved_bots');
@@ -129,6 +130,19 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         expect(screen.getByRole('button', { name: /View bot details/ })).toBeInTheDocument();
     });
 
+    it('deletes a paused bot directly from its Cloud Bots card', () => {
+        renderStrategies();
+        fireEvent.click(screen.getAllByRole('button', { name: /Select strategy/i })[0]);
+        fireEvent.click(screen.getByRole('button', { name: /‹ Cloud Bots/ }));
+
+        const deleteButton = screen.getByRole('button', { name: 'Delete Even–Odd AI' });
+        expect(deleteButton).toBeEnabled();
+        fireEvent.click(deleteButton);
+
+        expect(screen.getByText('No saved bots yet')).toBeInTheDocument();
+        expect(JSON.parse(window.localStorage.getItem('cloud_trader_saved_bots') || '[]')).toHaveLength(0);
+    });
+
     it('reopens an existing bot when its strategy is selected again instead of creating a duplicate', () => {
         renderStrategies();
         fireEvent.click(screen.getAllByRole('button', { name: /Select strategy/i })[0]);
@@ -144,11 +158,17 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         expect(screen.getByRole('heading', { name: 'Even–Odd AI' })).toBeInTheDocument();
     });
 
-    it('opens the settled trade-history screen from the navigation and Home shortcut', () => {
+    it('shows every history row green for a win and red for a loss', () => {
+        mockTransactions.transactions = [
+            { type: 'contract', data: { contract_id: 'win-1', is_sold: true, profit: 0.1, buy_price: 0.5, contract_type: 'DIGITOVER', underlying_symbol: 'R_25', display_name: 'Test bot', sell_time: Date.now() } },
+            { type: 'contract', data: { contract_id: 'loss-1', is_sold: true, profit: -0.5, buy_price: 0.5, contract_type: 'DIGITUNDER', underlying_symbol: 'R_100', display_name: 'Test bot', sell_time: Date.now() - 1000 } },
+        ];
         render(<AIBots />);
         fireEvent.click(screen.getAllByRole('button', { name: 'History' })[0]);
         expect(screen.getByTestId('cloud-trader-history')).toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'Trade history' })).toBeInTheDocument();
+        expect(screen.getByText('+0.10 USD').closest('tr')).toHaveClass('is-win');
+        expect(screen.getByText('−0.50 USD').closest('tr')).toHaveClass('is-loss');
 
         fireEvent.click(screen.getByRole('button', { name: '← Home' }));
         const historyButtons = screen.getAllByRole('button', { name: 'History' });
@@ -276,13 +296,10 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         expect(screen.getAllByRole('button', { name: /Select strategy/i })).toHaveLength(22);
     });
 
-    it('keeps new-strategy recovery opt-in and persists the choice on the saved bot', () => {
+    it('enables automatic recovery by default and persists it on each new strategy bot', () => {
         renderStrategies();
         selectStrategyToScanner(17);
-        const recoveryToggle = screen.getByRole('checkbox', { name: /Enable optional recovery/i });
-        expect(recoveryToggle).not.toBeChecked();
-        fireEvent.click(recoveryToggle);
-        expect(recoveryToggle).toBeChecked();
+        expect(screen.getByTestId('ai-scanner-trading-rule')).toHaveTextContent('Recovery activates automatically after a loss');
         const savedBots = JSON.parse(window.localStorage.getItem('cloud_trader_saved_bots') || '[]');
         expect(savedBots.find((bot: { strategyId: string }) => bot.strategyId === 'digit-transition-matrix')?.recoveryEnabled).toBe(true);
     });
@@ -421,6 +438,54 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
 
         expect(screen.getByTestId('ai-scanner-status-pill')).toHaveTextContent('RECOVERY SCANNING');
         expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('Total P/L -0.50');
+    });
+
+    it('automatically activates Extreme Digit Reversal recovery after a loss and 20 fresh ticks', async () => {
+        mockTickBuffers.R_10 = Array.from({ length: 50 }, (_, index) => ({
+            t: 3000 + index,
+            price: index >= 47 ? [100.10, 100.11, 100.10][index - 47] : 100.15,
+        }));
+        const settlements: Array<(poc: any, terminal: boolean) => void> = [];
+        mockExecuteLiveDerivTrade.mockImplementation(async (params: any) => {
+            settlements.push(params.onContractUpdate);
+            return { contractId: 9100 + settlements.length, buyPrice: params.stake, payout: params.stake * 1.2, longcode: 'test' };
+        });
+
+        renderStrategies();
+        selectStrategyToScanner(10); // Extreme Digit Reversal
+        expect(screen.getByTestId('ai-scanner-trading-rule')).toHaveTextContent('Recovery activates automatically after a loss');
+        fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
+        await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
+
+        // These ticks arrive while the initial contract is still open and must not
+        // count toward the fresh recovery window after the loss settles.
+        for (let index = 0; index < 5; index++) {
+            const item = { t: 3050 + index, price: 100.10 };
+            mockTickBuffers.R_10 = [...mockTickBuffers.R_10, item];
+            act(() => mockTickListener?.('R_10', item));
+        }
+        act(() => settlements[0]({ profit: -0.5 }, true));
+        expect(screen.getByTestId('ai-scanner-status-pill')).toHaveTextContent('RECOVERY SCANNING');
+        expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('Recovery mode active');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+        expect(screen.getByTestId('active-recovery-status')).toHaveTextContent('Recovery active');
+
+        for (let index = 0; index < 19; index++) {
+            const item = { t: 3055 + index, price: 100.10 };
+            mockTickBuffers.R_10 = [...mockTickBuffers.R_10, item];
+            act(() => mockTickListener?.('R_10', item));
+        }
+        expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1);
+
+        const twentiethTick = { t: 3074, price: 100.10 };
+        mockTickBuffers.R_10 = [...mockTickBuffers.R_10, twentiethTick];
+        act(() => mockTickListener?.('R_10', twentiethTick));
+        await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(2));
+        expect(mockExecuteLiveDerivTrade.mock.calls[1][0]).toMatchObject({
+            contractType: 'DIGITODD',
+            stake: 1,
+        });
     });
 
     it('uses virtual recovery signals until a virtual loss, then waits for a new real signal', async () => {

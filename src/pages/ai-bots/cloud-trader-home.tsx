@@ -53,9 +53,10 @@ const TelegramIcon = () => (
     </span>
 );
 
-const CloudTraderHome = observer(({ isBotRunning, activeBotName, savedBotCount, onOpenStrategies, onOpenHistory, openTelegramSettings = false, onTelegramSettingsOpened }: {
+const CloudTraderHome = observer(({ isBotRunning, activeBotName, activeBotRecoveryStatus, savedBotCount, onOpenStrategies, onOpenHistory, openTelegramSettings = false, onTelegramSettingsOpened }: {
     isBotRunning: boolean;
     activeBotName: string | null;
+    activeBotRecoveryStatus?: string | null;
     savedBotCount: number;
     onOpenStrategies: () => void;
     onOpenHistory: () => void;
@@ -297,6 +298,7 @@ const CloudTraderHome = observer(({ isBotRunning, activeBotName, savedBotCount, 
                     <span className='ctai-home__eyebrow'>Today's result <span className='ctai-home__utc'>UTC</span></span>
                     <strong className={todayProfit < 0 ? 'is-negative' : todayProfit > 0 ? 'is-positive' : ''}>{money(todayProfit, currency, true)}</strong>
                     <small>{isBotRunning ? '1 strategy running' : '0 running'}{activeBotName ? ` · ${activeBotName}` : ''}</small>
+                    {isBotRunning && activeBotRecoveryStatus && <small data-testid='active-recovery-status'>{activeBotRecoveryStatus}</small>}
                 </div>
                 <div className='ctai-home__today-stat'><span>Wins</span><strong className='is-positive'>{todayWins}</strong></div>
                 <div className='ctai-home__today-stat'><span>Losses</span><strong className='is-negative'>{todayLosses}</strong></div>

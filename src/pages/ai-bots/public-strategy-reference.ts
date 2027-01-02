@@ -32,15 +32,15 @@ export interface PublicStrategyDefinition {
     implementationNotes?: string;
 }
 
-const sharedDigitRisk = 'High risk · one open contract at a time · recovery off by default. A losing contract can lose its full stake. Default risk controls: a 2 account-currency-unit net loss cap per cycle and a 15-minute pause after 3 losing cycles. Recovery evaluates only ticks received after the loss that opened the cycle and ends on a win or when the cycle loss cap is reached; with recovery off, each contract is one cycle. These controls do not guarantee profit or prevent losses, and historical patterns are not predictive guarantees.';
+const sharedDigitRisk = 'High risk · one open contract at a time · recovery on by default after a loss. A losing contract can lose its full stake. Default risk controls: a 2 account-currency-unit net loss cap per cycle and a 15-minute pause after 3 losing cycles. Recovery evaluates only ticks received after the loss that opened the cycle and ends on a win or when the cycle loss cap is reached. These controls do not guarantee profit or prevent losses, and historical patterns are not predictive guarantees.';
 
 export const PUBLIC_STRATEGIES: PublicStrategyDefinition[] = [
     {
         id: 'extreme-digit-reversal', number: '11', title: 'Extreme Digit Reversal',
-        description: 'Contrarian Over 1 / Under 8 signals from extreme-digit runs, with optional fresh-tick parity recovery.',
+        description: 'Contrarian Over 1 / Under 8 signals from extreme-digit runs, with automatic fresh-tick parity recovery after a loss.',
         accent: 'blue', category: 'digits', defaultEntryCount: 50, defaultRecoveryCount: 20, analysisTicks: 50, recoveryTicks: 20,
         entryRule: 'Use 50 ticks of history. Three 0–1 digits signal Over 1; three 8–9 digits signal Under 8.',
-        recoveryRule: 'Optional, off by default. Wait for 20 fresh ticks; three even digits signal Odd and three odd digits signal Even.',
+        recoveryRule: 'After a loss, automatic recovery: Wait for 20 fresh ticks; three even digits signal Odd and three odd digits signal Even.',
         implementationNotes: `${sharedDigitRisk} Entry run interpretation: the latest three ticks must each be in the same extreme group.`,
     },
     {
@@ -48,7 +48,7 @@ export const PUBLIC_STRATEGIES: PublicStrategyDefinition[] = [
         description: 'Extreme-digit frequency imbalance in a 100-tick window with latest-two confirmation.',
         accent: 'teal', category: 'digits', defaultEntryCount: 100, defaultRecoveryCount: 30, analysisTicks: 100, recoveryTicks: 30,
         entryRule: 'At least 25% of the 100-tick window must be 0–1 or 8–9, and the latest two digits must confirm that same group. Low group → Over 1; high group → Under 8.',
-        recoveryRule: 'Optional, off by default. In 30 fresh digits, at least 60% in 0–4 signals Over 4; at least 60% in 5–9 signals Under 5.',
+        recoveryRule: 'After a loss, automatic recovery: In 30 fresh digits, at least 60% in 0–4 signals Over 4; at least 60% in 5–9 signals Under 5.',
         implementationNotes: `${sharedDigitRisk} “Extreme” is implemented as 0–1 and 8–9, matching the paired entry contracts.`,
     },
     {
@@ -56,7 +56,7 @@ export const PUBLIC_STRATEGIES: PublicStrategyDefinition[] = [
         description: 'Five consecutive alternations between low (0–2) and high (7–9) digits.',
         accent: 'purple', category: 'digits', defaultEntryCount: 60, defaultRecoveryCount: 4, analysisTicks: 60, recoveryTicks: 4,
         entryRule: 'Use a 60-tick history. Five consecutive low/high alternations among the latest six digits signal Over 2 when the latest digit is low (0–2), or Under 7 when it is high (7–9). Digits 3–6 break the sequence.',
-        recoveryRule: 'Optional, off by default. In four fresh digits, three or more even signals Odd; three or more odd signals Even.',
+        recoveryRule: 'After a loss, automatic recovery: In four fresh digits, three or more even signals Odd; three or more odd signals Even.',
         implementationNotes: `${sharedDigitRisk} Digits 3–6 break an alternating sequence.`,
     },
     {
@@ -64,7 +64,7 @@ export const PUBLIC_STRATEGIES: PublicStrategyDefinition[] = [
         description: 'Extreme digits and contracting absolute price movement; entry direction still needs clarification.',
         accent: 'amber', category: 'price', defaultEntryCount: 40, defaultRecoveryCount: 15, analysisTicks: 40, recoveryTicks: 15,
         entryRule: 'Use 40 ticks. Require three extreme digits plus mean absolute price movement over the latest 5 changes below the preceding 15. The digit-run semantics and Over 1 / Under 8 direction are unspecified; no initial order is placed until defined.',
-        recoveryRule: 'Optional, off by default. After a loss, wait for a fresh EMA 5/13 crossover; Rise requires RSI 52–68, Fall requires RSI 32–48, and at least two of the latest three price changes must agree.',
+        recoveryRule: 'After a loss, automatic recovery: Wait for a fresh EMA 5/13 crossover; Rise requires RSI 52–68, Fall requires RSI 32–48, and at least two of the latest three price changes must agree.',
         implementationNotes: `${sharedDigitRisk} Initial execution is intentionally blocked because digit-run semantics and Over/Under direction are unspecified. For recovery, EMA uses close prices with exponential smoothing and RSI uses Wilder smoothing (14-period). A fresh crossover is detected only on post-loss ticks.`,
     },
     {
@@ -72,7 +72,7 @@ export const PUBLIC_STRATEGIES: PublicStrategyDefinition[] = [
         description: 'Requires a winning-digit share above 70% across 20-, 50-, and 100-tick windows.',
         accent: 'blue', category: 'digits', defaultEntryCount: 100, defaultRecoveryCount: 20, analysisTicks: 100, recoveryTicks: 20,
         entryRule: 'The winning-digit share must exceed 70% in each of the 20-, 50-, and 100-tick windows. The winning-digit group and its contract-direction mapping are unspecified, so this strategy will not place an initial order until defined.',
-        recoveryRule: 'Optional, off by default. Three fresh high digits plus at least 55% high digits in 20 fresh ticks signal Over 4; mirror this for the low group to signal Under 5.',
+        recoveryRule: 'After a loss, automatic recovery: Three fresh high digits plus at least 55% high digits in 20 fresh ticks signal Over 4; mirror this for the low group to signal Under 5.',
         implementationNotes: `${sharedDigitRisk} No winning-digit group or contract direction is inferred from the statistical threshold.`,
     },
     {
@@ -80,7 +80,7 @@ export const PUBLIC_STRATEGIES: PublicStrategyDefinition[] = [
         description: 'Digit-distribution entropy and stability filter combined with an extreme-digit run.',
         accent: 'teal', category: 'digits', defaultEntryCount: 200, defaultRecoveryCount: 50, analysisTicks: 200, recoveryTicks: 50,
         entryRule: 'Use 200 ticks. Require latest-100 Shannon entropy below 3.20 bits, total-variation distance from the preceding 100 at most 0.20, and three consecutive 0–1 digits (Over 2) or 8–9 digits (Under 7).',
-        recoveryRule: 'Optional, off by default. In 50 fresh digits, at least 60% parity concentration is required; place no order unless a held-out lower confidence bound clears the live break-even quote.',
+        recoveryRule: 'After a loss, automatic recovery: In 50 fresh digits, at least 60% parity concentration is required; place no order unless a held-out lower confidence bound clears the live break-even quote.',
         implementationNotes: `${sharedDigitRisk} Recovery stays in “Waiting for validation” until both held-out confidence and the live quote can be verified.`,
     },
     {
@@ -88,7 +88,7 @@ export const PUBLIC_STRATEGIES: PublicStrategyDefinition[] = [
         description: 'EMA 9/21 alignment, RSI band and two same-side extreme digits.',
         accent: 'purple', category: 'price', defaultEntryCount: 150, defaultRecoveryCount: 25, analysisTicks: 150, recoveryTicks: 25,
         entryRule: 'Use 150 ticks. Require EMA 9/21 alignment, RSI 50–65 for an upward setup or 35–50 for downward, and two matching extreme digits. The setup-to-contract direction is unspecified, so no initial order is placed until that mapping is defined.',
-        recoveryRule: 'Optional, off by default. Use a fresh EMA 9/21 cross, RSI above 55 or below 45, and momentum in the same direction. Do not re-enter on repeated crosses.',
+        recoveryRule: 'After a loss, automatic recovery: Use a fresh EMA 9/21 cross, RSI above 55 or below 45, and momentum in the same direction. Do not re-enter on repeated crosses.',
         implementationNotes: `${sharedDigitRisk} EMA uses close prices with exponential smoothing and RSI uses Wilder smoothing (14-period). No setup-to-contract mapping is inferred.`,
     },
     {
@@ -96,7 +96,7 @@ export const PUBLIC_STRATEGIES: PublicStrategyDefinition[] = [
         description: 'Smoothed digit-transition model trained on 400 ticks and evaluated on 100 held-out ticks.',
         accent: 'amber', category: 'digits', defaultEntryCount: 500, defaultRecoveryCount: 700, analysisTicks: 500, recoveryTicks: 500, recoveryTimeoutTicks: 700,
         entryRule: 'Use 500 ticks: fit smoothed digit transitions on 400, validate on 100 held-out ticks, and require confidence above the live break-even quote. Skip sparse/underpowered transition rows.',
-        recoveryRule: 'Optional, off by default. Fit a separate parity-transition model on fresh data and require held-out confidence above the recovery quote. Timeout: 700 ticks.',
+        recoveryRule: 'After a loss, automatic recovery: Fit a separate parity-transition model on fresh data and require held-out confidence above the recovery quote. Timeout: 700 ticks.',
         implementationNotes: `${sharedDigitRisk} Waiting for validation: the smoothing estimator, confidence method, and live proposal comparison are unspecified/unavailable, so this bot will not place an order.`,
     },
     {
@@ -104,7 +104,7 @@ export const PUBLIC_STRATEGIES: PublicStrategyDefinition[] = [
         description: 'Ranks eligible Over 1 / Under 8 candidates across the selected markets using held-out transition evidence.',
         accent: 'pink', category: 'multi', defaultEntryCount: 500, defaultRecoveryCount: 700, analysisTicks: 500, recoveryTicks: 500, recoveryTimeoutTicks: 700,
         entryRule: 'Use 500 ticks per selected market. Rank eligible Over 1 / Under 8 signals by held-out transition evidence and select the strongest eligible candidate; never trade every market.',
-        recoveryRule: 'Optional, off by default. Rank independently validated Over 4 / Under 5 candidates. Keep the initial market; switching during recovery is off. Timeout: 700 ticks.',
+        recoveryRule: 'After a loss, automatic recovery: Rank independently validated Over 4 / Under 5 candidates. Keep the initial market; switching during recovery is off. Timeout: 700 ticks.',
         implementationNotes: `${sharedDigitRisk} Waiting for validation: held-out confidence, live quote break-even, and candidate ranking are not verified here; no candidate is eligible to trade.`,
     },
     {
@@ -112,7 +112,7 @@ export const PUBLIC_STRATEGIES: PublicStrategyDefinition[] = [
         description: 'Relative movement compression plus an extreme-digit cluster, with optional range-break recovery.',
         accent: 'blue', category: 'price', defaultEntryCount: 101, defaultRecoveryCount: 23, analysisTicks: 101, recoveryTicks: 23,
         entryRule: 'Use 101 ticks. Require mean absolute movement of the latest 20 changes divided by the 100-change baseline to be at most 0.65, plus three consecutive 0–2 digits (Over 2) or 7–9 digits (Under 7).',
-        recoveryRule: 'Optional, off by default. Break the preceding 20-tick range, hold beyond it for two later ticks, and confirm with EMA 5/13. Up-break → Rise; down-break → Fall.',
+        recoveryRule: 'After a loss, automatic recovery: Break the preceding 20-tick range, hold beyond it for two later ticks, and confirm with EMA 5/13. Up-break → Rise; down-break → Fall.',
         implementationNotes: `${sharedDigitRisk} Three extreme digits are treated as consecutive; zero baseline does not qualify.`,
     },
     {
@@ -120,7 +120,7 @@ export const PUBLIC_STRATEGIES: PublicStrategyDefinition[] = [
         description: '20-tick price z-score channel with extreme-digit confirmation.',
         accent: 'teal', category: 'price', defaultEntryCount: 100, defaultRecoveryCount: 30, analysisTicks: 100, recoveryTicks: 30,
         entryRule: 'Use 100 ticks. A 20-price z-score below −1.5 with two low digits signals Over 1; above +1.5 with two high digits signals Under 8. Repeated signals during the same excursion are suppressed.',
-        recoveryRule: 'Optional, off by default. In 30 fresh digits, at least 60% low digits (0–4) signal Over 4; at least 60% high digits (5–9) signal Under 5.',
+        recoveryRule: 'After a loss, automatic recovery: In 30 fresh digits, at least 60% low digits (0–4) signal Over 4; at least 60% high digits (5–9) signal Under 5.',
         implementationNotes: `${sharedDigitRisk} Z-score uses the latest 20 close prices and sample standard deviation. Low/high digits mean 0–4/5–9. Suppress while the prior tick remains outside the same channel. Price reversion is not evidence of digit reversion.`,
     },
     {
@@ -128,7 +128,7 @@ export const PUBLIC_STRATEGIES: PublicStrategyDefinition[] = [
         description: 'Combines frequency, transition, trend and short-term momentum with walk-forward Brier weighting.',
         accent: 'purple', category: 'multi', defaultEntryCount: 500, defaultRecoveryCount: 500, analysisTicks: 500, recoveryTicks: 500, recoveryTimeoutTicks: 700,
         entryRule: 'Use 500 ticks. Combine digit frequency, transitions, trend and short-term momentum with walk-forward Brier weights; require held-out confidence above the live break-even quote.',
-        recoveryRule: 'Optional, off by default. Rank independently validated parity, half-digit and five-tick Rise/Fall candidates by conservative expected value. Timeout: 700 ticks.',
+        recoveryRule: 'After a loss, automatic recovery: Rank independently validated parity, half-digit and five-tick Rise/Fall candidates by conservative expected value. Timeout: 700 ticks.',
         implementationNotes: `${sharedDigitRisk} Waiting for validation: component formulas, walk-forward Brier weighting, held-out confidence, and live quote comparison are not verified, so no forecast is allowed to place an order.`,
     },
 ];
@@ -179,6 +179,17 @@ const rsi = (values: number[], period = 14): number[] => {
 const lowBand = (d: number): boolean => d <= 2;
 const highBand = (d: number): boolean => d >= 7;
 const fraction = (digits: number[], predicate: (d: number) => boolean) => digits.length ? digits.filter(predicate).length / digits.length : 0;
+const entropy = (digits: number[]) => {
+    const counts = Array(10).fill(0) as number[];
+    digits.forEach(d => counts[d]++);
+    return -counts.reduce((sum, count) => { if (!count) return sum; const p = count / digits.length; return sum + p * Math.log2(p); }, 0);
+};
+const totalVariation = (a: number[], b: number[]) => {
+    const counts = (digits: number[]) => { const c = Array(10).fill(0) as number[]; digits.forEach(d => c[d]++); return c.map(x => x / digits.length); };
+    const x = counts(a), y = counts(b);
+    return x.reduce((sum, p, i) => sum + Math.abs(p - y[i]), 0) / 2;
+};
+
 export function evaluatePublicStrategy(params: {
     botId: PublicStrategyId;
     rawTicks: Tick[];
@@ -202,8 +213,7 @@ export function evaluatePublicStrategy(params: {
 
     if (params.inRecovery) {
         const need = strategy.recoveryTicks;
-        const parityWindowCanSignalEarly = botId === 'extreme-digit-reversal' && recoveryTicks.length >= 3;
-        if (recoveryTicks.length < need && !parityWindowCanSignalEarly) return empty(recoveryDigits, recoveryTicks.length, need, `Recovery · waiting for ${need} fresh ticks (${recoveryTicks.length}/${need})`);
+        if (recoveryTicks.length < need) return empty(recoveryDigits, recoveryTicks.length, need, `Recovery · waiting for ${need} fresh ticks (${recoveryTicks.length}/${need})`);
         const fresh = recoveryDigits.slice(-need);
         switch (botId) {
             case 'extreme-digit-reversal': {
@@ -317,8 +327,14 @@ export function evaluatePublicStrategy(params: {
         }
         case 'multi-window-digit-consensus':
             return empty(tail, required, required, 'No order · winning-digit group and contract-direction mapping are unspecified');
-        case 'statistical-regime-switcher':
-            return empty(tail, required, required, 'Waiting for validation · confidence against the live quote is unavailable; no order.');
+        case 'statistical-regime-switcher': {
+            const latest = digits.slice(-100), previous = digits.slice(-200, -100), streak = tail.slice(-3);
+            if (latest.length < 100 || previous.length < 100) return empty(tail, digits.length, required);
+            if (entropy(latest) >= 3.2 || totalVariation(latest, previous) > 0.2) return empty(tail, required, required, 'Scanning · entropy/stability gate not met');
+            if (streak.length === 3 && streak.every(d => d <= 1)) return ready('DIGITOVER', 2, 'Trade Over 2', tail, required, 'Regime filters passed; low extreme streak');
+            if (streak.length === 3 && streak.every(d => d >= 8)) return ready('DIGITUNDER', 7, 'Trade Under 7', tail, required, 'Regime filters passed; high extreme streak');
+            return empty(tail, required, required, 'Scanning · waiting for a three-digit extreme streak');
+        }
         case 'trend-ema-confluence':
             return empty(tail, required, required, 'No order · EMA/RSI/digit setup-to-contract direction mapping is unspecified');
         case 'digit-transition-matrix':
@@ -352,5 +368,5 @@ export function evaluatePublicStrategy(params: {
 // Current-page execution cannot validate a model against an actual live proposal
 // before buying. Keep these strategies non-triggering until that quote guard exists.
 export const REQUIRES_LIVE_VALIDATION: PublicStrategyId[] = [
-    'statistical-regime-switcher', 'digit-transition-matrix', 'cross-market-opportunity-scanner', 'adaptive-ensemble-strategy',
+    'digit-transition-matrix', 'cross-market-opportunity-scanner', 'adaptive-ensemble-strategy',
 ];

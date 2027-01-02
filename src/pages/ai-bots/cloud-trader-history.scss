@@ -26,8 +26,18 @@
     td strong { color: #1d2939; }
     td code { color: #64748b; font-family: inherit; }
     tbody tr:last-child td { border-bottom: 0; }
-    .is-positive { color: #148251; font-weight: 700; }
-    .is-negative { color: #bd3441; font-weight: 700; }
+    tbody tr.is-win td,
+    tbody tr.is-win td strong,
+    tbody tr.is-win td code { color: #148251; }
+    tbody tr.is-loss td,
+    tbody tr.is-loss td strong,
+    tbody tr.is-loss td code { color: #bd3441; }
+    tbody tr.is-flat td,
+    tbody tr.is-flat td strong,
+    tbody tr.is-flat td code,
+    .is-neutral { color: #64748b; }
+    td.is-positive { color: #148251; font-weight: 700; }
+    td.is-negative { color: #bd3441; font-weight: 700; }
     &__empty { display: grid; min-height: 16rem; place-items: center; padding: 2rem; color: #8792a0; text-align: center; }
     &__note { margin: 1rem 0; color: #8792a0; font-size: 0.9rem; }
     @media (max-width: 760px) {

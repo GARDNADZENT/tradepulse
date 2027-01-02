@@ -36,7 +36,7 @@ const CloudTraderHistory = observer(({ onBack }: { onBack: () => void }) => {
     return <section className='ctai-history' data-testid='cloud-trader-history'>
         <header className='ctai-history__header'>
             <div><button type='button' className='ctai-history__back' onClick={onBack}>← Home</button><h1>Trade history</h1><p>{client?.is_virtual ? 'Demo account' : 'Live account'}{client?.loginid ? ` · ${maskAccountId(client.loginid)}` : ''}</p></div>
-            <div className='ctai-history__summary' aria-label='History summary'><div><span>Settled trades</span><strong>{trades.length}</strong></div><div><span>Wins / losses</span><strong><i>{wins}</i> / <em>{losses}</em></strong></div><div><span>Net result</span><strong className={totalProfit < 0 ? 'is-negative' : 'is-positive'}>{money(totalProfit, currency)}</strong></div></div>
+            <div className='ctai-history__summary' aria-label='History summary'><div><span>Settled trades</span><strong>{trades.length}</strong></div><div><span>Wins / losses</span><strong><i>{wins}</i> / <em>{losses}</em></strong></div><div><span>Net result</span><strong className={totalProfit < 0 ? 'is-negative' : totalProfit > 0 ? 'is-positive' : 'is-neutral'}>{money(totalProfit, currency)}</strong></div></div>
         </header>
         <section className='ctai-history__panel' aria-label='Settled trade history'>
             <div className='ctai-history__toolbar'>
@@ -47,7 +47,14 @@ const CloudTraderHistory = observer(({ onBack }: { onBack: () => void }) => {
             </div>
             <div className='ctai-history__table-wrap'>
                 {trades.length ? <table><thead><tr><th>Settled</th><th>Market</th><th>Contract</th><th>Strategy</th><th>Stake</th><th>Result</th><th>Contract ID</th></tr></thead><tbody>
-                    {trades.map(trade => <tr key={trade.id}><td>{formatTradeTime(trade.timestamp)}</td><td><strong>{trade.market}</strong></td><td>{trade.type}</td><td>{trade.strategy}</td><td>{Math.abs(trade.stake).toFixed(2)} {currency}</td><td className={trade.profit < 0 ? 'is-negative' : 'is-positive'}>{money(trade.profit, currency)}</td><td><code>{trade.id}</code></td></tr>)}
+                    {trades.map(trade => {
+                        const outcomeClass = trade.profit > 0 ? 'is-win' : trade.profit < 0 ? 'is-loss' : 'is-flat';
+                        const resultClass = trade.profit > 0 ? 'is-positive' : trade.profit < 0 ? 'is-negative' : 'is-neutral';
+                        return <tr key={trade.id} className={outcomeClass}>
+                            <td>{formatTradeTime(trade.timestamp)}</td><td><strong>{trade.market}</strong></td><td>{trade.type}</td><td>{trade.strategy}</td>
+                            <td>{Math.abs(trade.stake).toFixed(2)} {currency}</td><td className={resultClass}>{money(trade.profit, currency)}</td><td><code>{trade.id}</code></td>
+                        </tr>;
+                    })}
                 </tbody></table> : <div className='ctai-history__empty'>{allTrades.length ? 'No settled trades match those filters.' : 'Settled trades will appear here as your account activity updates.'}</div>}
             </div>
         </section>

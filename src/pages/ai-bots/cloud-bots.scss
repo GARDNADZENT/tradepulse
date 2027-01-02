@@ -28,6 +28,7 @@
     &__actions .ctai-cloud-bots__start, &__detail-actions .ctai-cloud-bots__start { border-color: #17834f; background: #17834f; color: #fff; }
     &__actions .ctai-cloud-bots__start:hover, &__detail-actions .ctai-cloud-bots__start:hover { background: #116b40; }
     &__actions .ctai-cloud-bots__delete { padding: 0 0.85rem; border-color: #eed3d5; color: #ae3944; }
+    &__actions button:disabled { cursor: not-allowed; opacity: 0.55; }
     &__actions button:hover, &__detail-actions button:hover { filter: brightness(0.97); }
     &__note { margin: 1.2rem 0 0; padding: 1rem 1.1rem; border: 1px solid #dce5ef; border-radius: 0.75rem; background: #f2f7fc; color: #667386; font-size: 0.92rem; line-height: 1.45; }
     &__empty { display: grid; min-height: 20rem; place-content: center; justify-items: center; padding: 2rem; border: 1px dashed #ccd5e0; border-radius: 0.9rem; background: #fff; text-align: center; }
