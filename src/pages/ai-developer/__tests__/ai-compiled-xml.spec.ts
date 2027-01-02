@@ -1,6 +1,6 @@
 import { compileAIBotToXml } from '@/utils/ai-bot-xml-builder';
 import { validateSpec } from '../ai-strategy-validation';
-import { marketOutcomeRoutingCode, maxTradesCode } from '@/external/bot-skeleton/scratch/blocks/Binary/Tick Analysis/ai_market_config_generators';
+import { contractOutcomeRoutingCode, marketOutcomeRoutingCode, maxTradesCode } from '@/external/bot-skeleton/scratch/blocks/Binary/Tick Analysis/ai_market_config_generators';
 
 describe('AI compiled Blockly XML', () => {
     it('emits parseable JavaScript for the outcome route and trade-limit config blocks', () => {
@@ -68,6 +68,48 @@ describe('AI compiled Blockly XML', () => {
         expect(doc.querySelector('#init_mor field[name="ON_LOSS"]')?.textContent).toBe('1HZ25V');
         expect(doc.querySelector('#init_mt')?.getAttribute('type')).toBe('ai_max_trades');
         expect(doc.querySelector('#init_mt field[name="MAX_TRADES"]')?.textContent).toBe('5');
+    });
+
+    it('compiles outcome-routed Over 3 and Under 6 actions with exact stakes and a four-win stop', () => {
+        const settings = {
+            initialType: 'DIGITOVER', initialBarrier: 3, initialStake: 1,
+            winType: 'DIGITOVER', winBarrier: 3, winStake: 1,
+            lossType: 'DIGITUNDER', lossBarrier: 6, lossStake: 2,
+        };
+        const routeCode = contractOutcomeRoutingCode(settings);
+        expect(routeCode.endsWith('\n')).toBe(true);
+        expect(routeCode.endsWith('\\n')).toBe(false);
+        const calls: any[] = [];
+        expect(() => new Function('Bot', routeCode)({ setContractOutcomeRouting: (value: unknown) => calls.push(value) })).not.toThrow();
+        expect(calls).toEqual([{
+            enabled: true,
+            initial: { contractType: 'DIGITOVER', barrier: 3, stake: 1 },
+            onWin: { contractType: 'DIGITOVER', barrier: 3, stake: 1 },
+            onLoss: { contractType: 'DIGITUNDER', barrier: 6, stake: 2 },
+        }]);
+
+        const spec = {
+            name: 'Over 3 Under 6 Four Wins', symbol: '1HZ10V', contractType: 'DIGITOVER' as const,
+            barrier: 3, recoveryBarrier: 3, durationTicks: 1, baseStake: 1, martingaleMultiplier: 1,
+            takeProfit: 5, stopLoss: 25, entryFilter: 'INSTANT' as const, entryDigit: 0, virtualHook: null,
+            contractOutcomeRouting: {
+                onWin: { contractType: 'DIGITOVER' as const, barrier: 3, stake: 1 },
+                onLoss: { contractType: 'DIGITUNDER' as const, barrier: 6, stake: 2 },
+            },
+            stopAfterWins: 4,
+        };
+        if (!validateSpec(spec)) throw new Error('Test strategy failed validation');
+        const doc = new DOMParser().parseFromString(compileAIBotToXml(spec), 'application/xml');
+        expect(doc.querySelector('parsererror')).toBeNull();
+        expect(doc.querySelector('#init_cor')?.getAttribute('type')).toBe('ai_contract_outcome_routing');
+        expect(doc.querySelector('#init_cor field[name="LOSS_TYPE"]')?.textContent).toBe('DIGITUNDER');
+        expect(doc.querySelector('#init_cor field[name="LOSS_BARRIER"]')?.textContent).toBe('6');
+        expect(doc.querySelector('#init_cor field[name="LOSS_STAKE"]')?.textContent).toBe('2');
+        expect(doc.querySelector('#init_outcome_wins')).not.toBeNull();
+        expect(doc.querySelector('#w_inc_outcome_wins')).not.toBeNull();
+        expect(doc.querySelector('#ap_stop_after_wins #n_stop_after_wins field[name="NUM"]')?.textContent).toBe('4');
+        expect(doc.querySelector('#stop_after_wins')?.getAttribute('type')).toBe('tp_block');
+        expect(doc.querySelector('#n_mg field[name="NUM"]')?.textContent).toBe('1');
     });
 
     it('compiles the confirmed Over 2 virtual-hook rule and real stake recovery into Blockly XML', () => {

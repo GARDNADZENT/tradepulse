@@ -131,6 +131,50 @@ describe('AI Developer virtual hook', () => {
         expect(engine.tradeOptions.symbol).toBe('1HZ25V');
     });
 
+    it('routes the next purchase to exact Over/Under contracts and stakes from the settled result', async () => {
+        const emit = jest.spyOn(observer, 'emit');
+        const engine = createEngine();
+        engine.vh_state.enabled = false;
+        engine.vh_state.is_virtual = false;
+        engine.realPurchase = jest.fn().mockResolvedValue(undefined);
+        engine.setContractOutcomeRouting({
+            enabled: true,
+            initial: { contractType: 'DIGITOVER', barrier: 3, stake: 1 },
+            onWin: { contractType: 'DIGITOVER', barrier: 3, stake: 1 },
+            onLoss: { contractType: 'DIGITUNDER', barrier: 6, stake: 2 },
+        });
+
+        await engine.purchase('DIGITOVER', 3);
+        expect(engine.realPurchase).toHaveBeenLastCalledWith('DIGITOVER', 3);
+        expect(engine.tradeOptions.amount).toBe(1);
+
+        engine.onRealContractSettled({ profit: -1 });
+        expect(engine.contract_outcome_routing.current).toEqual({ contractType: 'DIGITUNDER', barrier: 6, stake: 2 });
+        expect(emit).toHaveBeenCalledWith('ui.log.success', expect.objectContaining({
+            log_type: 'contract_outcome_routing',
+            extra: { outcome: 'loss', next_contract: 'DIGITUNDER', barrier: 6, stake: 2 },
+        }));
+        await engine.purchase('DIGITOVER', 3); // XML's base purchase is deliberately overridden by the outcome route.
+        expect(engine.realPurchase).toHaveBeenLastCalledWith('DIGITUNDER', 6);
+        expect(engine.tradeOptions.amount).toBe(2);
+
+        engine.onRealContractSettled({ profit: 0.5 });
+        await engine.purchase('DIGITUNDER', 6);
+        expect(engine.realPurchase).toHaveBeenLastCalledWith('DIGITOVER', 3);
+        expect(engine.tradeOptions.amount).toBe(1);
+    });
+
+    it('rejects malformed contract outcome routes instead of trading them', () => {
+        const engine = createEngine();
+        engine.setContractOutcomeRouting({
+            enabled: true,
+            initial: { contractType: 'DIGITOVER', barrier: 9, stake: 1 },
+            onWin: { contractType: 'DIGITOVER', barrier: 3, stake: 1 },
+            onLoss: { contractType: 'DIGITUNDER', barrier: 6, stake: 2 },
+        });
+        expect(engine.contract_outcome_routing).toBeNull();
+    });
+
     it('keeps the result-selected market when the next Blockly cycle calls start again', () => {
         const engine: any = Object.create(TradeEngine.prototype);
         engine.options = { symbol: '1HZ25V' };

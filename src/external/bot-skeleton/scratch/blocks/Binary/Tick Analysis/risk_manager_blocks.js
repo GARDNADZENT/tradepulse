@@ -1,6 +1,6 @@
 import { localize } from '@deriv-com/translations';
 import { modifyContextMenu } from '../../../utils';
-import { marketOutcomeRoutingCode, maxTradesCode } from './ai_market_config_generators';
+import { contractOutcomeRoutingCode, marketOutcomeRoutingCode, maxTradesCode } from './ai_market_config_generators';
 
 const getGenerator = () => window.Blockly.JavaScript.javascriptGenerator;
 
@@ -1177,6 +1177,47 @@ window.Blockly.Blocks.ai_market_outcome_routing = {
 };
 getGenerator().forBlock.ai_market_outcome_routing = block =>
     marketOutcomeRoutingCode(block.getFieldValue('ON_WIN'), block.getFieldValue('ON_LOSS'));
+
+window.Blockly.Blocks.ai_contract_outcome_routing = {
+    init() {
+        this.jsonInit({
+            message0: localize('Route next contract by result: win %1 %2 at %3; loss %4 %5 at %6'),
+            args0: [
+                { type: 'field_dropdown', name: 'WIN_TYPE', options: [[localize('Over'), 'DIGITOVER'], [localize('Under'), 'DIGITUNDER']] },
+                { type: 'field_number', name: 'WIN_BARRIER', value: 3, min: 0, max: 9, precision: 1 },
+                { type: 'field_number', name: 'WIN_STAKE', value: 1, min: 0.35, max: 10000, precision: 0.01 },
+                { type: 'field_dropdown', name: 'LOSS_TYPE', options: [[localize('Over'), 'DIGITOVER'], [localize('Under'), 'DIGITUNDER']] },
+                { type: 'field_number', name: 'LOSS_BARRIER', value: 6, min: 0, max: 9, precision: 1 },
+                { type: 'field_number', name: 'LOSS_STAKE', value: 2, min: 0.35, max: 10000, precision: 0.01 },
+            ],
+            message1: localize('Initial: %1 %2 at %3'),
+            args1: [
+                { type: 'field_dropdown', name: 'INITIAL_TYPE', options: [[localize('Over'), 'DIGITOVER'], [localize('Under'), 'DIGITUNDER']] },
+                { type: 'field_number', name: 'INITIAL_BARRIER', value: 3, min: 0, max: 9, precision: 1 },
+                { type: 'field_number', name: 'INITIAL_STAKE', value: 1, min: 0.35, max: 10000, precision: 0.01 },
+            ],
+            previousStatement: null,
+            nextStatement: null,
+            colour: window.Blockly.Colours.Special1.colour,
+            colourSecondary: window.Blockly.Colours.Special1.colourSecondary,
+            colourTertiary: window.Blockly.Colours.Special1.colourTertiary,
+            tooltip: localize('On each settled result, select the next Over or Under contract and its exact stake. This is not martingale.'),
+            category: window.Blockly.Categories.Tick_Analysis,
+        });
+    },
+    customContextMenu(menu) { modifyContextMenu(menu); },
+};
+getGenerator().forBlock.ai_contract_outcome_routing = block => contractOutcomeRoutingCode({
+    winType: block.getFieldValue('WIN_TYPE'),
+    winBarrier: block.getFieldValue('WIN_BARRIER'),
+    winStake: block.getFieldValue('WIN_STAKE'),
+    lossType: block.getFieldValue('LOSS_TYPE'),
+    lossBarrier: block.getFieldValue('LOSS_BARRIER'),
+    lossStake: block.getFieldValue('LOSS_STAKE'),
+    initialType: block.getFieldValue('INITIAL_TYPE'),
+    initialBarrier: block.getFieldValue('INITIAL_BARRIER'),
+    initialStake: block.getFieldValue('INITIAL_STAKE'),
+});
 
 window.Blockly.Blocks.ai_max_trades = {
     init() {

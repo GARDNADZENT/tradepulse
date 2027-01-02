@@ -372,10 +372,26 @@ describe('AI server endpoint', () => {
         expect(systemPrompt).toContain('stop after N wins');
         expect(systemPrompt).toContain('cooldown after N consecutive losses');
         expect(systemPrompt).toContain('a lives counter consumed by losses and restored after consecutive wins');
-        expect(systemPrompt).toContain('switching contract type after a loss');
+        expect(systemPrompt).toContain('contractOutcomeRouting');
+        expect(systemPrompt).toContain('stopAfterWins');
         expect(systemPrompt).toContain('dynamic duration that changes based on outcomes');
         expect(systemPrompt).toContain('marketRotation is a deterministic round-robin, NOT a best-signal multi-market scanner');
         expect(systemPrompt).toContain('Treat these video-derived examples as demonstrations, not validated strategy evidence');
+    });
+
+    it('allows the exact Over 3 to Under 6 outcome strategy through to the model', async () => {
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => true })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ reply: 'Which exact stop-loss amount?', spec: null }) } }] }) });
+        const request = req();
+        request.body.messages[0].content = 'On Volatility 10 (1s), start Over 3 with $1. After a loss switch to Under 6 at $2. After a win return to Over 3 at $1. Stop after four wins.';
+        const r = res(); await handler(request, r);
+        expect(r.status).toHaveBeenCalledWith(200);
+        expect(fetch).toHaveBeenCalledTimes(2);
+        const systemPrompt = JSON.parse((fetch as jest.Mock).mock.calls[1][1].body).messages[0].content;
+        expect(systemPrompt).toContain('CONTRACT OUTCOME ROUTING');
+        expect(systemPrompt).toContain('contractOutcomeRouting');
+        expect(systemPrompt).toContain('stopAfterWins:N');
+        expect(systemPrompt).toContain('Do not omit the stop-after-four-wins rule');
     });
 
     it('refuses to emit a bot spec for unsupported stateful mechanics shown in the video examples', async () => {

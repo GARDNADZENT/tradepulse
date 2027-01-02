@@ -440,7 +440,7 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('Total P/L -0.50');
     });
 
-    it('automatically activates Extreme Digit Reversal recovery after a loss and 20 fresh ticks', async () => {
+    it('continues Extreme Digit Reversal recovery with 1.2x base, then doubles until a win resets to base', async () => {
         mockTickBuffers.R_10 = Array.from({ length: 50 }, (_, index) => ({
             t: 3000 + index,
             price: index >= 47 ? [100.10, 100.11, 100.10][index - 47] : 100.15,
@@ -484,8 +484,84 @@ describe('Cloud Trader AI strategies & in-page AI Scanner workspace', () => {
         await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(2));
         expect(mockExecuteLiveDerivTrade.mock.calls[1][0]).toMatchObject({
             contractType: 'DIGITODD',
-            stake: 1,
+            stake: 0.6,
         });
+
+        // A second recovery loss doubles the recovery stake instead of closing the
+        // two-unit cycle and resetting to the original entry stake.
+        act(() => settlements[1]({ profit: -0.6 }, true));
+        for (let index = 0; index < 19; index++) {
+            const item = { t: 3075 + index, price: 100.10 };
+            mockTickBuffers.R_10 = [...mockTickBuffers.R_10, item];
+            act(() => mockTickListener?.('R_10', item));
+        }
+        const fortiethRecoveryTick = { t: 3094, price: 100.10 };
+        mockTickBuffers.R_10 = [...mockTickBuffers.R_10, fortiethRecoveryTick];
+        act(() => mockTickListener?.('R_10', fortiethRecoveryTick));
+        await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(3));
+        expect(mockExecuteLiveDerivTrade.mock.calls[2][0]).toMatchObject({
+            contractType: 'DIGITODD',
+            stake: 1.2,
+        });
+
+        act(() => settlements[2]({ profit: 0.24 }, true));
+        fireEvent.click(screen.getByRole('button', { name: 'Strategies' }));
+        expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent('Won +0.24');
+        expect(screen.getByTestId('ai-scanner-status-pill')).not.toHaveTextContent('RECOVERY');
+        const nextEntryTick = { t: 3095, price: 100.10 };
+        mockTickBuffers.R_10 = [...mockTickBuffers.R_10, nextEntryTick];
+        act(() => mockTickListener?.('R_10', nextEntryTick));
+        await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(4));
+        expect(mockExecuteLiveDerivTrade.mock.calls[3][0]).toMatchObject({
+            contractType: 'DIGITOVER',
+            barrier: 1,
+            stake: 0.5,
+        });
+    });
+
+    it('stops Extreme Digit Reversal before a martingale stake can cross the session stop-loss', async () => {
+        mockTickBuffers.R_10 = Array.from({ length: 50 }, (_, index) => ({
+            t: 4000 + index,
+            price: index >= 47 ? [100.10, 100.11, 100.10][index - 47] : 100.15,
+        }));
+        const settlements: Array<(poc: any, terminal: boolean) => void> = [];
+        mockExecuteLiveDerivTrade.mockImplementation(async (params: any) => {
+            settlements.push(params.onContractUpdate);
+            return { contractId: 9200 + settlements.length, buyPrice: params.stake, payout: params.stake * 1.2, longcode: 'test' };
+        });
+
+        renderStrategies();
+        selectStrategyToScanner(10);
+        fireEvent.change(screen.getByLabelText('STOP LOSS'), { target: { value: '1.5' } });
+        fireEvent.click(screen.getByTestId('ai-scanner-toggle-btn'));
+        await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(1));
+        act(() => settlements[0]({ profit: -0.5 }, true));
+
+        for (let index = 0; index < 19; index++) {
+            const item = { t: 4050 + index, price: 100.10 };
+            mockTickBuffers.R_10 = [...mockTickBuffers.R_10, item];
+            act(() => mockTickListener?.('R_10', item));
+        }
+        const firstRecoverySignal = { t: 4069, price: 100.10 };
+        mockTickBuffers.R_10 = [...mockTickBuffers.R_10, firstRecoverySignal];
+        act(() => mockTickListener?.('R_10', firstRecoverySignal));
+        await waitFor(() => expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(2));
+        expect(mockExecuteLiveDerivTrade.mock.calls[1][0].stake).toBe(0.6);
+        act(() => settlements[1]({ profit: -0.6 }, true));
+
+        for (let index = 0; index < 19; index++) {
+            const item = { t: 4070 + index, price: 100.10 };
+            mockTickBuffers.R_10 = [...mockTickBuffers.R_10, item];
+            act(() => mockTickListener?.('R_10', item));
+        }
+        const cappedRecoverySignal = { t: 4089, price: 100.10 };
+        mockTickBuffers.R_10 = [...mockTickBuffers.R_10, cappedRecoverySignal];
+        act(() => mockTickListener?.('R_10', cappedRecoverySignal));
+
+        expect(mockExecuteLiveDerivTrade).toHaveBeenCalledTimes(2);
+        expect(screen.getByTestId('ai-scanner-footer')).toHaveTextContent(
+            'Recovery stopped before the next 1.20 stake could exceed the 1.50 session stop-loss.'
+        );
     });
 
     it('uses virtual recovery signals until a virtual loss, then waits for a new real signal', async () => {

@@ -85,7 +85,7 @@ function specProblem(s) {
     if (!s || typeof s !== 'object' || Array.isArray(s)) return 'spec must be an object or null';
     for (const k of keys) if (!(k in s)) return `spec is missing required key "${k}"`;
     if (!Object.prototype.hasOwnProperty.call(s, 'virtualHook')) return 'spec is missing required key "virtualHook"';
-    for (const k of Object.keys(s)) if (!keys.includes(k) && !optionalKeys.includes(k) && k !== 'virtualHook' && k !== 'rules' && k !== 'entryConditions' && k !== 'hedge' && k !== 'marketRotation' && k !== 'marketOutcomeRouting' && k !== 'maxTrades' && k !== 'basket') return `spec has unexpected key "${k}"`;
+    for (const k of Object.keys(s)) if (!keys.includes(k) && !optionalKeys.includes(k) && k !== 'virtualHook' && k !== 'rules' && k !== 'entryConditions' && k !== 'hedge' && k !== 'marketRotation' && k !== 'marketOutcomeRouting' && k !== 'contractOutcomeRouting' && k !== 'stopAfterWins' && k !== 'maxTrades' && k !== 'basket') return `spec has unexpected key "${k}"`;
     if (s.martingaleAfterLosses !== undefined && !integer(s.martingaleAfterLosses, 1, 10)) return 'martingaleAfterLosses must be an integer from 1 to 10';
     if (!safeName(s.name)) return 'name must be 1-60 characters using only letters, digits, spaces, underscore or hyphen (no parentheses, punctuation or currency symbols)';
     if (!symbols.includes(s.symbol)) return `symbol must be one of: ${symbols.join(', ')}`;
@@ -108,6 +108,31 @@ function specProblem(s) {
         if (s.entryFilter !== 'INSTANT' || s.entryDigit !== 0) return 'entryConditions require entryFilter INSTANT and entryDigit 0';
         if (s.rules !== undefined || s.hedge !== undefined || s.basket !== undefined || s.marketRotation !== undefined || s.marketOutcomeRouting !== undefined)
             return 'entryConditions can only be combined with a single-contract strategy';
+    }
+
+    if (s.contractOutcomeRouting !== undefined) {
+        const routing = s.contractOutcomeRouting;
+        if (!routing || typeof routing !== 'object' || Array.isArray(routing) || Object.keys(routing).length !== 2 || !routing.onWin || !routing.onLoss)
+            return 'contractOutcomeRouting must contain exactly onWin and onLoss route objects';
+        for (const [outcome, route] of Object.entries(routing)) {
+            if (!route || typeof route !== 'object' || Array.isArray(route) || Object.keys(route).length !== 3 ||
+                !['contractType', 'barrier', 'stake'].every(key => key in route))
+                return `contractOutcomeRouting ${outcome} must contain exactly contractType, barrier and stake`;
+            if (!['DIGITOVER', 'DIGITUNDER'].includes(route.contractType)) return `contractOutcomeRouting ${outcome} contractType must be DIGITOVER or DIGITUNDER`;
+            if (route.contractType === 'DIGITOVER' && !integer(route.barrier, 0, 8)) return `contractOutcomeRouting ${outcome} Over barrier must be 0 to 8`;
+            if (route.contractType === 'DIGITUNDER' && !integer(route.barrier, 1, 9)) return `contractOutcomeRouting ${outcome} Under barrier must be 1 to 9`;
+            if (!number(route.stake, 0.35, 10000)) return `contractOutcomeRouting ${outcome} stake must be from 0.35 to 10000`;
+        }
+        if (s.contractType !== 'DIGITOVER' && s.contractType !== 'DIGITUNDER') return 'contractOutcomeRouting requires a top-level Over or Under contract';
+        if (s.entryFilter !== 'INSTANT' || s.entryDigit !== 0) return 'contractOutcomeRouting requires INSTANT entry and entryDigit 0';
+        if (s.virtualHook !== null) return 'contractOutcomeRouting requires virtualHook null and routes only real settled results';
+        if (s.rules !== undefined || s.hedge !== undefined || s.basket !== undefined || s.entryConditions !== undefined || s.marketRotation !== undefined || s.marketOutcomeRouting !== undefined)
+            return 'contractOutcomeRouting supports one single-contract strategy and cannot be combined with other entry or market routing modes';
+        if (s.martingaleMultiplier !== 1) return 'contractOutcomeRouting uses explicit per-outcome stakes; set martingaleMultiplier to 1';
+    }
+    if (s.stopAfterWins !== undefined) {
+        if (!integer(s.stopAfterWins, 1, 100)) return 'stopAfterWins must be an integer from 1 to 100';
+        if (s.contractOutcomeRouting === undefined) return 'stopAfterWins is supported only with contractOutcomeRouting';
     }
 
     if (s.marketRotation !== undefined) {

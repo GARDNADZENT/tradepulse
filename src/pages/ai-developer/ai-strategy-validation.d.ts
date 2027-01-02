@@ -7,6 +7,11 @@ export type AIStrategy = Required<Pick<AIBotSpec, 'name' | 'symbol' | 'contractT
     basket?: AIBasketLeg[];
     marketRotation?: { everyTrades: number; markets: string[] };
     marketOutcomeRouting?: { onWin: string; onLoss: string };
+    contractOutcomeRouting?: {
+        onWin: { contractType: 'DIGITOVER' | 'DIGITUNDER'; barrier: number; stake: number };
+        onLoss: { contractType: 'DIGITOVER' | 'DIGITUNDER'; barrier: number; stake: number };
+    };
+    stopAfterWins?: number;
     maxTrades?: number;
     martingaleAfterLosses?: number;
 };

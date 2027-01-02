@@ -33,15 +33,16 @@ export interface PublicStrategyDefinition {
 }
 
 const sharedDigitRisk = 'High risk · one open contract at a time · recovery on by default after a loss. A losing contract can lose its full stake. Default risk controls: a 2 account-currency-unit net loss cap per cycle and a 15-minute pause after 3 losing cycles. Recovery evaluates only ticks received after the loss that opened the cycle and ends on a win or when the cycle loss cap is reached. These controls do not guarantee profit or prevent losses, and historical patterns are not predictive guarantees.';
+const extremeDigitRecoveryRisk = 'High risk · one open contract at a time. A losing contract can lose its full stake. After the first loss, the next recovery stake is 1.2 times the base stake; each further loss doubles the previous recovery stake. A win resets the stake and returns to the entry rules. Recovery is bounded by the configured session stop-loss and stops before the next stake would exceed that limit. Martingale does not guarantee recovery or profit.';
 
 export const PUBLIC_STRATEGIES: PublicStrategyDefinition[] = [
     {
         id: 'extreme-digit-reversal', number: '11', title: 'Extreme Digit Reversal',
-        description: 'Contrarian Over 1 / Under 8 signals from extreme-digit runs, with automatic fresh-tick parity recovery after a loss.',
+        description: 'Contrarian Over 1 / Under 8 signals from extreme-digit runs, with parity recovery and a capped martingale sequence.',
         accent: 'blue', category: 'digits', defaultEntryCount: 50, defaultRecoveryCount: 20, analysisTicks: 50, recoveryTicks: 20,
         entryRule: 'Use 50 ticks of history. Three 0–1 digits signal Over 1; three 8–9 digits signal Under 8.',
-        recoveryRule: 'After a loss, automatic recovery: Wait for 20 fresh ticks; three even digits signal Odd and three odd digits signal Even.',
-        implementationNotes: `${sharedDigitRisk} Entry run interpretation: the latest three ticks must each be in the same extreme group.`,
+        recoveryRule: 'After a loss, wait for 20 fresh ticks; three even digits signal Odd and three odd digits signal Even. First recovery stake: 1.2× the base stake. Double the previous recovery stake after each further loss. Any win resets to base stake and returns to the Over 1 / Under 8 entry rules. Stop before a stake would cross the configured session stop-loss.',
+        implementationNotes: `${extremeDigitRecoveryRisk} Entry run interpretation: the latest three ticks must each be in the same extreme group.`,
     },
     {
         id: 'digit-frequency-imbalance', number: '12', title: 'Digit Frequency Imbalance',

@@ -173,6 +173,33 @@ describe('AI strategy assistant', () => {
         expect(screen.getByText('5 contracts')).toBeInTheDocument();
         expect(compileAIBotToXml).toHaveBeenCalledWith(expect.objectContaining({ marketOutcomeRouting: outcomeRoutedSpec.marketOutcomeRouting, maxTrades: 5 }));
     });
+    it('accepts outcome-based contract and stake routing with a win-count stop, and rejects unsafe combinations', async () => {
+        const routed = {
+            ...spec,
+            name: 'Over 3 Under 6 Four Wins',
+            symbol: '1HZ10V', contractType: 'DIGITOVER', barrier: 3, recoveryBarrier: 3,
+            durationTicks: 1, baseStake: 1, martingaleMultiplier: 1, entryFilter: 'INSTANT', entryDigit: 0, virtualHook: null,
+            contractOutcomeRouting: {
+                onWin: { contractType: 'DIGITOVER', barrier: 3, stake: 1 },
+                onLoss: { contractType: 'DIGITUNDER', barrier: 6, stake: 2 },
+            },
+            stopAfterWins: 4,
+        };
+        expect(validateSpec(routed)).toBe(true);
+        expect(specProblem(routed)).toBeNull();
+        expect(specProblem({ ...routed, martingaleMultiplier: 2 })).toContain('set martingaleMultiplier to 1');
+        expect(specProblem({ ...routed, contractOutcomeRouting: { ...routed.contractOutcomeRouting, onLoss: { contractType: 'DIGITUNDER', barrier: 0, stake: 2 } } })).toContain('Under barrier must be 1 to 9');
+        expect(specProblem({ ...routed, contractOutcomeRouting: undefined })).toContain('stopAfterWins is supported only');
+
+        (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Review the exact outcome rules.', spec: routed }) });
+        render(<AIAssistant dashboard={{}} load_modal={{}} run_panel={{}} />);
+        send('Build this requested outcome strategy'); await screen.findByText('Review the exact outcome rules.');
+        fireEvent.click(screen.getByText('Draft details · Over 3 Under 6 Four Wins'));
+        expect(screen.getByText('Win → Over 3 at 1; loss → Under 6 at 2')).toBeInTheDocument();
+        expect(screen.getByText('Stop after 4 wins')).toBeInTheDocument();
+        expect(compileAIBotToXml).toHaveBeenCalledWith(expect.objectContaining({ contractOutcomeRouting: routed.contractOutcomeRouting, stopAfterWins: 4 }));
+    });
+
     it('shows rotation in chat draft details and loads and runs the draft on request', async () => {
         (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ reply: 'Review the rotation.', spec: rotatingSpec }) });
         render(<AIAssistant dashboard={{}} load_modal={{ loadStrategyToBuilder: jest.fn() }} run_panel={{ onRunButtonClick: jest.fn() }} />);
